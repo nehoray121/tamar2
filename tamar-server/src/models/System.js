@@ -28,6 +28,8 @@ systemSchema.pre('validate', function validateSystem() {
 systemSchema.index({ key: 1 }, { name: 'uniq_system_key', unique: true });
 systemSchema.index({ isActive: 1, archivedAt: 1 }, { name: 'system_lifecycle_lookup' });
 
-const System = mongoose.models.System || mongoose.model('System', systemSchema);
+const System = require('../persistence/modelFactory.js').registerModel('System', systemSchema, {
+    database: 'management', collection: 'organizationRegistry', recordKind: 'SYSTEM'
+});
 
 module.exports = System;

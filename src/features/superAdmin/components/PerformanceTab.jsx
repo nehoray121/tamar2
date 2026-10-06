@@ -1,11 +1,12 @@
-﻿import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { formatMetric } from '../services/metricPresentation.js';
 import { BarList, MetricCard, SuperAdminCard } from './SuperAdminPrimitives.jsx';
 
 const subTabs = [
     { id: 'workload', label: 'עומסים' },
     { id: 'sla', label: 'זמני טיפול ו-SLA' },
     { id: 'assignments', label: 'שיוכים' },
-    { id: 'categories', label: 'קטגוריות' }
+    { id: 'categories', label: 'דחיפות' }
 ];
 
 const loadLevelConfig = {
@@ -161,7 +162,7 @@ const PerformanceTab = ({ data }) => {
             <div className="flex shrink-0 justify-end">
                 <div className="flex rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-1">
                     {subTabs.map((tab) => (
-                        <button key={tab.id} type="button" onClick={() => setSubTab(tab.id)} className={`rounded-lg px-3 py-1.5 text-[12px] font-black transition ${subTab === tab.id ? 'bg-[var(--color-primary)] text-white' : 'text-[var(--color-text-secondary)] hover:text-[var(--color-primary)]'}`}>{tab.label}</button>
+                        <button key={tab.id} type="button" onClick={() => setSubTab(tab.id)} className={`rounded-lg px-3 py-1.5 text-[12px] font-black transition ${subTab === tab.id ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]' : 'text-[var(--color-text-secondary)] hover:text-[var(--color-primary)]'}`}>{tab.label}</button>
                     ))}
                 </div>
             </div>
@@ -170,7 +171,7 @@ const PerformanceTab = ({ data }) => {
 
             {subTab === 'sla' && (
                 <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-3">
-                    {performance.response.map((item) => <MetricCard key={item.label} title={item.label} value={item.label.includes('SLA') ? `${item.value}%` : item.label.includes('תגובה') ? `${item.value} דק׳` : `${item.value} ש׳`} subtitle="ממוצע בטווח הנוכחי" icon="clock" tone={item.value > 70 ? 'success' : 'warning'} />)}
+                    {performance.response.map((item) => <MetricCard key={item.id} title={item.label} value={formatMetric(item)} subtitle={item.type === 'duration' ? 'ממוצע בטווח הנוכחי' : 'מספר פניות בטווח הנוכחי'} icon="clock" tone="primary" />)}
                     <SuperAdminCard className="col-span-full p-4">
                         <h3 className="mb-3 text-[15px] font-black text-[var(--color-text-primary)]">פתוחות מול סגורות</h3>
                         <div className="grid gap-3 sm:grid-cols-2">
@@ -189,12 +190,10 @@ const PerformanceTab = ({ data }) => {
 
             {subTab === 'categories' && (
                 <div className="grid min-h-0 flex-1 gap-3 xl:grid-cols-2">
-                    <BarList title="נפח לפי קטגוריה" subtitle="קטגוריות פנייה מובילות" items={performance.categories} accent="#10b981" />
+                    <BarList title="נפח לפי דחיפות" subtitle="מספר פניות לפי רמת דחיפות" items={performance.categories} accent="#10b981" />
                     <SuperAdminCard className="p-4">
-                        <h3 className="text-[15px] font-black text-[var(--color-text-primary)]">קטגוריות בצמיחה</h3>
-                        <div className="mt-3 grid gap-2">
-                            {performance.categories.slice(0, 5).map((item, index) => <div key={item.label} className="flex items-center justify-between rounded-xl bg-[var(--color-surface-muted)] px-3 py-2 text-[12px] font-bold"><span>{item.label}</span><span className="text-[var(--color-success)]">+{index + 3}%</span></div>)}
-                        </div>
+                        <h3 className="text-[15px] font-black text-[var(--color-text-primary)]">מגמת שינוי</h3>
+                        <p className="mt-3 text-[12px] font-bold text-[var(--color-text-secondary)]">אין נתוני שינוי להשוואה בטווח הנבחר.</p>
                     </SuperAdminCard>
                 </div>
             )}

@@ -43,7 +43,6 @@ const membershipPayload = (userId, role, scope, overrides = {}) => ({
 const requestPayload = (user, scope, overrides = {}) => ({
     requesterUserId: user._id,
     requesterIdentitySnapshot: identitySnapshot(user),
-    requesterKey: `identity:${user.personalNumberLookupHash}`,
     requestType: ACCESS_REQUEST_TYPES.INITIAL_ACCESS,
     requestedRole: ROLES.ROOM_USER,
     requestedScopeType: scope.scopeType,
@@ -59,12 +58,13 @@ before(connectTestDatabase);
 beforeEach(clearTestCollections);
 after(dropAndDisconnectTestDatabase);
 
-test('User has no password or plaintext personal-number fields and protects lookup metadata', async () => {
+test('User stores a canonical string privately and has no password fields', async () => {
     const user = await createUser('identity');
-    const protectedUser = await User.findById(user._id).select('+personalNumberLookupHash +personalNumberLast4').lean();
-    assert.match(protectedUser.personalNumberLookupHash, /^[a-f0-9]{64}$/);
+    const stored = await User.findById(user._id).select('+personalNumber').lean();
+    assert.equal(stored.personalNumber, 'number-identity');
+    assert.equal(typeof stored.personalNumber, 'string');
     assert.equal(User.schema.path('identityNumber'), undefined);
-    assert.equal(user.toJSON().personalNumberLookupHash, undefined);
+    assert.equal(user.toJSON().personalNumber, undefined);
     assert.equal(User.schema.path('password'), undefined);
     assert.equal(User.schema.path('passwordHash'), undefined);
 });

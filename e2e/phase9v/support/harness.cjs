@@ -155,11 +155,10 @@ class Phase9VHarness {
             const user = actors[key];
             const subject = 'phase9v-' + key.toLowerCase();
             const personalNumber = '98' + String(identityIndex).padStart(5, '0');
-            const protectedNumber = this.services.auth.personalNumberService.protect(personalNumber);
+            const canonicalNumber = this.services.auth.personalNumberService.normalize(personalNumber);
             await User.updateOne({ _id: user._id }, { $set: {
                 externalIdentity: { provider: this.config.auth.providerKey, subject },
-                personalNumberLookupHash: protectedNumber.lookupHash,
-                personalNumberLast4: protectedNumber.last4
+                personalNumber: canonicalNumber
             } });
             this.tokens[key] = await signToken({
                 subject,

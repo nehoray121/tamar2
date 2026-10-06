@@ -1,9 +1,12 @@
+import { SlaBadge } from '../../sla/SlaControls.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { createInquiryRowActivation } from '../utils/inquiryRowActivation.js';
 import Icon from '../../../components/common/Icon.jsx';
 import InquiryPinButton from './InquiryPinButton.jsx';
 import InquiryCategoryBadge from './InquiryCategoryBadge.jsx';
 import PortalMenu from '../../../components/common/PortalMenu.jsx';
+import { getTicketWorkflowBadges, getTicketWorkflowLabel, ticketWorkflowLabels } from '../utils/ticketWorkflowStatus.js';
+import { isRetiredSystemField } from '../../settings/utils/retiredSystemFields.js';
 
 const urgencyStyles = {
     high: 'border-red-300 bg-red-100 text-red-800 dark:border-red-400/40 dark:bg-red-500/20 dark:text-red-200',
@@ -13,8 +16,7 @@ const urgencyStyles = {
 
 const submissionStatusStyles = {
     pending: {
-        label: 'ממתין לאישור ',
-        // label: 'מחכה לקבלה',
+        label: ticketWorkflowLabels.pending,
         icon: 'clock',
         className:
             'border-amber-200/90 bg-amber-50 text-amber-800 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200',
@@ -22,7 +24,7 @@ const submissionStatusStyles = {
             'bg-amber-100 text-amber-700 dark:bg-amber-400/20 dark:text-amber-100'
     },
     processing: {
-        label: 'בטיפול',
+        label: ticketWorkflowLabels.processing,
         icon: 'activity',
         className:
             'border-blue-200/90 bg-blue-50 text-blue-800 dark:border-blue-500/25 dark:bg-blue-500/10 dark:text-blue-200',
@@ -30,15 +32,23 @@ const submissionStatusStyles = {
             'bg-blue-100 text-blue-700 dark:bg-blue-400/20 dark:text-blue-100 '
     },
     done: {
-        label: 'טופלה',
+        label: ticketWorkflowLabels.done,
         icon: 'check',
         className:
             'border-emerald-200/90 bg-emerald-50 text-emerald-800 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-200',
         iconWrapClassName:
             'bg-emerald-100 text-emerald-700 dark:bg-emerald-400/20 dark:text-emerald-100'
     },
+    reopened: {
+        label: ticketWorkflowLabels.reopened,
+        icon: 'refresh',
+        className:
+            'border-blue-200/90 bg-blue-50 text-blue-800 dark:border-blue-500/25 dark:bg-blue-500/10 dark:text-blue-200',
+        iconWrapClassName:
+            'bg-blue-100 text-blue-700 dark:bg-blue-400/20 dark:text-blue-100'
+    },
     cancelled: {
-        label: 'בוטלה',
+        label: ticketWorkflowLabels.cancelled,
         icon: 'close',
         className:
             'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-500/25 dark:bg-slate-500/10 dark:text-slate-200',
@@ -53,15 +63,8 @@ const getUrgencyType = (priority = '') => {
     return 'low';
 };
 
-const getSubmissionStatus = (ticket) => (
-    ticket?.submissionStatus && submissionStatusStyles[ticket.submissionStatus]
-        ? ticket.submissionStatus
-        : null
-);
-
 const fieldIcons = Object.freeze({
     priority: 'target',
-    handler: 'user',
     customerId: 'search',
     treatment: 'activity',
     description: 'list',
@@ -77,23 +80,12 @@ const configuredFieldValue = (ticket, field) => {
     const id = field?.id;
     if (!id) return '';
     if (id === 'priority') return ticket.priority;
-    if (id === 'handler') return ticket.handler || ticket.room;
     if (id === 'customerId') return ticket.customerId;
     if (id === 'treatment') return ticket.treatment;
     if (id === 'description') return ticket.description;
     if (id === 'location') return ticket.fieldValues?.location || ticket.room;
     if (id === 'phone') return ticket.phone;
-    if (id === 'status') {
-        return ticket.submissionStatus === 'done'
-            ? 'טופלה'
-            : ticket.submissionStatus === 'cancelled'
-                ? 'בוטלה'
-                : ticket.submissionStatus
-                    ? 'בטיפול'
-                    : ticket.status === 'closed'
-                        ? 'סגורה'
-                        : 'פתוחה';
-    }
+    if (id === 'status') return getTicketWorkflowLabel(ticket);
     if (id === 'openDate') return ticket.date;
     if (id === 'closingDate') {
         return ticket.closedAt
@@ -122,6 +114,8 @@ const InquirySubmissionStatusBadge = ({ status }) => {
         <span
             className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-[10px] font-black ${config.className}`}
             dir="rtl"
+            data-testid="ticket-workflow-badge"
+            data-workflow-status={status}
         >
             <span className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-md ${config.iconWrapClassName}`} aria-hidden="true">
                 <Icon name={config.icon} className="h-4 w-4" />
@@ -131,12 +125,12 @@ const InquirySubmissionStatusBadge = ({ status }) => {
     );
 };
 
-const InquiryRowField = ({ icon, value, className = '' }) => (
+const InquiryRowField = ({ icon, value, label, className = '' }) => (
     <div className={`flex min-w-0 items-center gap-1.5 ${className}`}>
         <LightBlueIcon>
             {icon === 'hash' ? <span className="text-xs font-black leading-none">#</span> : <Icon name={icon} className="h-3 w-3" />}
         </LightBlueIcon>
-        <span className="inquiry-secondary-text truncate text-[12px] font-bold">{value}</span>
+        <span className="min-w-0"><span className="block text-[10px] font-bold inquiry-muted-text">{label}</span><span className="inquiry-secondary-text block truncate text-[12px] font-bold">{value}</span></span>
     </div>
 );
 
@@ -239,6 +233,7 @@ const InquiryListRow = ({
     onDrop,
     onEnterSelectionMode,
     tableFields = [],
+    preview = false,
     fieldDefinitions = []
 }) => {
     const [menuOpen, setMenuOpen] = useState(false);
@@ -247,26 +242,25 @@ const InquiryListRow = ({
     const activationRef = useRef(null);
     if (!activationRef.current) activationRef.current = createInquiryRowActivation();
     const activation = activationRef.current;
-    activation.configure({ ticket, onView, selectionMode, onToggleSelection, onEnterSelectionMode, onDragStart });
+    activation.configure({ ticket, onView: preview ? undefined : onView, selectionMode, onToggleSelection, onEnterSelectionMode, onDragStart });
     useEffect(() => () => activation.cancel(), [activation]);
     useEffect(() => { activation.cancel(); }, [activation, ticket.boardItemId, selectionMode, menuOpen]);
     const showCloseAction = viewType === 'open' && Boolean(onCloseInquiry);
     const showReopenAction = viewType === 'history'
         && Boolean(onReopenInquiry);
-    const shouldShowExternalSubmissionStatus = viewType === 'external' && toggleState === 'sent' && (ticket?.isOutgoingExternal ?? true);
-    const submissionStatus = shouldShowExternalSubmissionStatus ? getSubmissionStatus(ticket) : null;
+    // Includes received transfers, closed rows and reopened ordinary rows.
+    const workflowBadges = getTicketWorkflowBadges(ticket);
 const definitionsById = new Map(
     fieldDefinitions.map((field) => [field.id, field])
 );
 const configuredFields = tableFields
     .map((id) => definitionsById.get(id))
-    .filter((field) => field && field.showInRow !== false)
+    .filter((field) => field && !isRetiredSystemField(field) && field.active !== false && field.visible !== false && field.showInRow !== false)
     .slice(0, 8);
 const rowFields = configuredFields.length
     ? configuredFields
     : [
         { id: 'priority', name: 'דחיפות' },
-        { id: 'handler', name: 'גורם מטפל' },
         { id: 'phone', name: 'טלפון' },
         { id: 'openDate', name: 'תאריך' }
     ];
@@ -274,10 +268,10 @@ const rowFields = configuredFields.length
 const gridCols = [
     selectionMode ? '40px' : '',
     manualMode ? '40px' : '',
-    'minmax(100px, 1.1fr)',
-    ...rowFields.map(() => 'minmax(105px, 1fr)'),
-    '150px',
-    '260px'
+    'minmax(0, 1.1fr)',
+    ...rowFields.map(() => 'minmax(0, 1fr)'),
+    'minmax(0, 150px)',
+    'auto'
 ].filter(Boolean).join(' ');
 
 
@@ -293,13 +287,13 @@ const gridCols = [
             onDragStart={activation.onDragStart}
             onClick={activation.onClick}
             onKeyDown={activation.onKeyDown}
-            tabIndex={0}
+            tabIndex={preview ? -1 : 0}
             aria-label={`פנייה ${ticket.displayId || ticket.ticketId}`}
             aria-haspopup={selectionMode ? undefined : 'dialog'}
             onDragOver={onDragOver}
             onDrop={onDrop}
             onDoubleClick={activation.onDoubleClick}
-            className={`group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60 grid min-h-[56px] w-full items-center gap-x-3 gap-y-2 rounded-2xl px-3 py-2 transition ${selected ? 'inquiry-row-surface inquiry-row-selected' : 'inquiry-row-surface'}`}
+            className={`group grid min-h-[56px] min-w-0 w-full cursor-pointer items-center gap-x-3 gap-y-2 rounded-2xl px-3 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60 ${selected ? 'inquiry-row-surface inquiry-row-selected' : 'inquiry-row-surface'}`}
             style={{ gridTemplateColumns: gridCols }}
         >
             {selectionMode && (
@@ -316,27 +310,26 @@ const gridCols = [
                 </div>
             )}
 
-            <InquiryRowField
+            <div className="tamar-sla-row-id"><InquiryRowField
     icon="hash"
     value={ticket.displayId || ticket.ticketId}
     className="min-w-0"
-/>
+/><SlaBadge sla={ticket.sla} compact /></div>
 
 {rowFields.map((field) => (
     field.id === 'priority'
         ? (
-            <div key={field.id} className="flex">
+            <div key={field.id} className="flex flex-col items-start">
+                {preview && <span className="text-[10px] font-bold inquiry-muted-text">{field.name}</span>}
                 <InquiryUrgencyBadge priority={ticket.priority} />
             </div>
         )
         : (
             <InquiryRowField
                 key={field.id}
+                label={preview ? field.name : undefined}
                 icon={fieldIcons[field.id] || 'filePlus'}
-                value={String(
-                    configuredFieldValue(ticket, field)
-                    || 'לא זמין'
-                )}
+                value={Array.isArray(configuredFieldValue(ticket, field)) ? configuredFieldValue(ticket, field).join(' · ') || 'לא נבחרו אפשרויות' : String(configuredFieldValue(ticket, field) ?? '') || 'לא זמין'}
                 className="min-w-0"
             />
         )
@@ -349,7 +342,7 @@ const gridCols = [
 </div>
 
 
-            <div className="relative flex w-[260px] shrink-0 items-center justify-start gap-2" dir="ltr">
+            <div className="relative flex shrink-0 flex-nowrap items-center justify-start gap-2" dir="ltr">
                 {onAssignCategory && (
                 <button
                     data-testid="board-item-category"
@@ -391,7 +384,8 @@ const gridCols = [
                 <ActionIconButton
                     title="צפה בפנייה"
                     icon="eye"
-                    onClick={() => onView(ticket)}
+                    disabled={preview}
+                    onClick={() => onView?.(ticket)}
                     className="border-blue-100 bg-blue-100 text-blue-700 hover:border-blue-400 hover:bg-blue-200 dark:border-blue-400/40 dark:bg-blue-500/20 dark:text-blue-200 dark:hover:bg-blue-500/30"
                 />
 
@@ -405,8 +399,10 @@ const gridCols = [
                     />
                 )}
 
-{submissionStatus && (
-    <InquirySubmissionStatusBadge status={submissionStatus} />
+{workflowBadges.length > 0 && (
+    <div className="flex shrink-0 items-center gap-1.5" dir="rtl" data-testid="ticket-workflow-status">
+        {workflowBadges.map((key) => <InquirySubmissionStatusBadge key={key} status={key} />)}
+    </div>
 )}
                 {onAssignCategory && (
                 <PortalMenu anchorRef={triggerRef} open={menuOpen} onClose={() => setMenuOpen(false)}>

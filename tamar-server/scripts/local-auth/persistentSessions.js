@@ -38,11 +38,28 @@ const readState = (filePath) => {
 const writeState = (filePath, state) => {
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     const temporary = `${filePath}.${process.pid}.${crypto.randomUUID()}.tmp`;
-    fs.writeFileSync(temporary, JSON.stringify(state, null, 2), {
-        encoding: 'utf8',
-        flag: 'wx'
-    });
-    fs.renameSync(temporary, filePath);
+    let descriptor;
+    let created = false;
+    try {
+        descriptor = fs.openSync(temporary, 'wx');
+        created = true;
+        fs.writeFileSync(descriptor, JSON.stringify(state, null, 2), 'utf8');
+        fs.closeSync(descriptor);
+        descriptor = undefined;
+        fs.renameSync(temporary, filePath);
+    } catch (error) {
+        if (descriptor !== undefined) {
+            try { fs.closeSync(descriptor); } catch { /* Preserve the write failure. */ }
+        }
+        // Remove only the temporary file exclusively created by this operation.
+        // Never delete the committed session file or hide the original failure.
+        if (created) {
+            try { fs.unlinkSync(temporary); } catch (cleanupError) {
+                if (cleanupError.code !== 'ENOENT') error.cleanupErrorCode = cleanupError.code;
+            }
+        }
+        throw error;
+    }
 };
 
 class PersistentLocalSessions {
@@ -91,6 +108,14 @@ class PersistentLocalSessions {
         state.sessions = state.sessions.filter((item) => item.hash !== hash);
         if (state.sessions.length !== before) writeState(this.filePath, state);
         return state.sessions.length !== before;
+    }
+
+    revokeWhere(matchesPersonalNumber) {
+        const state = readState(this.filePath);
+        const before = state.sessions.length;
+        state.sessions = state.sessions.filter((item) => !matchesPersonalNumber(item.personalNumber));
+        if (state.sessions.length !== before) writeState(this.filePath, state);
+        return before - state.sessions.length;
     }
 }
 

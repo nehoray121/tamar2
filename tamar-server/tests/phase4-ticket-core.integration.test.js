@@ -1,3 +1,4 @@
+const syntheticPersonalNumber = require('./helpers/syntheticPersonalNumber.js');
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
 const mongoose = require('mongoose');
@@ -14,7 +15,7 @@ let services;
 const baseQuery = (overrides = {}) => ({
     view: 'OPEN', page: 1, limit: 25, sortBy: 'updatedAt', sortDirection: 'desc', ...overrides
 });
-const createUser = (name) => services.userRepository.create({ displayName: name, isActive: true });
+const createUser = (name) => services.userRepository.create({ personalNumber: syntheticPersonalNumber(), displayName: name, isActive: true });
 const createHierarchy = async (suffix = 'main', systemKey = `system-${suffix}`) => {
     const management = services.organization.managementService;
     const system = await management.createSystem({ key: systemKey, name: `System ${suffix}` });
@@ -30,14 +31,31 @@ const createHierarchy = async (suffix = 'main', systemKey = `system-${suffix}`) 
 };
 const addMembership = (user, role, graph) => {
     const roomRole = [ROLES.ROOM_MANAGER, ROLES.ROOM_USER].includes(role);
+    const environmentRole = role === ROLES.ENVIRONMENT_ADMIN;
     const subRole = role === ROLES.SYSTEM_ADMIN;
     return services.membershipRepository.create({
         userId: user._id, role,
-        scopeType: roomRole ? SCOPE_TYPES.ROOM : (subRole ? SCOPE_TYPES.SUB_ENVIRONMENT : SCOPE_TYPES.SYSTEM),
-        scopeId: roomRole ? graph.room._id : (subRole ? graph.subEnvironment._id : graph.system._id),
+        scopeType: roomRole
+            ? SCOPE_TYPES.ROOM
+            : environmentRole
+                ? SCOPE_TYPES.ENVIRONMENT
+                : subRole
+                    ? SCOPE_TYPES.SUB_ENVIRONMENT
+                    : SCOPE_TYPES.SYSTEM,
+        scopeId: roomRole
+            ? graph.room._id
+            : environmentRole
+                ? graph.environment._id
+                : subRole
+                    ? graph.subEnvironment._id
+                    : graph.system._id,
         systemId: graph.system._id,
-        environmentId: roomRole || subRole ? graph.environment._id : undefined,
-        subEnvironmentId: roomRole || subRole ? graph.subEnvironment._id : undefined,
+        environmentId: role === ROLES.SUPER_ADMIN
+            ? undefined
+            : graph.environment._id,
+        subEnvironmentId: roomRole || subRole
+            ? graph.subEnvironment._id
+            : undefined,
         roomId: roomRole ? graph.room._id : undefined,
         isActive: true, assignedBy: user._id
     });
@@ -58,7 +76,7 @@ before(async () => {
 beforeEach(clearTestCollections);
 after(dropAndDisconnectTestDatabase);
 
-test('all four canonical roles may create in their exact operational scope', async () => {
+test('all five canonical roles may create in their exact operational scope', async () => {
     const graph = await createHierarchy();
     for (const role of Object.values(ROLES)) {
         const user = await createUser(role);
@@ -69,8 +87,8 @@ test('all four canonical roles may create in their exact operational scope', asy
         assert.equal(ticket.currentRoomId, String(graph.room._id));
         assert.deepEqual(ticket.visibleRoomIds, [String(graph.room._id)]);
     }
-    assert.equal(await Ticket.countDocuments({}), 4);
-    assert.equal(await TicketHistory.countDocuments({ eventType: 'TICKET_CREATED' }), 4);
+    assert.equal(await Ticket.countDocuments({}), 5);
+    assert.equal(await TicketHistory.countDocuments({ eventType: 'TICKET_CREATED' }), 5);
 });
 
 test('atomic sequence is per System, monotonic and produces a globally unique formatted ticket number', async () => {
@@ -110,18 +128,27 @@ test('unauthorized or missing ticket detail is consistently masked as TICKET_NOT
     await assert.rejects(() => services.tickets.ticketService.get(stranger._id, new mongoose.Types.ObjectId()), (error) => error.code === 'TICKET_NOT_FOUND');
 });
 
-test('ROOM_USER may close but cannot edit, even when the user created the ticket', async () => {
+test('ROOM_USER may edit and close an OPEN ticket in the current Room', async () => {
     const graph = await createHierarchy();
     const user = await createUser('Room user');
     await addMembership(user, ROLES.ROOM_USER, graph);
     const ticket = await createTicket(user, graph);
-    await assert.rejects(
-        () => services.tickets.ticketService.update(user._id, ticket.id, 1, { subject: 'Changed subject' }),
-        (error) => error.code === 'TICKET_EDIT_FORBIDDEN'
+    const updated = await services.tickets.ticketService.update(
+        user._id,
+        ticket.id,
+        1,
+        { subject: 'Changed subject' }
     );
-    const closed = await services.tickets.ticketService.close(user._id, ticket.id, 1, 'Resolved by room user');
+    assert.equal(updated.subject, 'Changed subject');
+    assert.equal(updated.version, 2);
+    const closed = await services.tickets.ticketService.close(
+        user._id,
+        ticket.id,
+        2,
+        'Resolved by room user'
+    );
     assert.equal(closed.status, 'CLOSED');
-    assert.equal(closed.version, 2);
+    assert.equal(closed.version, 3);
     assert.equal(closed.capabilities.isReadOnly, true);
     assert.equal(closed.capabilities.readOnlyReason, 'TICKET_CLOSED');
 });

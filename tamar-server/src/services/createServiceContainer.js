@@ -5,6 +5,8 @@ const PersonalNumberService = require('../auth/PersonalNumberService.js');
 const AccessRequestRepository = require('../repositories/AccessRequestRepository.js');
 const OrganizationMembershipRepository = require('../repositories/OrganizationMembershipRepository.js');
 const UserRepository = require('../repositories/UserRepository.js');
+const { lockUserLifecycle } = require('./users/UserLifecycleService.js');
+const { appendCentralAudit } = require('./authorization/centralAudit.js');
 const OrganizationSetting = require('../models/OrganizationSetting.js');
 const AccessRequestApprovalPolicy = require('./accessRequests/AccessRequestApprovalPolicy.js');
 const AccessRequestOptionsService = require('./accessRequests/AccessRequestOptionsService.js');
@@ -34,6 +36,7 @@ const TicketAssignmentRealtimePublisher = require('../modules/tickets/services/T
 const TicketAssignmentService = require('../modules/tickets/services/TicketAssignmentService.js');
 const TicketAuthorizationService = require('../modules/tickets/services/TicketAuthorizationService.js');
 const TicketCapabilityService = require('../modules/tickets/services/TicketCapabilityService.js');
+const TicketRealtimeAudienceResolver = require('../modules/tickets/services/TicketRealtimeAudienceResolver.js');
 const TicketRealtimePublisher = require('../modules/tickets/services/TicketRealtimePublisher.js');
 const TicketService = require('../modules/tickets/services/TicketService.js');
 
@@ -69,6 +72,7 @@ const TicketBoardRealtimePublisher = require('../modules/tickets/boards/services
 const SettingsService = require('./settings/SettingsService.js');
 const UserManagementService = require('./users/UserManagementService.js');
 const AnalyticsService = require('./analytics/AnalyticsService.js');
+const SlaService = require('../modules/sla/SlaService.js');
 
 const createServiceContainer = ({ config, logger } = {}) => {
     const organization = createOrganizationServices();
@@ -116,7 +120,7 @@ const createServiceContainer = ({ config, logger } = {}) => {
     let realtimePublisher = null;
     if (config?.auth) {
         const personalNumberService = new PersonalNumberService({
-            hmacKey: config.auth.identityLookupHmacKey,
+            signingKey: config.auth.identitySigningKey,
             pattern: config.auth.personalNumberPattern
         });
         const accessTokenVerifier = new AccessTokenVerifier({
@@ -151,6 +155,7 @@ const createServiceContainer = ({ config, logger } = {}) => {
     }
 
     const accessRequestService = new AccessRequestService({
+        centralAudit: appendCentralAudit,
         userRepository,
         membershipRepository,
         accessRequestRepository,
@@ -160,6 +165,7 @@ const createServiceContainer = ({ config, logger } = {}) => {
         realtimePublisher
     });
     const membershipService = new MembershipService({
+        centralAudit: appendCentralAudit,
         userRepository,
         membershipRepository,
         hierarchyIntegrityService,
@@ -167,6 +173,7 @@ const createServiceContainer = ({ config, logger } = {}) => {
     });
     const protectedRoleAssignmentService =
         new ProtectedRoleAssignmentService({
+            centralAudit: appendCentralAudit,
             userRepository,
             membershipRepository,
             scopeResolver,
@@ -181,6 +188,7 @@ const createServiceContainer = ({ config, logger } = {}) => {
 
     const userManagementService = auth
         ? new UserManagementService({
+            centralAudit: appendCentralAudit,
             userRepository,
             membershipRepository,
             scopeResolver,
@@ -218,11 +226,17 @@ const createServiceContainer = ({ config, logger } = {}) => {
         authorizationService: ticketAuthorizationService
     });
 
-    const ticketRealtimePublisher = new TicketRealtimePublisher({ logger });
+    const ticketAudienceResolver = new TicketRealtimeAudienceResolver({
+        roomRepository: organization.roomRepository
+    });
+    const ticketRealtimePublisher = new TicketRealtimePublisher({ logger, audienceResolver: ticketAudienceResolver });
     const assignmentRealtimePublisher =
         new TicketAssignmentRealtimePublisher({ logger });
+    if (userManagementService) Object.assign(userManagementService, {
+        assignmentRealtimePublisher, ticketRealtimePublisher
+    });
     const transferRealtimePublisher =
-        new TicketTransferRealtimePublisher({ logger });
+        new TicketTransferRealtimePublisher({ logger, audienceResolver: ticketAudienceResolver });
     const messageRealtimePublisher =
         new TicketMessageRealtimePublisher({ organization, logger });
     const boardRealtimePublisher =
@@ -243,7 +257,14 @@ const createServiceContainer = ({ config, logger } = {}) => {
     });
     const transactionRunner = new MongoTransactionRunner();
 
+    const slaService = new SlaService({ settingsService, transactionRunner, ticketRepository,
+        ticketAuthorizationService, realtimePublisher: organizationRealtimePublisher, logger });
+    settingsService.slaService = slaService;
+
     const ticketService = new TicketService({
+        lifecycleLock: lockUserLifecycle,
+        validateFieldValues: require('../modules/tickets/domain/typedFieldValidation.js').validateRoomTypedValues,
+        slaService,
         organization,
         ticketRepository,
         historyRepository: ticketHistoryRepository,
@@ -258,6 +279,7 @@ const createServiceContainer = ({ config, logger } = {}) => {
     });
 
     const ticketAssignmentService = new TicketAssignmentService({
+        lifecycleLock: lockUserLifecycle,
         organization,
         userRepository,
         membershipRepository,
@@ -271,6 +293,9 @@ const createServiceContainer = ({ config, logger } = {}) => {
         assignmentRealtimePublisher,
         ticketRealtimePublisher
     });
+
+    ticketService.ticketAssignmentService=ticketAssignmentService;
+    ticketService.creationAssignmentService=new (require('../modules/tickets/services/CreationAssignmentService.js'))({organization,authorizationService:ticketAuthorizationService});
 
     const ticketTransferService = new TicketTransferService({
         organization,
@@ -344,7 +369,8 @@ const createServiceContainer = ({ config, logger } = {}) => {
         capabilityService: boardCapabilityService,
         ticketCapabilityService,
         categoryRepository: boardCategoryRepository,
-        queryRepository: boardQueryRepository
+        queryRepository: boardQueryRepository,
+        historyRepository: ticketHistoryRepository
     });
 
     const ticketController = new TicketController({ ticketService });
@@ -379,6 +405,7 @@ const createServiceContainer = ({ config, logger } = {}) => {
         membershipService,
         protectedRoleAssignmentService,
         settingsService,
+        slaService,
         userManagementService,
         analyticsService,
         realtimePublisher,

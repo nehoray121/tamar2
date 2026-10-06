@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const { ticketNotFound } = require('../../domain/errors.js');
 const { transferNotFound } = require('../domain/transfer.errors.js');
 const { toRoomSummary, toTicketSummary, toTransferDto } = require('../domain/transfer.dto.js');
+const { withTicketReferences } = require('../../services/ticketReferenceContext.js');
 
 const objectId = (value) => new mongoose.Types.ObjectId(String(value));
 const escapedRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -87,10 +88,10 @@ class TicketTransferQueryService {
         const ticket = await this.ticketRepository.findById(transfer.ticketId);
         if (!ticket || !this.authorizationService.canView(access, ticket)) throw transferNotFound();
         const [rooms, summaries] = await Promise.all([
-            Promise.all([
+            withTicketReferences(ticket, [transfer.sourceRoomId, transfer.destinationRoomId], () => Promise.all([
                 this.organization.roomRepository.findById(transfer.sourceRoomId),
                 this.organization.roomRepository.findById(transfer.destinationRoomId)
-            ]),
+            ])),
             this.actorSummaries([transfer])
         ]);
         return {

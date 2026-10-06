@@ -41,8 +41,10 @@ const RequestSummary = ({ request }) => (
 );
 
 const AccessRequestsPage = () => {
+    const hasRoomAccess = useSessionStore(state => state.organizationHierarchy.rooms.length > 0);
     const memberships = useSessionStore((state) => state.memberships);
     const capabilities = useSessionStore((state) => state.capabilities);
+    const navigate = useSessionStore((state) => state.navigate);
     const initializeRuntimeContext = useSessionStore((state) => state.initializeRuntimeContext);
     const [options, setOptions] = useState(emptyOptions);
     const [mine, setMine] = useState([]);
@@ -220,12 +222,16 @@ const AccessRequestsPage = () => {
         <div className="inquiry-page-surface h-full overflow-y-auto p-5" dir="rtl">
             <div className="mx-auto max-w-5xl space-y-4">
                 <header>
-                    <h1 className="text-2xl font-black text-[var(--color-text-primary)]">בקשות גישה</h1>
+                    {memberships.length > 0 && (
+                        <button type="button" onClick={() => navigate('hierarchy')} className="inquiry-control mb-3 rounded-xl px-3 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)]">חזרה לבחירת חדרים</button>
+                    )}
+                    <h1 className="text-2xl font-black text-[var(--color-text-primary)]">{hasRoomAccess ? 'ניהול בקשות גישה' : 'בקשת גישה לחדר'}</h1>
                     <p className="mt-1 text-sm font-semibold text-[var(--color-text-secondary)]">הבקשות, התפקידים והתחומים נטענים ממערכת ההרשאות הארגונית.</p>
                 </header>
 
                 {error && <div className="rounded-xl border border-red-400/25 bg-red-500/10 px-4 py-3 text-sm font-bold text-red-600 dark:text-red-300">{error}</div>}
 
+                {!hasRoomAccess && <>
                 <section className="rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-4 shadow-[var(--shadow-card)]">
                     <h2 className="mb-3 text-lg font-black text-[var(--color-text-primary)]">בקשת הרשאה חדשה</h2>
                     <form onSubmit={submitRequest} className="space-y-3">
@@ -261,7 +267,7 @@ const AccessRequestsPage = () => {
                         <label className="block text-xs font-black text-[var(--color-text-secondary)]">סיבת הבקשה (אופציונלי)
                             <textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} className="inquiry-input-surface mt-1 min-h-20 w-full rounded-xl p-3 text-sm font-semibold" />
                         </label>
-                        <button type="submit" disabled={submitting || !selectedScope.requestedScopeId} className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--color-primary)] px-5 text-sm font-black text-white disabled:opacity-50">
+                        <button type="submit" disabled={submitting || !selectedScope.requestedScopeId} className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--color-primary)] px-5 text-sm font-black text-[var(--color-on-primary)] disabled:opacity-50">
                             <Icon name="send" className="h-4 w-4" />שליחת בקשה
                         </button>
                     </form>
@@ -282,6 +288,7 @@ const AccessRequestsPage = () => {
                     </div>
                 </section>
 
+                </>}
                 {capabilities.reviewAccessRequests && (
                     <section className="rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-4 shadow-[var(--shadow-card)]">
                         <h2 className="mb-3 text-lg font-black text-[var(--color-text-primary)]">בקשות הממתינות לבדיקתי</h2>
@@ -292,7 +299,7 @@ const AccessRequestsPage = () => {
                                     <RequestSummary request={request} />
                                     <div className="flex gap-2">
                                         <button type="button" disabled={submitting} onClick={() => decide(request, 'reject')} className="rounded-lg border border-red-400/25 px-3 py-2 text-xs font-black text-red-600 dark:text-red-300">דחייה</button>
-                                        <button type="button" disabled={submitting} onClick={() => decide(request, 'approve')} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-black text-white">אישור</button>
+                                        <button type="button" disabled={submitting} onClick={() => decide(request, 'approve')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-black text-white">אישור</button>
                                     </div>
                                 </article>
                             ))}

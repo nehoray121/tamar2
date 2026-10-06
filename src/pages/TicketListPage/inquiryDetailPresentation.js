@@ -4,7 +4,7 @@ const icons = Object.freeze({
     description: 'list', location: 'location', phone: 'phone', status: 'activity',
     openDate: 'calendar', closingDate: 'calendar', network: 'globe'
 });
-const typeIcons = Object.freeze({ date: 'calendar', phone: 'phone', user: 'user', link: 'link', longtext: 'list' });
+const typeIcons = Object.freeze({ time: 'clock', checkboxes: 'list', date: 'calendar', phone: 'phone', user: 'user', link: 'link', longtext: 'list' });
 
 export const detailDisplayValue = (field, value) => {
     if (Array.isArray(value)) return value.map((item) => String(item)).join(', ') || '—';

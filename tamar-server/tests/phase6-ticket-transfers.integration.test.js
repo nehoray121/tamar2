@@ -1,3 +1,4 @@
+const syntheticPersonalNumber = require('./helpers/syntheticPersonalNumber.js');
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
 const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
@@ -25,7 +26,7 @@ const addMembership = (user, role, graph) => services.membershipRepository.creat
     isActive: true,
     assignedBy: user._id
 });
-const user = (name) => services.userRepository.create({ displayName: name, isActive: true });
+const user = (name) => services.userRepository.create({ personalNumber: syntheticPersonalNumber(), displayName: name, isActive: true });
 const roomGraph = async (management, system, label) => {
     const environment = await management.createEnvironment({
         systemId: system._id, key: `p6-env-${label}-${counter}`, name: `Environment ${label}`
@@ -98,7 +99,8 @@ test('initiation moves restricted ownership, preserves visibility, ends assignme
     assert.equal(await TicketHistory.countDocuments({ eventType: 'TICKET_ASSIGNEES_UPDATED' }), 2);
     const sourceView = await services.tickets.ticketService.get(data.sourceManager._id, data.ticket.id);
     assert.equal(sourceView.capabilities.canView, true);
-    assert.equal(sourceView.capabilities.isReadOnly, true);
+    assert.equal(sourceView.capabilities.canEdit, false);
+    assert.equal(sourceView.capabilities.canCancelTransfer, true);
     assert.equal(sourceView.capabilities.readOnlyReason, 'TRANSFER_PENDING_ACCEPTANCE');
     const destinationView = await services.tickets.ticketService.get(data.destinationManager._id, data.ticket.id);
     assert.equal(destinationView.capabilities.canAcceptTransfer, true);
@@ -113,33 +115,62 @@ test('initiation moves restricted ownership, preserves visibility, ends assignme
     );
 });
 
-test('destination manager accepts while destination ROOM_USER and sender cannot resolve the transfer', async () => {
-    const data = await fixture();
+test('destination ROOM_USER may accept and the immediate source may cancel a pending transfer', async () => {
+    const acceptedData = await fixture();
     const initiated = await services.tickets.transferService.initiate(
-        data.sourceManager._id, data.ticket.id, 1,
-        { destinationRoomId: data.b.room._id, reason: 'Destination must review and accept' }
-    );
-    await assert.rejects(
-        services.tickets.transferService.accept(data.destinationUser._id, initiated.transfer.id, 2),
-        (error) => error.code === 'TRANSFER_ACCEPT_FORBIDDEN'
-    );
-    await assert.rejects(
-        services.tickets.transferService.cancel(data.sourceManager._id, initiated.transfer.id, 2, 'Sender recall is forbidden'),
-        (error) => error.code === 'TRANSFER_NOT_FOUND'
+        acceptedData.sourceManager._id,
+        acceptedData.ticket.id,
+        1,
+        {
+            destinationRoomId: acceptedData.b.room._id,
+            reason: 'Destination must review and accept'
+        }
     );
     const accepted = await services.tickets.transferService.accept(
-        data.destinationManager._id, initiated.transfer.id, 2
+        acceptedData.destinationUser._id,
+        initiated.transfer.id,
+        2
     );
     assert.equal(accepted.transfer.status, 'ACCEPTED');
     assert.equal(accepted.transfer.externalState, 'PROCESSING');
     assert.equal(accepted.ticket.version, 3);
     assert.equal(accepted.ticket.activeTransferId, null);
     assert.equal(accepted.ticket.capabilities.canEdit, true);
-    assert.equal(await TicketHistory.countDocuments({ eventType: 'TICKET_TRANSFER_ACCEPTED' }), 1);
+    assert.equal(
+        await TicketHistory.countDocuments({
+            ticketId: acceptedData.ticket.id,
+            eventType: 'TICKET_TRANSFER_ACCEPTED'
+        }),
+        1
+    );
     await assert.rejects(
-        services.tickets.transferService.accept(data.destinationManager._id, initiated.transfer.id, 3),
+        services.tickets.transferService.accept(
+            acceptedData.destinationManager._id,
+            initiated.transfer.id,
+            3
+        ),
         (error) => error.code === 'TRANSFER_NOT_PENDING'
     );
+
+    const cancelledData = await fixture();
+    const pending = await services.tickets.transferService.initiate(
+        cancelledData.sourceManager._id,
+        cancelledData.ticket.id,
+        1,
+        {
+            destinationRoomId: cancelledData.b.room._id,
+            reason: 'Source may recall before acceptance'
+        }
+    );
+    const cancelled = await services.tickets.transferService.cancel(
+        cancelledData.sourceManager._id,
+        pending.transfer.id,
+        2,
+        'Source room recalled the transfer'
+    );
+    assert.equal(cancelled.transfer.status, 'CANCELLED');
+    assert.equal(cancelled.ticket.currentRoomId, String(cancelledData.a.room._id));
+    assert.equal(cancelled.ticket.activeTransferId, null);
 });
 
 test('A to B to C chain is sequential and cancellation returns to immediate source B without reactivating assignments', async () => {
@@ -184,31 +215,67 @@ test('transfer target discovery uses active same-System hierarchy and excludes t
     assert.ok(targets.items.every((item) => item.environment?.id && item.subEnvironment?.id));
 });
 
-test('same-room, cross-System, duplicate pending and ROOM_USER initiation are rejected', async () => {
+test('same-room, cross-System and duplicate pending transfers are rejected while ROOM_USER may initiate', async () => {
     const data = await fixture();
-    await assert.rejects(services.tickets.transferService.initiate(
-        data.sourceManager._id, data.ticket.id, 1,
-        { destinationRoomId: data.a.room._id, reason: 'Same room is invalid' }
-    ), (error) => error.code === 'TRANSFER_TARGET_SAME_AS_SOURCE');
-    await assert.rejects(services.tickets.transferService.initiate(
-        data.assignee._id, data.ticket.id, 1,
-        { destinationRoomId: data.b.room._id, reason: 'Room users cannot transfer' }
-    ), (error) => error.code === 'TRANSFER_INITIATION_FORBIDDEN');
-    const management = services.organization.managementService;
-    const otherSystem = await management.createSystem({ key: `P6OTHER${counter}`, name: 'Other System' });
-    const other = await roomGraph(management, otherSystem, 'other');
-    await assert.rejects(services.tickets.transferService.initiate(
-        data.sourceManager._id, data.ticket.id, 1,
-        { destinationRoomId: other.room._id, reason: 'Cross system is forbidden' }
-    ), (error) => error.code === 'TRANSFER_CROSS_SYSTEM_FORBIDDEN');
-    await services.tickets.transferService.initiate(
-        data.sourceManager._id, data.ticket.id, 1,
-        { destinationRoomId: data.b.room._id, reason: 'Only one pending transfer' }
+    await assert.rejects(
+        services.tickets.transferService.initiate(
+            data.sourceManager._id,
+            data.ticket.id,
+            1,
+            {
+                destinationRoomId: data.a.room._id,
+                reason: 'Same room is invalid'
+            }
+        ),
+        (error) => error.code === 'TRANSFER_TARGET_SAME_AS_SOURCE'
     );
-    await assert.rejects(services.tickets.transferService.initiate(
-        data.sourceManager._id, data.ticket.id, 2,
-        { destinationRoomId: data.c.room._id, reason: 'Duplicate pending transfer' }
-    ), (error) => ['TRANSFER_ALREADY_PENDING', 'TICKET_NOT_FOUND'].includes(error.code));
+
+    const management = services.organization.managementService;
+    const otherSystem = await management.createSystem({
+        key: `P6OTHER${counter}`,
+        name: 'Other System'
+    });
+    const other = await roomGraph(management, otherSystem, 'other');
+    await assert.rejects(
+        services.tickets.transferService.initiate(
+            data.sourceManager._id,
+            data.ticket.id,
+            1,
+            {
+                destinationRoomId: other.room._id,
+                reason: 'Cross system is forbidden'
+            }
+        ),
+        (error) => error.code === 'TRANSFER_CROSS_SYSTEM_FORBIDDEN'
+    );
+
+    const initiated = await services.tickets.transferService.initiate(
+        data.assignee._id,
+        data.ticket.id,
+        1,
+        {
+            destinationRoomId: data.b.room._id,
+            reason: 'Room user may send the current-room ticket'
+        }
+    );
+    assert.equal(initiated.transfer.status, 'PENDING_ACCEPTANCE');
+    assert.equal(initiated.ticket.activeTransferId, initiated.transfer.id);
+
+    await assert.rejects(
+        services.tickets.transferService.initiate(
+            data.sourceManager._id,
+            data.ticket.id,
+            2,
+            {
+                destinationRoomId: data.c.room._id,
+                reason: 'Duplicate pending transfer'
+            }
+        ),
+        (error) => [
+            'TRANSFER_ALREADY_PENDING',
+            'TICKET_NOT_FOUND'
+        ].includes(error.code)
+    );
 });
 
 test('transfer list, detail and ticket history are scope-filtered and expose derived external state', async () => {

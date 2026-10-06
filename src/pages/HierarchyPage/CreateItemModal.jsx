@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import RoomFieldCopyPicker from './RoomFieldCopyPicker.jsx';
+import React, { useEffect, useRef, useState } from 'react';
 import Icon from '../../components/common/Icon.jsx';
 
 const initialState = { name: '', description: '' };
@@ -28,7 +29,7 @@ const FieldLabel = ({ label, required = false, children }) => (
     <label className="block text-right">
         <span className="mb-1.5 block text-[12px] font-black text-[var(--color-text-primary)]">
             {label}
-            {required && <span className="mr-1 text-red-500">*</span>}
+            {required && <span className="mr-1 text-[var(--color-danger-text)]">*</span>}
         </span>
         {children}
     </label>
@@ -45,6 +46,9 @@ export const CreateItemFormPanel = ({
     currentSubEnvironment
 }) => {
     const [form, setForm] = useState(initialState);
+    const [fieldCopies, setFieldCopies] = useState([]);
+    const requestId = useRef(globalThis.crypto.randomUUID());
+    const submittingRef = useRef(false);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
     const copy = typeCopy[type] || typeCopy.room;
@@ -52,6 +56,8 @@ export const CreateItemFormPanel = ({
     useEffect(() => {
         if (!open) return;
         setForm(initialState);
+        setFieldCopies([]);
+        requestId.current = globalThis.crypto.randomUUID();
         setSubmitting(false);
         setError('');
     }, [open, type]);
@@ -62,12 +68,14 @@ export const CreateItemFormPanel = ({
     };
 
     const submit = async () => {
+        if (submittingRef.current) return;
         const name = form.name.trim();
         if (!name) {
             setError(`יש להזין שם ${copy.noun}.`);
             return;
         }
 
+        submittingRef.current = true;
         setSubmitting(true);
         setError('');
         try {
@@ -76,7 +84,7 @@ export const CreateItemFormPanel = ({
                 description: form.description.trim(),
                 ...(type === 'room'
                     ? {
-                        subEnvironmentId: currentSubEnvironment?.id
+                        subEnvironmentId: currentSubEnvironment?.id, requestId: requestId.current, fieldCopies
                     }
                     : {})
             };
@@ -96,6 +104,7 @@ export const CreateItemFormPanel = ({
                 || 'שמירת הפריט נכשלה.'
             );
         } finally {
+            submittingRef.current = false;
             setSubmitting(false);
         }
     };
@@ -135,6 +144,7 @@ export const CreateItemFormPanel = ({
                     בשרת לאחר אימות ההרשאה.
                 </div>
 
+                {type === 'room' && <RoomFieldCopyPicker subEnvironmentId={currentSubEnvironment?.id} value={fieldCopies} onChange={setFieldCopies} disabled={submitting} />}
                 {error && (
                     <div
                         role="alert"
@@ -159,7 +169,7 @@ export const CreateItemFormPanel = ({
                     type="button"
                     onClick={submit}
                     disabled={submitting}
-                    className="inline-flex h-11 items-center justify-center rounded-xl bg-[var(--color-primary)] px-5 text-[13px] font-black text-white shadow-[0_12px_24px_rgba(37,99,235,0.18)] transition hover:bg-[var(--color-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex h-11 items-center justify-center rounded-xl bg-[var(--color-primary)] px-5 text-[13px] font-black text-[var(--color-on-primary)] shadow-[0_12px_24px_rgba(37,99,235,0.18)] transition hover:bg-[var(--color-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                     {submitting ? 'שומר...' : copy.submit}
                 </button>
@@ -169,6 +179,7 @@ export const CreateItemFormPanel = ({
 };
 
 const CreateItemModal = ({
+    currentSubEnvironment,
     type,
     open,
     onClose,
@@ -177,6 +188,21 @@ const CreateItemModal = ({
     onCreateRoom,
     onSuccess
 }) => {
+    const dialogRef = useRef(null);
+    useEffect(() => {
+        if (!open) return undefined;
+        const previous = document.activeElement;
+        const keydown = event => {
+            if (event.key === 'Escape') { event.preventDefault(); onClose(); }
+            if (event.key !== 'Tab') return;
+            const elements = [...dialogRef.current.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled)')].filter(e=>e.getClientRects().length);
+            const first=elements[0],last=elements.at(-1);
+            if (event.shiftKey && document.activeElement===first) { event.preventDefault();last?.focus(); }
+            else if (!event.shiftKey && document.activeElement===last) { event.preventDefault();first?.focus(); }
+        };
+        window.addEventListener('keydown',keydown);
+        return () => {window.removeEventListener('keydown',keydown);previous?.focus?.();};
+    },[open,onClose]);
     const copy = typeCopy[type] || typeCopy.room;
     if (!open) return null;
 
@@ -187,11 +213,12 @@ const CreateItemModal = ({
             onMouseDown={onClose}
         >
             <div
+                ref={dialogRef}
                 data-testid="organization-create-dialog"
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="organization-create-title"
-                className="flex w-full max-w-[640px] flex-col overflow-hidden rounded-[28px] border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] shadow-[0_24px_70px_rgba(15,23,42,0.32)]"
+                className="flex max-h-[90dvh] w-full max-w-[640px] flex-col overflow-y-auto rounded-[28px] border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] shadow-[0_24px_70px_rgba(15,23,42,0.32)]"
                 onMouseDown={(event) => event.stopPropagation()}
             >
                 <div className="flex items-center justify-between border-b border-[var(--color-border)] px-6 py-4">
@@ -213,6 +240,7 @@ const CreateItemModal = ({
 
                 <div className="flex min-h-0 flex-1 flex-col px-6 py-5">
                     <CreateItemFormPanel
+                        currentSubEnvironment={currentSubEnvironment}
                         type={type}
                         open={open}
                         onCancel={onClose}

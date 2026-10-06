@@ -2,6 +2,7 @@ export const createLatestSettingsSaveQueue = ({
     initialVersion = 0,
     save,
     reload,
+    preserveDraftOnError = false,
     onSaved = () => {},
     onRollback = () => {},
     onError = () => {}
@@ -33,7 +34,9 @@ export const createLatestSettingsSaveQueue = ({
             } catch (error) {
                 try {
                     const serverTruth = await reload();
-                    version = serverTruth.version;
+                    // An unsaved full snapshot must not silently adopt a newer
+                    // precondition and overwrite another editor's changes.
+                    if (!preserveDraftOnError) version = serverTruth.version;
                     if (job.revision === latestRevision && !pending && !stopped) onRollback(serverTruth, job);
                 } catch {
                     // Preserve the last confirmed client value when server truth cannot be reloaded.
@@ -57,6 +60,10 @@ export const createLatestSettingsSaveQueue = ({
         },
         setVersion(nextVersion) {
             version = nextVersion;
+        },
+        cancelPending() {
+            pending = null;
+            resolveIdle();
         },
         stop() {
             stopped = true;

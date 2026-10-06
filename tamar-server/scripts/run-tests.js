@@ -1,7 +1,14 @@
 const { spawn } = require('node:child_process');
 
 const testFiles = [
+    'tests/plaintext-personal-number-migration.integration.test.js',
+    'tests/plaintext-personal-number-qa.integration.test.js',
+    'tests/plaintext-personal-number-logging.test.js',
+    'tests/user-management-plaintext.unit.test.cjs',
+    'tests/user-search-regression.test.cjs',
+    'tests/workload-assignment-http.integration.test.js',
     'tests/local-auth.unit.test.js',
+    'tests/local-auth-persistence.unit.test.cjs',
     'tests/local-auth-architecture.test.js',
     'tests/phase2a-role-policy.test.js',
     'tests/phase2a-additional-acceptance.test.js',
@@ -53,7 +60,6 @@ const testFiles = [
 
 const child = spawn(process.execPath, [
     '--test',
-    '--experimental-test-isolation=none',
     '--test-concurrency=1',
     ...testFiles
 ], {

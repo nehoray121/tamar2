@@ -1,3 +1,4 @@
+const { withTicketReferences } = require('../../services/ticketReferenceContext.js');
 class TicketMessageRealtimePublisher {
     constructor({ organization, logger }) {
         Object.assign(this, { organization, logger });
@@ -29,7 +30,7 @@ class TicketMessageRealtimePublisher {
                 String(ticket.currentRoomId)
             ])];
 
-            const lineages = await Promise.all(
+            const lineages = await withTicketReferences(ticket, visibleIds, () => Promise.all(
                 visibleIds.map(async (roomId) => {
                     try {
                         return await this.organization
@@ -44,7 +45,7 @@ class TicketMessageRealtimePublisher {
                         return null;
                     }
                 })
-            );
+            ));
 
             const rooms = new Set([
                 `system:${payload.systemId}`

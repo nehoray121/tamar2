@@ -6,9 +6,11 @@ const Room = require('../../src/models/Room.js');
 const User = require('../../src/models/User.js');
 const OrganizationMembership = require('../../src/models/OrganizationMembership.js');
 const PersonalNumberService = require('../../src/auth/PersonalNumberService.js');
+const UserRepository = require('../../src/repositories/UserRepository.js');
 const { ROLES, ROLE_SCOPE_TYPES } = require('../../src/domain/access/constants.js');
 const { DEVELOPMENT_HIERARCHY_KEYS, DEVELOPMENT_IDENTITIES } = require('./fixtures.js');
 const { DEVELOPMENT_PERSONAL_NUMBER_PATTERN, createDevelopmentSubject } = require('./identity.js');
+const { prepareTopology, provisionEnvironment, withDatabaseContext } = require('../../src/persistence/modelFactory.js');
 
 const required = (name) => {
     const value = String(process.env[name] ?? '').trim();
@@ -18,7 +20,7 @@ const required = (name) => {
 const assertDevelopmentTarget = () => {
     if (required('NODE_ENV') !== 'development') throw new Error('Development seed requires NODE_ENV=development');
     if (required('TAMAR_AUTH_MODE') !== 'local-personal-number') throw new Error('Development seed requires local-personal-number mode');
-    if (required('MONGODB_DATABASE') !== 'tamar_dev') throw new Error('Development seed may write only to tamar_dev');
+    if (required('MONGODB_DATABASE') !== 'tamar_management') throw new Error('Development seed requires the approved tamar_management topology');
     const uri = required('MONGODB_URI');
     if (!/^mongodb(?:\+srv)?:\/\//i.test(uri)) throw new Error('MONGODB_URI is invalid');
     const parsed = new URL(uri);
@@ -58,14 +60,17 @@ const membershipPayload = ({ userId, role, system, environment, subEnvironment, 
 };
 const seed = async () => {
     const uri = assertDevelopmentTarget();
-    await mongoose.connect(uri, { dbName: 'tamar_dev', autoIndex: true, serverSelectionTimeoutMS: 8_000 });
     if (process.argv.includes('--reset')) {
-        if (!process.argv.includes('--confirm-reset=tamar_dev')) {
-            throw new Error('Reset requires the explicit --confirm-reset=tamar_dev confirmation');
-        }
-        if (mongoose.connection.db?.databaseName !== 'tamar_dev') throw new Error('Refusing to reset any database other than tamar_dev');
-        await mongoose.connection.dropDatabase();
+        throw new Error('Multi-database seed cannot reset or drop databases; use a separately approved disposable installation');
     }
+    await mongoose.connect(uri, { dbName: 'tamar_management', autoIndex: false, serverSelectionTimeoutMS: 8_000 });
+    await prepareTopology();
+    return withDatabaseContext({ systemTask: 'BOOTSTRAP' }, async () => {
+    const invalidIdentity = await User.collection.findOne({ $or: [
+        { personalNumber: { $not: { $type: 'string' } } }, { personalNumber: '' }
+    ] }, { projection: { _id: 1 } });
+    if (invalidIdentity) throw new Error('Finalize existing local identities before seeding');
+    await require('../../src/config/requiredIndexes.js').ensureRequiredIndexes();
 
     const system = await upsertEntity(System, { key: DEVELOPMENT_HIERARCHY_KEYS.system }, {
         key: DEVELOPMENT_HIERARCHY_KEYS.system,
@@ -73,7 +78,11 @@ const seed = async () => {
         description: 'Synthetic local-development system',
         isActive: true
     });
-    const environment = await upsertEntity(Environment, { systemId: system._id, key: DEVELOPMENT_HIERARCHY_KEYS.environment }, {
+    const existingEnvironment = await Environment.findOne({
+        systemId: system._id, key: DEVELOPMENT_HIERARCHY_KEYS.environment
+    }).lean().exec();
+    const environment = await provisionEnvironment({
+        ...(existingEnvironment ? { _id: existingEnvironment._id } : {}),
         systemId: system._id,
         key: DEVELOPMENT_HIERARCHY_KEYS.environment,
         name: 'Environment E1',
@@ -107,47 +116,28 @@ const seed = async () => {
     }
 
     const personalNumbers = new PersonalNumberService({
-        hmacKey: required('IDENTITY_LOOKUP_HMAC_KEY'),
         pattern: DEVELOPMENT_PERSONAL_NUMBER_PATTERN
     });
     const users = {};
+    const userRepository = new UserRepository();
     const baselineIdentities = DEVELOPMENT_IDENTITIES.filter((identity) => Boolean(identity.role));
     for (const identity of baselineIdentities) {
-        const protection = personalNumbers.protect(identity.personalNumber);
+        const personalNumber = personalNumbers.normalize(identity.personalNumber);
         const developmentSubject = createDevelopmentSubject(identity.personalNumber);
-
-        users[identity.key] = await User.findOneAndUpdate(
-            {
-                $or: [
-                    {
-                        personalNumberLookupHash: protection.lookupHash
-                    },
-                    {
-                        'externalIdentity.provider': 'local-development',
-                        'externalIdentity.subject': developmentSubject
-                    }
-                ]
-            },
-            {
-                $set: {
-                    externalIdentity: {
-                        provider: 'local-development',
-                        subject: developmentSubject
-                    },
-                    personalNumberLookupHash: protection.lookupHash,
-                    personalNumberLast4: protection.last4,
-                    displayName: identity.displayName,
-                    email: identity.email,
-                    isActive: true,
-                    lastIdentitySyncAt: new Date()
-                }
-            },
-            {
-                upsert: true,
-                returnDocument: 'after',
-                runValidators: true
-            }
-        ).select('+personalNumberLookupHash +personalNumberLast4');
+        const snapshot = { provider: 'local-development', subject: developmentSubject,
+            personalNumber, displayName: identity.displayName, email: identity.email };
+        const byNumber = await userRepository.findByPersonalNumber(personalNumber, { includeIdentityProtection: true });
+        const byExternal = await userRepository.findByExternalIdentity(snapshot.provider, snapshot.subject, { includeIdentityProtection: true });
+        if (byNumber && byExternal && String(byNumber._id) !== String(byExternal._id)) throw new Error('Local seed identity binding conflict');
+        const existing = byNumber || byExternal;
+        if (existing && (existing.personalNumber !== personalNumber
+            || (existing.externalIdentity?.provider && (existing.externalIdentity.provider !== snapshot.provider
+                || existing.externalIdentity.subject !== snapshot.subject)))) throw new Error('Local seed identity binding conflict');
+        if (existing && !existing.externalIdentity?.provider) await userRepository.bindExternalIdentity(existing._id, snapshot);
+        const resolved = existing || await userRepository.findOrCreateFromIdentitySnapshot(snapshot);
+        users[identity.key] = await User.findByIdAndUpdate(resolved._id, { $set: {
+            displayName: identity.displayName, email: identity.email, isActive: true, lastIdentitySyncAt: new Date()
+        } }, { returnDocument: 'after', runValidators: true }).select('+personalNumber');
     }
 
     const bootstrapAdmin = users['requested-super-admin'];
@@ -185,12 +175,13 @@ const seed = async () => {
             isActive: true
         })
     };
-    console.log(JSON.stringify({ event: 'local-auth.seed.completed', database: 'tamar_dev', counts }));
+    console.log(JSON.stringify({ event: 'local-auth.seed.completed', database: 'tamar_management', counts }));
+    });
 };
 
 seed()
-    .catch((error) => {
-        console.error(JSON.stringify({ event: 'local-auth.seed.failed', message: error.message }));
+    .catch(() => {
+        console.error(JSON.stringify({ event: 'local-auth.seed.failed', code: 'LOCAL_AUTH_SEED_FAILED', message: 'Local authentication seed failed' }));
         process.exitCode = 1;
     })
     .finally(async () => {

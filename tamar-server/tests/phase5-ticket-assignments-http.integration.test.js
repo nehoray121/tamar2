@@ -40,11 +40,10 @@ const createIdentity = async (name, role, graph) => {
     counter += 1;
     const subject = `phase5-http-${counter}`;
     const personalNumber = `7${String(counter).padStart(6, '0')}`;
-    const protectedNumber = services.auth.personalNumberService.protect(personalNumber);
+    const canonicalNumber = services.auth.personalNumberService.normalize(personalNumber);
     const user = await services.userRepository.create({
         externalIdentity: { provider: config.auth.providerKey, subject },
-        personalNumberLookupHash: protectedNumber.lookupHash,
-        personalNumberLast4: protectedNumber.last4,
+        personalNumber: canonicalNumber,
         displayName: name,
         email: `${subject}@example.test`,
         isActive: true

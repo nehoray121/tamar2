@@ -30,6 +30,6 @@ ticketHistorySchema.index({ ticketId: 1, versionAfter: 1 }, { name: 'ticket_hist
 ticketHistorySchema.index({ actorUserId: 1, createdAt: -1 }, { name: 'ticket_history_actor' });
 ticketHistorySchema.index({ eventType: 1, createdAt: -1 }, { name: 'ticket_history_event' });
 
-const TicketHistory = mongoose.models.TicketHistory || mongoose.model('TicketHistory', ticketHistorySchema);
+const TicketHistory = require('../../../persistence/modelFactory.js').registerModel('TicketHistory', ticketHistorySchema, {"database":"environment","collection":"events","recordKind":"TICKET_HISTORY","route":"ticket"});
 
 module.exports = TicketHistory;

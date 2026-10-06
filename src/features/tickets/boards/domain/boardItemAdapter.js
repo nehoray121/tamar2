@@ -12,7 +12,7 @@ const priorityLabels = Object.freeze({
 });
 
 const externalStatusLabels = Object.freeze({
-    PENDING: 'processing',
+    PENDING: 'pending',
     PROCESSING: 'processing',
     DONE: 'done',
     CANCELLED: 'cancelled'
@@ -112,10 +112,12 @@ export const adaptBoardItem = (item) => {
         treatment: fieldValues.treatment || '',
         network: fieldValues.network || '',
         fieldValues,
+        sla: item.ticket?.sla || null,
         date: formatDate(eventDate),
         createdAt: item.ticket?.createdAt || null,
         updatedAt: item.ticket?.updatedAt || null,
         closedAt: item.ticket?.closedAt || null,
+        reopenedAt: item.ticket?.reopenedAt || null,
         status: String(item.ticket?.status || '').toLowerCase(),
         description: item.ticket?.description || '',
         externalState: item.transfer?.externalState || null,

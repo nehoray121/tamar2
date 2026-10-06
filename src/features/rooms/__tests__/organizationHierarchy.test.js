@@ -43,11 +43,17 @@ test('HIERARCHY-BREADCRUMB-003 renderer uses one explicit RTL row and automatic 
     assert.match(source, /segment.level === 'subEnvironment'/);
 });
 
-test('HIERARCHY-CAPABILITY-001 only a Backend-issued exact-System capability exposes creation', () => {
-    const capabilities = { canCreateSubEnvironment: true, canCreateRoom: true, systemIds: [objectId(1)] };
+test('HIERARCHY-CAPABILITY-001 only Backend-issued scoped creation capabilities expose creation', () => {
+    const capabilities = {
+        canCreateSubEnvironment: true, canCreateRoom: true,
+        superAdminSystemIds: [objectId(1)], environmentAdminEnvironmentIds: [],
+        systemAdminSubEnvironmentIds: [], roomManagerSubEnvironmentIds: []
+    };
     assert.equal(canCreateSubEnvironmentFor({ selectedEnvironment: environment, capabilities }), true);
     assert.equal(canCreateRoomFor({ selectedEnvironment: environment, subEnvironment, capabilities }), true);
-    assert.equal(canCreateSubEnvironmentFor({ selectedEnvironment: environment, capabilities: { ...capabilities, systemIds: [objectId(9)] } }), false);
+    assert.equal(canCreateSubEnvironmentFor({ selectedEnvironment: environment, capabilities: { ...capabilities, superAdminSystemIds: [objectId(9)] } }), false);
+    assert.equal(canCreateSubEnvironmentFor({ selectedEnvironment: environment, capabilities: { ...capabilities, superAdminSystemIds: [], environmentAdminEnvironmentIds: [environment.id] } }), true);
+    assert.equal(canCreateRoomFor({ selectedEnvironment: environment, subEnvironment, capabilities: { ...capabilities, superAdminSystemIds: [], systemAdminSubEnvironmentIds: [subEnvironment.id] } }), true);
     assert.equal(canCreateRoomFor({ selectedEnvironment: environment, subEnvironment: { ...subEnvironment, environmentId: objectId(9) }, capabilities }), false);
     assert.equal(canCreateSubEnvironmentFor({ selectedEnvironment: environment, capabilities: { role: 'super_admin' } }), false);
 });

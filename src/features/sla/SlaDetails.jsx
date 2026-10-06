@@ -1,0 +1,11 @@
+import React, { useState } from 'react';
+import { SlaBadge } from './SlaControls.jsx';
+import { formatTarget, REASON_LABELS } from './slaPresentation.js';
+import { slaApi } from './slaApi.js';
+const kinds = { POLICY_APPLIED: 'הוחלה מדיניות', TARGET_CHANGED: 'עודכן יעד', CLOSED: 'נסגרה פנייה', REOPENED: 'נפתחה מחדש', NEAR_DEADLINE: 'כניסה לטווח שש שעות', BREACHED: 'חריגת SLA', CREATED: 'נקבע יעד בפתיחה' };
+export default function SlaDetails({ sla, ticketId }) {
+    const [history, setHistory] = useState(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+    if (!sla) return null;
+    const load = async (page = 1) => { setBusy(true); setError(''); try { const response = await slaApi.events(ticketId, page); setHistory(response.data); } catch (err) { setError(err.message); } finally { setBusy(false); } };
+    return <section className="tamar-sla-details" aria-label="זמן יעד SLA"><div className="tamar-sla-details-line"><strong>SLA — זמן יעד לסגירה</strong><SlaBadge sla={sla} /></div><p>יעד: <bdi>{formatTarget(sla.dueAt)}</bdi> · לפי {sla.fieldName || 'מדיניות החדר'}</p>{sla.reason && <p>{REASON_LABELS[sla.reason] || 'נתון החישוב חסר או אינו תקין'}</p>}{sla.breachedAt && !['breached', 'closed_breached'].includes(sla.status) && <p>חריגה קודמת נשמרת בהיסטוריה ואינה נמחקת בשינוי היעד.</p>}<p className="tamar-sla-note">מקור המדיניות: החדר שבו נפתחה הפנייה. השעון אינו נעצר כשהשרת כבוי.</p><button type="button" onClick={() => history ? setHistory(null) : load()} disabled={busy}>{history ? 'הסתר היסטוריית SLA' : 'היסטוריית SLA'}</button>{error && <p role="alert">{error}</p>}{history && <><ul className="tamar-sla-events">{history.items.map(event => <li key={event.id || event._id}><strong>{kinds[event.kind] || 'עדכון SLA'}</strong> · {formatTarget(event.processedAt)}{event.thresholdAt && <span> · מועד הסף: {formatTarget(event.thresholdAt)}</span>}</li>)}</ul>{history.totalItems > history.page * 25 && <button type="button" disabled={busy} onClick={() => load(history.page + 1)}>אירועים קודמים</button>}{history.page > 1 && <button type="button" disabled={busy} onClick={() => load(history.page - 1)}>אירועים חדשים יותר</button>}</>}</section>;
+}

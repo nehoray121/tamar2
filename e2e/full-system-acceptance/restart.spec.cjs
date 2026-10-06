@@ -1,0 +1,18 @@
+const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
+const {test,expect,fixture,fill,responseFor,created,api,login,enterRoom,openTicket,dbRead,ObjectId,record,shot,runtime,audit}=require('../system-e2e-remediation/qa-fixtures.cjs');
+test('[RESTART-01] real UI ticket message users memberships settings and history survive owned backend and Vite restart',async({page})=>{
+ const f=await fixture(page,{fields:[{id:'restart-field',name:'שדה לשמירה לאחר הפעלה',type:'text'}],users:['ROOM_USER']});await fill(page,f);await page.getByRole('textbox',{name:'שדה לשמירה לאחר הפעלה',exact:true}).fill('ערך שנשמר במסד');
+ const pending=responseFor(page,'/api/tickets');await page.getByRole('button',{name:'פרסם פנייה',exact:true}).click();const ticket=await created(await pending);
+ await openTicket(page,ticket);await page.getByTestId('ticket-details-modal').getByRole('button',{name:/צ׳אט|צ'אט/}).click();const content='הודעה בעברית לפני הפעלה מחדש';await page.getByTestId('ticket-chat-composer').fill(content);const sent=responseFor(page,`/api/tickets/${ticket.id}/messages`);await page.getByTestId('ticket-chat-send').click();expect((await sent).status()).toBe(201);await expect(page.getByTestId('ticket-chat-message').filter({hasText:content})).toBeVisible();
+ const beforeTicket=(await api(page,`/api/tickets/${ticket.id}`)).data,beforeSettings=(await api(page,`/api/settings/rooms/${f.room.id}`)).data;
+ await page.getByTestId('ticket-chat-close').click();await page.getByTestId('ticket-details-close').click();await page.getByRole('button',{name:'איפוס התחברות מקומית',exact:true}).click();await page.goto('about:blank');
+ const id=randomUUID(),directory=path.join(runtime.temporary,'audit-control'),response=path.join(directory,id+'.response.json');
+ fs.writeFileSync(path.join(directory,id+'.request.json'),JSON.stringify({runId:audit.runId,id,action:'restart-app',requestedAt:new Date().toISOString()}),{flag:'wx'});
+ await expect.poll(()=>fs.existsSync(response),{timeout:60000}).toBe(true);const restarted=JSON.parse(fs.readFileSync(response));expect(restarted.ok,JSON.stringify(restarted)).toBe(true);expect(restarted.noReseed).toBe(true);expect(restarted.after).toEqual(restarted.before);
+ await login(page,'990000005');await enterRoom(page,f.room.name);await openTicket(page,ticket);await expect(page.getByTestId('ticket-details-modal')).toContainText('ערך שנשמר במסד');
+ await page.getByTestId('ticket-details-modal').getByRole('button',{name:/צ׳אט|צ'אט/}).click();await expect(page.getByTestId('ticket-chat-message').filter({hasText:content})).toHaveCount(1);
+ const afterTicket=(await api(page,`/api/tickets/${ticket.id}`)).data,afterSettings=(await api(page,`/api/settings/rooms/${f.room.id}`)).data;expect(afterTicket).toEqual(beforeTicket);expect(afterSettings).toEqual(beforeSettings);
+ const dbTickets=await dbRead('tickets',{_id:new ObjectId(ticket.id)},{ticketNumber:1,fieldValues:1,currentRoomId:1});expect(dbTickets).toHaveLength(1);expect(dbTickets[0].ticketNumber).toBe(ticket.ticketNumber);expect(dbTickets[0].fieldValues['restart-field']).toBe('ערך שנשמר במסד');
+ const users=await dbRead('users',{_id:new ObjectId(f.users[0].id)},{displayName:1}),memberships=await dbRead('organizationMemberships',{userId:new ObjectId(f.users[0].id),isActive:true},{roomId:1,userId:1});expect(users).toHaveLength(1);expect(memberships).toHaveLength(1);
+ record('RESTART-01',{roomId:f.room.id,ticketId:ticket.id,ticketNumber:ticket.ticketNumber,restarted,dbTickets,users,memberships,settingsVersion:afterSettings.version,allComparedBeforeAfter:true});await shot(page,'RESTART-01-after');
+});

@@ -1,17 +1,47 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import ManagerAssignmentDialog from '../../features/inquiries/components/ManagerAssignmentDialog.jsx';
 import PageHeader from '../../components/common/PageHeader.jsx';
 import { PageErrorState, PageLoadingState } from '../../components/common/PageLoadingState.jsx';
 import SystemFieldsCard from '../../features/inquiries/components/SystemFieldsCard.jsx';
 import RoomFieldsCard from '../../features/inquiries/components/RoomFieldsCard.jsx';
+import '../../features/inquiries/components/roomFieldsCard.css';
 import InquiryTabs from '../../features/inquiries/components/InquiryTabs.jsx';
 import InternalChatDrawer from '../../features/inquiries/components/InternalChatDrawer.jsx';
 import CustomerHistoryDrawer from '../../features/inquiries/components/CustomerHistoryDrawer.jsx';
 import PublishActions from '../../features/inquiries/components/PublishActions.jsx';
 import PersonalAssignmentDrawer from '../../features/tickets/components/PersonalAssignmentDrawer.jsx';
 import { useInquiryForm } from '../../features/inquiries/hooks/useInquiryForm.js';
+import { registerInquiryShortcuts } from '../../features/inquiries/domain/inquiryShortcuts.js';
+import TicketModal from '../TicketListPage/TicketModal.jsx';
 
 const NewInquiryPage = () => {
     const form = useInquiryForm();
+    const workflowRef = useRef(null);
+    const [historyTicket, setHistoryTicket] = useState(null);
+    const requestPublishAndClose = () => {
+        if (!form.publishing) form.setIsPublishConfirmOpen((value) => !value);
+    };
+
+    useEffect(() => { setHistoryTicket(null); }, [form.draftKey]);
+
+    useEffect(() => registerInquiryShortcuts(window, (event) => {
+        const target = event.target;
+        const root = workflowRef.current;
+        return {
+            active: !form.initialLoading && !form.initialLoadError,
+            pending: form.publishing,
+            overlayOpen: form.activeTab !== 'form' || form.isHistoryOpen || Boolean(historyTicket)
+                || form.isTemplateOpen || form.isPublishConfirmOpen || form.isClearConfirmOpen
+                || Boolean(form.assignmentRecommendation) || Boolean(target?.closest?.('[role="dialog"], [aria-modal="true"]'))
+                || Boolean(document.querySelector('[aria-modal="true"]:not([aria-hidden="true"])')),
+            withinWorkflow: Boolean(root && (root.contains(target) || target === document.body)),
+            editable: Boolean(target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]'))
+        };
+    }, {
+        publish: () => form.publishInquiry(),
+        publishAndClose: requestPublishAndClose,
+        templates: () => form.setIsTemplateOpen(true)
+    }), [form, historyTicket]);
 
     if (form.initialLoadError) {
         return (
@@ -32,7 +62,7 @@ const NewInquiryPage = () => {
     const displayTitle = form.currentRoomName ? `פנייה חדשה - ${form.currentRoomName}` : 'פנייה חדשה';
 
     return (
-        <div className="inquiry-page-surface relative flex h-full min-h-0 flex-col overflow-hidden" dir="rtl">
+        <div ref={workflowRef} className="inquiry-page-surface relative flex h-full min-h-0 flex-col overflow-hidden" dir="rtl">
             <div className="inquiry-page-surface shrink-0 px-6 pt-4">
                 <PageHeader
                     title={displayTitle}
@@ -46,9 +76,10 @@ const NewInquiryPage = () => {
                 </div>
             </div>
 
-            <main className="flex min-h-0 flex-1 gap-3 overflow-hidden px-5 pb-4 pt-3 max-md:flex-col">
+            <main className="inquiry-room-form flex min-h-0 flex-1 gap-3 overflow-hidden px-5 pb-4 pt-3 max-md:flex-col">
                 <SystemFieldsCard
                     inquiryId={form.inquiryId}
+                    inquiryNumber={form.inquiryNumber}
                     fields={form.fields}
                     setField={form.setField}
                     templates={form.templates}
@@ -85,6 +116,7 @@ const NewInquiryPage = () => {
             <InternalChatDrawer
                 open={form.activeTab === 'chat'}
                 onClose={form.closeChat}
+                currentUserId={form.currentUser?.id}
                 messages={form.chatMessages}
                 draft={form.chatDraft}
                 setDraft={form.setChatDraft}
@@ -93,12 +125,13 @@ const NewInquiryPage = () => {
 
             {form.assignmentEnabled && (
                 <PersonalAssignmentDrawer
+                    key={form.ticketId || 'unpublished'}
                     open={form.activeTab === 'assignment'}
                     inquiryId={form.ticketId}
-                    roomId={form.roomId}
-                    roomName={form.currentRoomName}
-                    onClose={form.closeAssignment}
-                    onSaved={form.refreshAssignment}
+                    roomId={form.assignmentRoomId}
+                    roomName={form.assignmentRoomName}
+                    onClose={() => form.closeAssignment(form.ticketId)}
+                    onSaved={() => form.refreshAssignment(form.ticketId)}
                 />
             )}
 
@@ -106,7 +139,21 @@ const NewInquiryPage = () => {
                 open={form.isHistoryOpen}
                 onClose={() => form.setIsHistoryOpen(false)}
                 inquiries={form.openCustomerInquiries}
+                status={form.historyStatus}
+                error={form.historyError}
+                onRetry={form.refreshHistory}
+                onView={(inquiry) => setHistoryTicket({ id: inquiry.id, ticketId: inquiry.id, ticketNumber: inquiry.ticketNumber })}
             />
+
+            {historyTicket && <TicketModal
+                key={historyTicket.id}
+                ticket={historyTicket}
+                viewType="default"
+                onClose={() => setHistoryTicket(null)}
+                onUpdated={form.refreshHistory}
+            />}
+
+            <ManagerAssignmentDialog state={form.assignmentRecommendation} onChoose={form.chooseRecommendedAssignment} onRetry={form.loadAssignmentRecommendation} />
 
             <PublishActions
                 isShortcutsOpen={form.isShortcutsOpen}
@@ -117,6 +164,9 @@ const NewInquiryPage = () => {
                 setIsClearConfirmOpen={form.setIsClearConfirmOpen}
                 onClearContent={form.resetFormContent}
                 onPublish={form.publishInquiry}
+                onPublishAndClose={() => form.publishInquiry({closeAfter:true})}
+                onRequestPublishAndClose={requestPublishAndClose}
+                publishing={form.publishing}
             />
         </div>
     );

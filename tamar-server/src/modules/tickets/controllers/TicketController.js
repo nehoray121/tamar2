@@ -4,6 +4,11 @@ const setTicketHeaders = (response, version) => {
 };
 class TicketController {
     constructor({ ticketService }) { this.ticketService = ticketService; }
+    recommendAssignment = async (request,response) => {
+        const data=await this.ticketService.recommendAssignment(request.user._id,request.ticketReservationInput.roomId);
+        setTicketHeaders(response);
+        response.json({success:true,data});
+    };
     reserveNumber = async (request, response) => {
         const data = await this.ticketService.reserveNumber(
             request.user._id,

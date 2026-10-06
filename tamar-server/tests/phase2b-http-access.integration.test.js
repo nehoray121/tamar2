@@ -7,6 +7,10 @@ const { ACCESS_REQUEST_TYPES, ROLES, SCOPE_TYPES } = require('../src/domain/acce
 const AccessRequest = require('../src/models/AccessRequest.js');
 const OrganizationMembership = require('../src/models/OrganizationMembership.js');
 const User = require('../src/models/User.js');
+const DeletedUserIdentity = require('../src/models/DeletedUserIdentity.js');
+const { revokeDeletedIdentity } = require('../src/auth/DeletedIdentityRevocation.js');
+const { createSessionRevocationReader } = require('../scripts/local-auth/sessionRevocation.js');
+const { createDevelopmentSubject } = require('../scripts/local-auth/identity.js');
 const createServiceContainer = require('../src/services/createServiceContainer.js');
 const { clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
 const { createTestConfig, createVerifier, initializeAuthKeys, signToken } = require('./helpers/authFixture.js');
@@ -29,15 +33,13 @@ const requestJson = async (path, { token, method = 'GET', body, headers = {} } =
     return { response, body: await response.json() };
 };
 const authIdentity = ({ subject, personalNumber, displayName = `User ${subject}`, email = `${subject}@example.com` }) => {
-    const protectedNumber = services.auth.personalNumberService.protect(personalNumber);
-    return { issuer: config.auth.issuer, provider: config.auth.providerKey, subject, personalNumberLookupHash: protectedNumber.lookupHash, personalNumberLast4: protectedNumber.last4, displayName, email };
+    return { issuer: config.auth.issuer, provider: config.auth.providerKey, subject, personalNumber, displayName, email };
 };
 const createUser = async ({ subject, personalNumber, displayName, isActive = true }) => {
     const identity = authIdentity({ subject, personalNumber, displayName });
     const user = await services.userRepository.create({
         externalIdentity: { provider: identity.provider, subject: identity.subject },
-        personalNumberLookupHash: identity.personalNumberLookupHash,
-        personalNumberLast4: identity.personalNumberLast4,
+        personalNumber: identity.personalNumber,
         displayName: identity.displayName,
         email: identity.email,
         isActive
@@ -86,7 +88,7 @@ before(async () => {
     server = await startServer(createApp({ config, logger, services }));
     baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
-beforeEach(async () => { await clearTestCollections(); services.auth.requestThrottle.entries.clear(); });
+beforeEach(async () => { await clearTestCollections(); await DeletedUserIdentity.deleteMany({}); services.auth.requestThrottle.entries.clear(); });
 after(async () => {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     await dropAndDisconnectTestDatabase();
@@ -156,11 +158,11 @@ test('SUPER_ADMIN authority comes only from an active MongoDB membership, never 
     assert.equal(authorized.body.data.capabilities.manageSystem, true);
     assert.deepEqual(authorized.body.data.memberships.map((item) => item.role), [ROLES.SUPER_ADMIN]);
 
-    const stored = await User.findById(user._id).select('+personalNumberLookupHash +personalNumberLast4').lean();
-    assert.match(stored.personalNumberLookupHash, /^[a-f0-9]{64}$/);
-    assert.equal(stored.personalNumberLast4, '4567');
-    assert.equal(stored.personalNumber, undefined);
-    assert.doesNotMatch(JSON.stringify(stored), /1234567/);
+    const stored = await User.findById(user._id).select('+personalNumber').lean();
+    assert.equal(stored.personalNumber, personalNumber);
+    assert.equal(typeof stored.personalNumber, 'string');
+    assert.equal(stored.personalNumberLookupHash, undefined);
+    assert.doesNotMatch(JSON.stringify(authorized.body), /"personalNumber"\s*:/);
 
     await OrganizationMembership.deleteMany({ userId: user._id });
     const afterRemoval = await requestJson('/api/auth/me', { token });
@@ -235,15 +237,19 @@ test('equivalent pending Access Request is rejected', async () => {
     assert.equal(second.response.status, 409);
     assert.equal(second.body.error.code, 'ACCESS_REQUEST_DUPLICATE');
 });
-test('Access Request stores only protected verified identity snapshot', async () => {
+test('Access Request stores pending verified number with a private projection', async () => {
     const graph = await createGraph();
     const token = await signToken({ subject: 'stored-safe', personalNumber: '3000008' });
     await requestJson('/api/access-requests', { token, method: 'POST', body: roomRequestBody(graph) });
-    const stored = await AccessRequest.findOne({}).select('+requesterIdentitySnapshot.personalNumberLookupHash +requesterIdentitySnapshot.personalNumberLast4').lean();
-    assert.match(stored.requesterIdentitySnapshot.personalNumberLookupHash, /^[a-f0-9]{64}$/);
-    assert.equal(stored.requesterIdentitySnapshot.personalNumber, undefined);
+    const stored = await AccessRequest.findOne({}).select('+requesterIdentitySnapshot.personalNumber').lean();
+    assert.equal(stored.requesterIdentitySnapshot.personalNumber, '3000008');
+    assert.equal(stored.requesterIdentitySnapshot.personalNumberLookupHash, undefined);
+    const projected = await AccessRequest.findById(stored._id).lean();
+    assert.equal(projected.requesterIdentitySnapshot.personalNumber, undefined);
     assert.equal(stored.requesterIdentitySnapshot.identityNumber, undefined);
-    assert.doesNotMatch(JSON.stringify(stored), /3000008/);
+    assert.doesNotMatch(JSON.stringify(projected), /"personalNumber"\s*:/);
+    const document = await AccessRequest.findById(stored._id).select('+requesterIdentitySnapshot.personalNumber');
+    assert.equal(document.toJSON().requesterIdentitySnapshot.personalNumber, undefined);
 });
 test('GET /api/access-requests/me returns only current verified identity requests', async () => {
     const graph = await createGraph();
@@ -269,7 +275,7 @@ test('access-request options are authenticated and expose only active hierarchy 
     assert.equal(missing.response.status, 401);
     assert.equal(result.response.status, 200);
     assert.equal(result.body.data.rooms.length, 1);
-    assert.deepEqual(result.body.data.requestableRoles.map((item) => item.role), [ROLES.ROOM_USER, ROLES.ROOM_MANAGER, ROLES.SYSTEM_ADMIN]);
+    assert.deepEqual(result.body.data.requestableRoles.map((item) => item.role), [ROLES.ROOM_USER, ROLES.ROOM_MANAGER, ROLES.SYSTEM_ADMIN, ROLES.ENVIRONMENT_ADMIN]);
 });
 test('access-request options reject inconsistent parent filters', async () => {
     const graph = await createGraph();
@@ -294,8 +300,12 @@ test('SUPER_ADMIN approval creates unprovisioned User and Membership transaction
     await services.membershipRepository.create({ userId: reviewer.user._id, role: ROLES.SUPER_ADMIN, scopeType: SCOPE_TYPES.SYSTEM, scopeId: graph.system._id, systemId: graph.system._id, isActive: true, assignedBy: reviewer.user._id });
     const result = await requestJson(`/api/access-requests/${created.body.data.id}/approve`, { token: reviewer.token, method: 'POST', body: approvalBody(graph) });
     assert.equal(result.response.status, 200);
-    const provisioned = await User.findOne({ displayName: 'Provisioned Person' }).select('+personalNumberLookupHash').lean();
+    const provisioned = await User.findOne({ displayName: 'Provisioned Person' }).select('+personalNumber').lean();
     assert.ok(provisioned);
+    assert.equal(provisioned.personalNumber, '4000003');
+    const historical = await AccessRequest.collection.findOne({ _id: new mongoose.Types.ObjectId(created.body.data.id) });
+    assert.equal(historical.requesterIdentitySnapshot.personalNumber, undefined);
+    assert.equal(historical.requesterIdentitySnapshot.personalNumberLookupHash, undefined);
     assert.equal(await OrganizationMembership.countDocuments({ userId: provisioned._id, role: ROLES.ROOM_USER }), 1);
 });
 test('approval with lower role records APPROVED_WITH_CHANGES', async () => {
@@ -350,7 +360,7 @@ test('approver listing validates pagination and filters server-side', async () =
 
 test('matching unbound User is bound to verified provider and subject', async () => {
     const identity = authIdentity({ subject: 'bind-new', personalNumber: '5000001' });
-    const user = await services.userRepository.create({ personalNumberLookupHash: identity.personalNumberLookupHash, personalNumberLast4: identity.personalNumberLast4, displayName: 'Legacy User', isActive: true });
+    const user = await services.userRepository.create({ personalNumber: identity.personalNumber, displayName: 'Legacy User', isActive: true });
     const resolved = await services.auth.authenticatedIdentityService.resolveUser(identity);
     assert.equal(String(resolved._id), String(user._id));
     assert.equal(resolved.externalIdentity.subject, 'bind-new');
@@ -360,12 +370,12 @@ test('matching provider and subject binding resolves the same User', async () =>
     const resolved = await services.auth.authenticatedIdentityService.resolveUser(created.identity);
     assert.equal(String(resolved._id), String(created.user._id));
 });
-test('conflicting subject for the same personal-number hash is denied', async () => {
+test('conflicting subject for the same canonical personal number is denied', async () => {
     const created = await createUser({ subject: 'subject-original', personalNumber: '5000003' });
     const conflicting = { ...created.identity, subject: 'subject-conflict' };
     await assert.rejects(() => services.auth.authenticatedIdentityService.resolveUser(conflicting), (error) => error.code === 'IDENTITY_BINDING_CONFLICT');
 });
-test('conflicting provider for the same personal-number hash is denied', async () => {
+test('conflicting provider for the same canonical personal number is denied', async () => {
     const created = await createUser({ subject: 'provider-original', personalNumber: '5000004' });
     const conflicting = { ...created.identity, provider: 'other-sso' };
     await assert.rejects(() => services.auth.authenticatedIdentityService.resolveUser(conflicting), (error) => error.code === 'IDENTITY_BINDING_CONFLICT');
@@ -373,7 +383,7 @@ test('conflicting provider for the same personal-number hash is denied', async (
 test('one external subject cannot bind to two Users', async () => {
     const first = await createUser({ subject: 'unique-subject', personalNumber: '5000005' });
     const secondIdentity = authIdentity({ subject: 'unique-subject', personalNumber: '5000006' });
-    await services.userRepository.create({ personalNumberLookupHash: secondIdentity.personalNumberLookupHash, personalNumberLast4: secondIdentity.personalNumberLast4, displayName: 'Second', isActive: true });
+    await services.userRepository.create({ personalNumber: secondIdentity.personalNumber, displayName: 'Second', isActive: true });
     await assert.rejects(() => services.auth.authenticatedIdentityService.resolveUser(secondIdentity), (error) => error.code === 'IDENTITY_BINDING_CONFLICT');
     assert.ok(first.user);
 });
@@ -383,4 +393,61 @@ test('display-name and email changes do not create another User', async () => {
     const resolved = await services.auth.authenticatedIdentityService.resolveUser(changed);
     assert.equal(String(resolved._id), String(created.user._id));
     assert.equal(await User.countDocuments({}), 1);
+});
+
+
+test('external provider and subject revocation denies old sessions without a number tombstone', async () => {
+    const created = await createUser({ subject: 'revoked-external', personalNumber: '0000045' });
+    await revokeDeletedIdentity(created.user);
+    const revoked = await DeletedUserIdentity.findOne({}).lean();
+    assert.match(revoked._id, /^external:[a-f0-9]{64}$/);
+    assert.equal(JSON.stringify(revoked).includes(created.identity.personalNumber), false);
+    assert.equal((await requestJson('/api/auth/me', { token: created.token })).response.status, 401);
+});
+
+test('local refresh durable reader rejects deleted sessions without personal-number tombstones', async () => {
+    const personalNumber = '0000046';
+    const reader = createSessionRevocationReader({ MONGODB_URI: process.env.TEST_MONGODB_URI,
+        MONGODB_DATABASE: 'tamar_management', SSO_PROVIDER_KEY: 'local-development',
+        IDENTITY_SIGNING_KEY: config.auth.identitySigningKey });
+    const session = { personalNumber, createdAt: new Date(Date.now() - 10000).toISOString() };
+    try {
+        assert.equal(await reader.isRevoked(session), false);
+        await revokeDeletedIdentity({ externalIdentity: { provider: 'local-development', subject: createDevelopmentSubject(personalNumber) } });
+        assert.equal(await reader.isRevoked(session), true);
+        assert.equal(await reader.isRevoked({ ...session, createdAt: new Date(Date.now() + 10000).toISOString() }), false);
+        const cutoff = await DeletedUserIdentity.findOne({}).lean();
+        assert.match(cutoff._id, /^external:/);
+        assert.equal(JSON.stringify(cutoff).includes(personalNumber), false);
+    } finally { await reader.close(); }
+});
+
+
+test('local credentials issued before the first account binding are revoked on deletion', async () => {
+    const previousMode = process.env.TAMAR_AUTH_MODE;
+    const previousProvider = process.env.SSO_PROVIDER_KEY;
+    const personalNumber = '0000047';
+    const subject = createDevelopmentSubject(personalNumber);
+    const token = await signToken({ personalNumber, subject });
+    const user = await services.userRepository.create({ personalNumber, displayName: 'Synthetic unbound deletion' });
+    const reader = createSessionRevocationReader({ MONGODB_URI: process.env.TEST_MONGODB_URI,
+        MONGODB_DATABASE: 'tamar_management', SSO_PROVIDER_KEY: config.auth.providerKey,
+        IDENTITY_SIGNING_KEY: config.auth.identitySigningKey });
+    try {
+        process.env.TAMAR_AUTH_MODE = 'local-personal-number';
+        process.env.SSO_PROVIDER_KEY = config.auth.providerKey;
+        await revokeDeletedIdentity(user);
+        await User.deleteOne({ _id: user._id });
+        const response = await requestJson('/api/auth/me', { token });
+        assert.equal(response.response.status, 401);
+        assert.equal(response.body.error.code, 'ACCOUNT_SESSION_REVOKED');
+        assert.equal(await reader.isRevoked({ personalNumber, createdAt: new Date(Date.now() - 10000) }), true);
+        const cutoff = await DeletedUserIdentity.findOne({}).lean();
+        assert.match(cutoff._id, /^external:/);
+        assert.equal(JSON.stringify(cutoff).includes(personalNumber), false);
+    } finally {
+        if (previousMode === undefined) delete process.env.TAMAR_AUTH_MODE; else process.env.TAMAR_AUTH_MODE = previousMode;
+        if (previousProvider === undefined) delete process.env.SSO_PROVIDER_KEY; else process.env.SSO_PROVIDER_KEY = previousProvider;
+        await reader.close();
+    }
 });

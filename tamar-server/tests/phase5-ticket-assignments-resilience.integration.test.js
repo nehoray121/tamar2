@@ -1,3 +1,4 @@
+const syntheticPersonalNumber = require('./helpers/syntheticPersonalNumber.js');
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
 const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
@@ -24,9 +25,9 @@ const fixture = async () => {
     const subEnvironment = await management.createSubEnvironment({ systemId: system._id, environmentId: environment._id, key: `res-sub-${counter}`, name: 'Sub' });
     const room = await management.createRoom({ systemId: system._id, environmentId: environment._id, subEnvironmentId: subEnvironment._id, key: `res-room-${counter}`, name: 'Room' });
     const graph = { system, environment, subEnvironment, room };
-    const actor = await services.userRepository.create({ displayName: 'Manager', isActive: true });
-    const first = await services.userRepository.create({ displayName: 'First', isActive: true });
-    const second = await services.userRepository.create({ displayName: 'Second', isActive: true });
+    const actor = await services.userRepository.create({ personalNumber: syntheticPersonalNumber(), displayName: 'Manager', isActive: true });
+    const first = await services.userRepository.create({ personalNumber: syntheticPersonalNumber(), displayName: 'First', isActive: true });
+    const second = await services.userRepository.create({ personalNumber: syntheticPersonalNumber(), displayName: 'Second', isActive: true });
     await addRoomMember(actor, ROLES.ROOM_MANAGER, graph);
     await addRoomMember(first, ROLES.ROOM_USER, graph);
     await addRoomMember(second, ROLES.ROOM_USER, graph);

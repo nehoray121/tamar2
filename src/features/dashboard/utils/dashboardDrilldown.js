@@ -314,10 +314,20 @@ export const filterDashboardInquiriesForKpi = (
 
 export const buildDashboardWorkloadPeople = (
     workloadRows = [],
-    inquiries = []
+    inquiries = [],
+    { authoritative = false } = {}
 ) => {
+    const seenTicketKeys = new Set();
     const assignedItems = (Array.isArray(inquiries) ? inquiries : [])
-        .filter(isAssignedInquiry);
+        .filter((item) => {
+            if (!isAssignedInquiry(item) || !isOpenInquiry(item)) return false;
+            const key = item.ticketId || item.id;
+            if (key && seenTicketKeys.has(String(key))) return false;
+            if (key) seenTicketKeys.add(String(key));
+            return true;
+        });
+    // Use the server's SLA DTO; ticket age is not an SLA breach.
+    const breachedCount = (tasks) => tasks.filter((item) => item.sla?.status === 'breached').length;
 
     const people = [];
     const seenIdentityKeys = new Set();
@@ -378,11 +388,21 @@ export const buildDashboardWorkloadPeople = (
             name,
             total: Number.isFinite(explicitTotal)
                 ? Math.max(0, explicitTotal)
-                : tasks.length,
-            urgent: tasks.filter(isDashboardUrgentInquiry).length,
+                : (authoritative ? 0 : tasks.length),
+            urgent: Number.isFinite(Number(row?.urgent))
+                ? Math.max(0, Math.min(Number(row.urgent), Number.isFinite(explicitTotal) ? Math.max(0, explicitTotal) : tasks.length))
+                : (authoritative ? 0 : tasks.filter(isDashboardUrgentInquiry).length),
+            slaBreached: Number.isFinite(Number(row?.slaBreached))
+                ? Math.max(0, Math.min(Number(row.slaBreached), Number.isFinite(explicitTotal) ? Math.max(0, explicitTotal) : tasks.length))
+                : (authoritative ? 0 : breachedCount(tasks)),
             tasks
         });
     });
+
+    // Counts and membership in the real dashboard come only from the authorized
+    // server aggregation. An incomplete/older ticket page must never add agents
+    // or replace authoritative totals. The task list is drilldown content only.
+    if (authoritative) return people;
 
     const missingPeople = new Map();
 
@@ -417,6 +437,7 @@ export const buildDashboardWorkloadPeople = (
             ...person,
             total: tasks.length,
             urgent: tasks.filter(isDashboardUrgentInquiry).length,
+            slaBreached: breachedCount(tasks),
             tasks
         });
     });

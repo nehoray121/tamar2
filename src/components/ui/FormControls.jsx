@@ -4,7 +4,7 @@ import Icon from '../common/Icon.jsx';
 const Button = ({ children, variant = 'primary', className = '', type = 'button', ...props }) => {
     const baseStyle = 'flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)]';
     const variants = {
-        primary: 'bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)]',
+        primary: 'bg-[var(--color-primary)] text-[var(--color-on-primary)] hover:bg-[var(--color-primary-hover)]',
         outline: 'border border-[var(--color-primary)] bg-[var(--color-surface-raised)] text-[var(--color-primary)] hover:bg-[var(--color-primary-soft)]',
         ghost: 'border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-primary)]'
     };
@@ -13,7 +13,7 @@ const Button = ({ children, variant = 'primary', className = '', type = 'button'
 
 const Badge = ({ children, type }) => {
     const styles = {
-        active: 'bg-[#22C55E] text-white dark:bg-emerald-500/90',
+        active: 'bg-emerald-700 text-white dark:bg-emerald-700',
         high: 'bg-[#FEE2E2] text-[#DC2626] border border-[#FCA5A5] dark:border-red-400/25 dark:bg-red-500/10 dark:text-red-300',
         medium: 'bg-[#FEF3C7] text-[#D97706] border border-[#FCD34D] dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-300',
         low: 'bg-[#FCE7F3] text-[#EC4899] border border-[#FBCFE8] dark:border-pink-400/25 dark:bg-pink-500/10 dark:text-pink-300'

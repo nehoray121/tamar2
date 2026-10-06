@@ -31,6 +31,7 @@ function createTicketRoutes({
 
     router.get('/', ...protectedRoute, parseTicketListQuery, asyncHandler(controller.list));
     router.post('/', ...protectedRoute, parseCreateTicket, asyncHandler(controller.create));
+    router.post('/assignment-recommendation', ...protectedRoute, parseReserveTicketNumber, asyncHandler(controller.recommendAssignment));
     router.post('/number-reservations', ...protectedRoute, parseReserveTicketNumber, asyncHandler(controller.reserveNumber));
     router.get('/:id', ...protectedRoute, parseTicketId, asyncHandler(controller.get));
     router.patch('/:id', ...protectedRoute, parseTicketId, parseIfMatch, parseUpdateTicket, asyncHandler(controller.update));

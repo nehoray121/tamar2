@@ -1,6 +1,7 @@
 const AppError = require('../../errors/AppError.js');
 const OrganizationSetting = require('../../models/OrganizationSetting.js');
 const { createDefaultRoomSettings } = require('./defaultRoomSettings.js');
+const { removeRetiredSystemFields } = require('./retiredSystemFields.js');
 
 const MAX_SETTINGS_BYTES = 256 * 1024;
 const blockedKeys = new Set(['__proto__', 'prototype', 'constructor']);
@@ -107,7 +108,7 @@ class SettingsService {
 
         return setting
             ? {
-                value: setting.value,
+                value: removeRetiredSystemFields(setting.value),
                 version: setting.version,
                 updatedAt: setting.updatedAt
             }
@@ -130,11 +131,14 @@ class SettingsService {
 
         validateSafeValue(value);
         const lineage = await this.authorize(userId, roomId, { write: true });
+        const normalizedValue = removeRetiredSystemFields(value);
+        require('../../modules/tickets/domain/typedFieldValidation.js').validateTypedDefinitions(normalizedValue.fields);
+        const persist = async (session) => {
         let setting;
 
         if (expectedVersion === 0) {
             try {
-                setting = await OrganizationSetting.create({
+                const created = await OrganizationSetting.create([{
                     scopeType: 'ROOM',
                     scopeId: lineage.room._id,
                     namespace: 'room-settings',
@@ -142,10 +146,11 @@ class SettingsService {
                     environmentId: lineage.environment._id,
                     subEnvironmentId: lineage.subEnvironment._id,
                     roomId: lineage.room._id,
-                    value,
+                    value: normalizedValue,
                     version: 1,
                     updatedBy: userId
-                });
+                }], { session });
+                setting = created[0];
             } catch (error) {
                 if (error?.code === 11000) {
                     throw new AppError({
@@ -166,12 +171,13 @@ class SettingsService {
                     version: expectedVersion
                 },
                 {
-                    $set: { value, updatedBy: userId },
+                    $set: { value: normalizedValue, updatedBy: userId },
                     $inc: { version: 1 }
                 },
                 {
                     returnDocument: 'after',
-                    runValidators: true
+                    runValidators: true,
+                    session
                 }
             ).exec();
 
@@ -184,6 +190,11 @@ class SettingsService {
             }
         }
 
+        return setting;
+        };
+        const setting = this.slaService
+            ? await this.slaService.withSettingsGuard(roomId, normalizedValue, persist)
+            : await persist(undefined);
         this.realtimePublisher?.settingsUpdated(setting);
 
         return {

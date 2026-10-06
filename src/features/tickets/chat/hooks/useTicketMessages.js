@@ -35,7 +35,7 @@ export const useTicketMessages = ({ ticketId, enabled }) => {
     const [loadingOlder, setLoadingOlder] = useState(false);
     const [realtimeConnected, setRealtimeConnected] = useState(false);
     const [createState, setCreateState] = useState({ pending: false, error: null });
-    const [messageMutation, setMessageMutation] = useState({ messageId: null, type: null, error: null });
+    const [messageMutation, setMessageMutation] = useState({ messageId: null, type: null, pending: false, error: null });
     const [conflict, setConflict] = useState(null);
     const [change, setChange] = useState({ revision: 0, reason: 'idle', messageId: null });
     const [boundedRefreshNotice, setBoundedRefreshNotice] = useState('');
@@ -47,8 +47,8 @@ export const useTicketMessages = ({ ticketId, enabled }) => {
     const refreshRef = useRef(null);
     const createAttemptRef = useRef(null);
     const createPendingRef = useRef(false);
+    const mutationPendingRef = useRef(false);
 
-    useEffect(() => { messagesRef.current = messages; }, [messages]);
     useEffect(() => { pageInfoRef.current = pageInfo; }, [pageInfo]);
 
     const registerController = () => {
@@ -67,14 +67,17 @@ export const useTicketMessages = ({ ticketId, enabled }) => {
         && String(scopedTicketId) === String(ticketId)
     );
     const commitMessages = (updater, reason, messageId = null) => {
-        setMessages((current) => {
-            const next = typeof updater === 'function' ? updater(current) : updater;
-            messagesRef.current = next;
-            return next;
-        });
+        const next = typeof updater === 'function' ? updater(messagesRef.current) : updater;
+        messagesRef.current = next;
+        setMessages(next);
         setChange((current) => ({ revision: current.revision + 1, reason, messageId }));
     };
     const clearForAccessLoss = (nextError) => {
+        // In-flight refreshes must not restore messages after access was denied.
+        sequenceRef.current += 1;
+        abortAll();
+        createPendingRef.current = false;
+        mutationPendingRef.current = false;
         messagesRef.current = [];
         setMessages([]);
         setTicketDetails(null);
@@ -90,6 +93,7 @@ export const useTicketMessages = ({ ticketId, enabled }) => {
         abortAll();
         createAttemptRef.current = null;
         createPendingRef.current = false;
+        mutationPendingRef.current = false;
         setTicketDetails(null);
         messagesRef.current = [];
         setMessages([]);
@@ -97,7 +101,7 @@ export const useTicketMessages = ({ ticketId, enabled }) => {
         setError(null);
         setConflict(null);
         setCreateState({ pending: false, error: null });
-        setMessageMutation({ messageId: null, type: null, error: null });
+        setMessageMutation({ messageId: null, type: null, pending: false, error: null });
         setBoundedRefreshNotice('');
         setRealtimeConnected(false);
         setChange((current) => ({ revision: current.revision + 1, reason: 'ticket-change', messageId: null }));
@@ -275,55 +279,67 @@ export const useTicketMessages = ({ ticketId, enabled }) => {
         }
     };
 
-    const updateMessage = async (message, draft) => {
+    const updateMessage = async (editBase, draft) => {
+        if (mutationPendingRef.current) return { ok: false, pending: true };
+        if (status !== 'ready' || String(editBase?.ticketId) !== String(ticketId)) return { ok: false, stale: true };
         const validation = validateMessageContent(draft);
         if (!validation.valid) {
-            setMessageMutation({ messageId: message.id, type: 'edit', error: { message: validation.message, code: 'LOCAL_VALIDATION' } });
+            setMessageMutation({ messageId: editBase.id, type: 'edit', pending: false, error: { message: validation.message, code: 'LOCAL_VALIDATION' } });
             return { ok: false, validation: true };
         }
-        if (validation.content === message.content) {
-            setMessageMutation({ messageId: message.id, type: 'edit', error: { message: 'לא בוצע שינוי בתוכן ההודעה.', code: 'LOCAL_NOOP' } });
+        if (validation.content === editBase.content) {
+            setMessageMutation({ messageId: editBase.id, type: 'edit', pending: false, error: { message: 'לא בוצע שינוי בתוכן ההודעה.', code: 'LOCAL_NOOP' } });
             return { ok: false, validation: true };
         }
         const scopedTicketId = ticketId;
         const sequence = sequenceRef.current;
         const controller = registerController();
-        setMessageMutation({ messageId: message.id, type: 'edit', error: null });
+        mutationPendingRef.current = true;
+        setMessageMutation({ messageId: editBase.id, type: 'edit', pending: true, error: null });
         try {
             const response = await ticketMessagesApi.updateTicketMessage({
                 ticketId: scopedTicketId,
-                messageId: message.id,
+                messageId: editBase.id,
                 content: validation.content,
-                ifMatch: message.messageEtag,
+                ifMatch: editBase.messageEtag,
                 signal: controller.signal
             });
             if (!isCurrent(sequence, scopedTicketId)) return { ok: false, stale: true };
             const updated = adaptTicketMessage(response.data?.message, response.etag);
             commitMessages((current) => replaceTicketMessage(current, updated), 'own-edit', updated.id);
             setConflict(null);
-            setMessageMutation({ messageId: null, type: null, error: null });
+            setMessageMutation({ messageId: null, type: null, pending: false, error: null });
             return { ok: true, message: updated };
         } catch (nextError) {
             if (nextError?.name === 'AbortError' || !isCurrent(sequence, scopedTicketId)) return { ok: false, stale: true };
             const classified = classifyTicketMessageError(nextError, 'לא ניתן לערוך את ההודעה.');
-            if (classified.accessLost || classified.authentication) clearForAccessLoss(classified);
-            if (mutationConflictCodes.has(classified.code) || classified.conflict) {
-                await refreshRef.current?.({ reason: 'conflict', messageId: message.id });
-                const currentMessage = messagesRef.current.find((item) => item.id === message.id);
-                setConflict({ type: 'edit', messageId: message.id, draft: validation.content, serverContent: currentMessage?.content || null, message: classified.message });
+            if (classified.accessLost || classified.authentication) {
+                clearForAccessLoss(classified);
+                setMessageMutation({ messageId: editBase.id, type: 'edit', pending: false, error: classified });
+                return { ok: false, error: classified };
             }
-            setMessageMutation({ messageId: message.id, type: 'edit', error: classified });
+            if (mutationConflictCodes.has(classified.code) || classified.conflict) {
+                await refreshRef.current?.({ reason: 'conflict', messageId: editBase.id });
+                if (!isCurrent(sequence, scopedTicketId)) return { ok: false, stale: true };
+                const currentMessage = messagesRef.current.find((item) => item.id === editBase.id);
+                setConflict({ type: 'edit', messageId: editBase.id, draft, serverContent: currentMessage?.content || null, message: classified.message });
+            }
+            setMessageMutation({ messageId: editBase.id, type: 'edit', pending: false, error: classified });
             return { ok: false, error: classified };
         } finally {
             releaseController(controller);
+            if (isCurrent(sequence, scopedTicketId)) mutationPendingRef.current = false;
         }
     };
 
     const deleteMessage = async (message) => {
+        if (mutationPendingRef.current) return { ok: false, pending: true };
+        if (status !== 'ready' || String(message?.ticketId) !== String(ticketId)) return { ok: false, stale: true };
         const scopedTicketId = ticketId;
         const sequence = sequenceRef.current;
         const controller = registerController();
-        setMessageMutation({ messageId: message.id, type: 'delete', error: null });
+        mutationPendingRef.current = true;
+        setMessageMutation({ messageId: message.id, type: 'delete', pending: true, error: null });
         try {
             const response = await ticketMessagesApi.deleteTicketMessage({
                 ticketId: scopedTicketId,
@@ -335,18 +351,78 @@ export const useTicketMessages = ({ ticketId, enabled }) => {
             const deleted = adaptTicketMessage(response.data?.message, response.etag);
             commitMessages((current) => replaceTicketMessage(current, deleted), 'own-delete', deleted.id);
             setConflict(null);
-            setMessageMutation({ messageId: null, type: null, error: null });
+            setMessageMutation({ messageId: null, type: null, pending: false, error: null });
             return { ok: true, message: deleted };
         } catch (nextError) {
             if (nextError?.name === 'AbortError' || !isCurrent(sequence, scopedTicketId)) return { ok: false, stale: true };
             const classified = classifyTicketMessageError(nextError, 'לא ניתן למחוק את ההודעה.');
-            if (classified.accessLost || classified.authentication) clearForAccessLoss(classified);
+            if (classified.accessLost || classified.authentication) {
+                clearForAccessLoss(classified);
+                setMessageMutation({ messageId: message.id, type: 'delete', pending: false, error: classified });
+                return { ok: false, error: classified };
+            }
             if (mutationConflictCodes.has(classified.code) || classified.conflict) {
                 await refreshRef.current?.({ reason: 'conflict', messageId: message.id });
+                if (!isCurrent(sequence, scopedTicketId)) return { ok: false, stale: true };
                 setConflict({ type: 'delete', messageId: message.id, draft: null, message: classified.message });
             }
-            setMessageMutation({ messageId: message.id, type: 'delete', error: classified });
+            setMessageMutation({ messageId: message.id, type: 'delete', pending: false, error: classified });
             return { ok: false, error: classified };
+        } finally {
+            releaseController(controller);
+            if (isCurrent(sequence, scopedTicketId)) mutationPendingRef.current = false;
+        }
+    };
+
+    const reloadMessageForEdit = async (messageId) => {
+        if (!enabled || !ticketId || status !== 'ready') return null;
+        const scopedTicketId = ticketId;
+        const sequence = sequenceRef.current;
+        const controller = registerController();
+        const visitedCursors = new Set();
+        let before = null;
+        setError(null);
+        try {
+            // Resolving an edit must read this exact message freshly. The bounded
+            // realtime window may omit it and leave an older copy in the cache.
+            while (true) {
+                const response = await ticketMessagesApi.getTicketMessages({
+                    ticketId: scopedTicketId,
+                    limit: MESSAGE_LIMIT,
+                    before,
+                    signal: controller.signal
+                });
+                if (!isCurrent(sequence, scopedTicketId) || controller.signal.aborted) return null;
+                const fresh = response.data?.items?.find((item) => String(item.id) === String(messageId));
+                if (fresh) {
+                    const message = adaptTicketMessage(fresh);
+                    const observed = messagesRef.current.find((item) => item.id === message.id);
+                    if (observed && observed.messageVersion > message.messageVersion) {
+                        setError({ code: 'MESSAGE_EDIT_RELOAD_CHANGED', message: 'ההודעה השתנתה במהלך הטעינה. טיוטת העריכה נשמרה; יש לטעון שוב את גרסת השרת.' });
+                        return null;
+                    }
+                    commitMessages((current) => mergeTicketMessages(current, [message]), 'edit-reload', messageId);
+                    if (message.isDeleted || !message.capabilities.canEdit) {
+                        setError({ code: 'MESSAGE_EDIT_UNAVAILABLE', message: 'ההודעה נמחקה או שאין עוד הרשאה לערוך אותה. טיוטת העריכה נשמרה.' });
+                        return null;
+                    }
+                    setBoundedRefreshNotice('');
+                    return message;
+                }
+                const nextPage = response.data?.pageInfo;
+                if (!nextPage?.hasMoreBefore || !nextPage.nextBeforeCursor || visitedCursors.has(nextPage.nextBeforeCursor)) {
+                    setError({ code: 'MESSAGE_EDIT_RELOAD_UNAVAILABLE', message: 'לא ניתן לטעון גרסה עדכנית של ההודעה. טיוטת העריכה נשמרה; ניתן לנסות לטעון שוב או לבטל את העריכה.' });
+                    return null;
+                }
+                before = nextPage.nextBeforeCursor;
+                visitedCursors.add(before);
+            }
+        } catch (nextError) {
+            if (nextError?.name === 'AbortError' || !isCurrent(sequence, scopedTicketId)) return null;
+            const classified = classifyTicketMessageError(nextError, 'לא ניתן לטעון גרסה עדכנית של ההודעה. טיוטת העריכה נשמרה.');
+            if (classified.accessLost || classified.authentication) clearForAccessLoss(classified);
+            else setError(classified);
+            return null;
         } finally {
             releaseController(controller);
         }
@@ -377,9 +453,10 @@ export const useTicketMessages = ({ ticketId, enabled }) => {
         retry: () => setReloadToken((current) => current + 1),
         sendMessage,
         updateMessage,
+        reloadMessageForEdit,
         deleteMessage,
         clearCreateError: () => setCreateState((current) => ({ ...current, error: null })),
-        clearMessageError: () => setMessageMutation({ messageId: null, type: null, error: null }),
+        clearMessageError: () => setMessageMutation((current) => current.pending ? current : ({ messageId: null, type: null, pending: false, error: null })),
         clearConflict: () => setConflict(null)
     };
 };

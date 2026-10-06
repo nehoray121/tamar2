@@ -2,15 +2,17 @@ const {
     assertExactKeys, optionalObjectId, parsePositiveInteger, requireEnum, requireObjectId, requireString, validationError
 } = require('../../../validation/strictValidation.js');
 const { sanitizeFieldValues } = require('../domain/fieldValues.js');
+const { requireTicketDescription } = require('../domain/ticketDescription.js');
 const {
     TICKET_PRIORITIES, TICKET_PRIORITY_VALUES, TICKET_SORT_FIELDS, TICKET_VIEWS, TICKET_VIEW_VALUES
 } = require('../domain/constants.js');
 const { ticketError } = require('../domain/errors.js');
+const { parseSlaFilter } = require('../../sla/slaCore.js');
 
 const LIST_QUERY_KEYS = [
     'view', 'page', 'limit', 'search', 'systemId', 'environmentId', 'subEnvironmentId', 'roomId',
     'priority', 'createdFrom', 'createdTo', 'updatedFrom', 'updatedTo', 'closedFrom', 'closedTo',
-    'createdBy', 'customerId', 'sortBy', 'sortDirection'
+    'createdBy', 'customerId', 'sortBy', 'sortDirection', 'slaStatus'
 ];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const parseDate = (value, name) => {
@@ -56,12 +58,14 @@ const parseCreateTicket = (request, _response, next) => {
         if (request.body && typeof request.body === 'object' && Object.hasOwn(request.body, 'status')) {
             throw ticketError(400, 'INVALID_TICKET_STATUS', 'Ticket status cannot be supplied during creation');
         }
-        assertExactKeys(request.body, ['roomId', 'subject', 'description', 'priority', 'fieldValues', 'reservationId']);
+        assertExactKeys(request.body, ['roomId', 'subject', 'description', 'priority', 'fieldValues', 'reservationId', 'clientRequestId', 'assignmentConfirmation']);
         request.ticketInput = {
+            clientRequestId: request.body.clientRequestId === undefined ? undefined : requireString(request.body.clientRequestId,'clientRequestId',{maxLength:128}),
+            assignmentConfirmation: request.body.assignmentConfirmation === undefined ? undefined : requireString(request.body.assignmentConfirmation,'assignmentConfirmation',{maxLength:4096}),
             roomId: requireObjectId(request.body.roomId, 'roomId'),
             reservationId: optionalObjectId(request.body.reservationId, 'reservationId'),
             subject: requireString(request.body.subject, 'subject', { maxLength: 200 }),
-            description: requireString(request.body.description, 'description', { maxLength: 20000 }),
+            description: requireTicketDescription(request.body.description),
             priority: request.body.priority === undefined ? TICKET_PRIORITIES.MEDIUM : parsePriority(request.body.priority),
             fieldValues: sanitizeFieldValues(request.body.fieldValues)
         };
@@ -81,7 +85,7 @@ const parseUpdateTicket = (request, _response, next) => {
             request.ticketInput.subject = requireString(request.body.subject, 'subject', { maxLength: 200 });
             if (request.ticketInput.subject.length < 3) throw validationError('subject must contain at least 3 characters');
         }
-        if (request.body.description !== undefined) request.ticketInput.description = requireString(request.body.description, 'description', { maxLength: 20000 });
+        if (request.body.description !== undefined) request.ticketInput.description = requireTicketDescription(request.body.description);
         if (request.body.priority !== undefined) request.ticketInput.priority = parsePriority(request.body.priority);
         if (request.body.fieldValues !== undefined) request.ticketInput.fieldValues = sanitizeFieldValues(request.body.fieldValues);
         next();
@@ -111,6 +115,7 @@ const parseTicketListQuery = (request, _response, next) => {
         const defaultSort = view === TICKET_VIEWS.HISTORY ? 'closedAt' : 'updatedAt';
         const query = {
             view,
+            slaStatus: parseSlaFilter(request.query.slaStatus),
             page: parsePositiveInteger(request.query.page, 'page', 1, 100000),
             limit: parsePositiveInteger(request.query.limit, 'limit', 25, 100),
             search: request.query.search === undefined ? undefined : requireString(request.query.search, 'search', { maxLength: 100 }),

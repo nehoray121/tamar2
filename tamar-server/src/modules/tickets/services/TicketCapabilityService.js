@@ -33,6 +33,7 @@ class TicketCapabilityService {
             && (sourceActor || destinationActor);
         const canEdit = canView
             && !closed
+            && !pending
             && this.authorizationService.canEdit(access, ticket);
         const canClose = canView
             && !closed

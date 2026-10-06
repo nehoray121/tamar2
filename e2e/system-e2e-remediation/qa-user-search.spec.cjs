@@ -1,0 +1,31 @@
+// DRAFT: integrate beside qa-fixtures.cjs only after the running candidate ends.
+const {randomInt}=require('node:crypto');
+const {test,expect,fixture,fill,created,responseFor,persisted,login,enterRoom,navigate,openUsers,api,runtime,dbRead,ObjectId,record,shot}=require('./qa-fixtures.cjs');
+
+test('[USER-06-customer] actual search input normalizes Hebrew/Latin keys, paste and caret while ordinary name and published customer identity persist',async({page,context})=>{
+    const f=await fixture(page);await fill(page,f);const input=page.getByRole('textbox',{name:'מספר אישי של הלקוח',exact:true});const cases=[];
+    for(const [raw,expected]of[['ד001234','s001234'],['S001234','s001234'],['s001234','s001234'],['001234','001234']]){await input.fill(raw);await expect(input).toHaveValue(expected);cases.push({raw,visible:await input.inputValue()});}
+    await input.fill('s001234');await input.focus();await page.keyboard.press('Home');await page.keyboard.press('Shift+ArrowRight');await page.keyboard.insertText('ד');await expect(input).toHaveValue('s001234');
+    const caret=await input.evaluate(node=>({start:node.selectionStart,end:node.selectionEnd}));expect(caret).toEqual({start:1,end:1});
+    await context.grantPermissions(['clipboard-read','clipboard-write']);await page.evaluate(()=>navigator.clipboard.writeText('ד0000123'));await input.press('Control+a');await input.press('Control+v');await expect(input).toHaveValue('s0000123');await input.clear();await expect(input).toHaveValue('');
+    const name=page.getByRole('textbox',{name:'שם הלקוח',exact:true});await name.fill('דוד English');await expect(name).toHaveValue('דוד English');
+    const expectedCustomer='s'+f.customer;await input.fill('S'+f.customer);await expect(input).toHaveValue(expectedCustomer);
+    const pending=responseFor(page,'/api/tickets');await page.getByRole('button',{name:'פרסם פנייה',exact:true}).click();const response=await pending,ticket=await created(response);expect(response.request().postDataJSON().fieldValues.customerId).toBe(expectedCustomer);
+    const saved=await persisted(page,ticket);expect(saved.fresh.fieldValues.customerId).toBe(expectedCustomer);expect(saved.db.fieldValues.customerId).toBe(expectedCustomer);
+    await page.reload();await enterRoom(page,f.room.name);await navigate(page,'פניות פתוחות');await page.getByPlaceholder('חיפוש לפי מספר פנייה, נושא או תיאור...').fill(ticket.ticketNumber);const row=page.getByTestId('board-item-row').filter({hasText:ticket.ticketNumber});await expect(row).toBeVisible();await row.getByRole('button',{name:'צפה בפנייה',exact:true}).click();await expect(page.getByTestId('ticket-details-modal')).toContainText(expectedCustomer);
+    record(`USER-06-customer-${ticket.id}`,{cases,caret,clipboard:'Only test-written text pasted; no existing clipboard read',ordinaryNameUnchanged:true,outgoing:response.request().postDataJSON(),saved,reload:true});await shot(page,`USER-06-customer-${ticket.id}`);
+});
+
+test('[USER-06-returned-id] real normalized management searches and numeric leading-zero result select the server ID through update, DB and target-user reload',async({page,browser})=>{
+    const f=await fixture(page);const number='00'+String(randomInt(0,10000000)).padStart(7,'0'),name=`QA search ${f.label}`;
+    const user=await api(page,'/api/users','POST',{personalNumber:number,displayName:name,role:'ROOM_USER',scope:{scopeType:'ROOM',scopeId:f.room.id,systemId:runtime.ids.system,environmentId:runtime.ids.environment,subEnvironmentId:runtime.ids.subEnvironment,roomId:f.room.id}});expect(user.ok,JSON.stringify(user)).toBe(true);
+    await page.getByRole('button',{name:'חזרה לבחירת חדרים',exact:true}).click();await openUsers(page);const input=page.getByPlaceholder('חיפוש לפי שם או מספר אישי',{exact:true});const searches=[];
+    async function search(raw,normalized){await input.fill(raw);await expect(input).toHaveValue(normalized);const pending=page.waitForResponse(r=>{const url=new URL(r.url());return url.pathname==='/api/users'&&url.searchParams.get('search')===normalized&&r.request().method()==='GET'&&r.ok();});await page.getByRole('button',{name:'חפש',exact:true}).click();const response=await pending,body=(await response.json()).data;searches.push({raw,query:new URL(response.url()).searchParams.get('search'),ids:body.items.map(item=>item.id)});return body;}
+    const alpha=[];for(const raw of['ד001234','S001234','s001234'])alpha.push((await search(raw,'s001234')).items.map(item=>item.id));expect(alpha[1]).toEqual(alpha[0]);expect(alpha[2]).toEqual(alpha[0]);
+    const found=await search(number,number);expect(found.items.map(item=>item.id)).toContain(user.data.id);const returned=found.items.find(item=>item.id===user.data.id);expect(returned.id).not.toBe(number);
+    const card=page.locator('article').filter({has:page.getByRole('heading',{name,exact:true})});await card.getByRole('button',{name:'ניהול משתמש',exact:true}).click();const renamed=name+' updated';await page.getByRole('textbox',{name:'שם מלא',exact:true}).fill(renamed);
+    const update=responseFor(page,`/api/users/${returned.id}`,'PATCH');await page.getByRole('button',{name:'שמור פרטי משתמש',exact:true}).click();expect((await update).ok()).toBe(true);const fresh=(await api(page,`/api/users/${returned.id}`)).data;expect(fresh.displayName).toBe(renamed);
+    const db=await dbRead('users',{_id:new ObjectId(returned.id)},{displayName:1,isActive:1});expect(db).toHaveLength(1);expect(db[0].displayName).toBe(renamed);
+    const context=await browser.newContext(),target=await context.newPage();try{await login(target,number);await enterRoom(target,f.room.name);expect((await api(target,'/api/auth/me')).data.user.id).toBe(returned.id);await target.reload();await enterRoom(target,f.room.name);await expect(target.getByText(renamed,{exact:true}).first()).toBeVisible();await shot(target,`USER-06-returned-id-${returned.id}`);}finally{await context.close();}
+    record(`USER-06-returned-id-${returned.id}`,{searches,selectedReturnedId:returned.id,number,fresh,db,targetUserLoginAndReload:true,limitation:'Alphanumeric normalization sends real equivalent queries; positive alpha identity provisioning remains USER-07 contract-blocked. Positive selection uses a supported numeric identity.'});
+});

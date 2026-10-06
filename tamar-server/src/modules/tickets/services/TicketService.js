@@ -1,12 +1,15 @@
 const { TICKET_HISTORY_EVENTS, TICKET_MUTABLE_FIELDS, TICKET_STATUSES, TICKET_VIEWS } = require('../domain/constants.js');
 const { ticketError, ticketNotFound } = require('../domain/errors.js');
 const { toHistoryDto, toTicketDto } = require('./ticketDto.js');
+const { slaMatch } = require('../../sla/slaCore.js');
 
 const sameId = (left, right) => String(left ?? '') === String(right ?? '');
 const escapedRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const truncate = (value) => typeof value === 'string' && value.length > 240 ? `${value.slice(0, 237)}...` : value;
 const boundedValue = (value) => {
-    if (value === null || ['boolean', 'number'].includes(typeof value)) return value;
+    // Mongo may omit an empty Mixed field; history represents an absent value as null.
+    if (value === undefined || value === null) return null;
+    if (['boolean', 'number'].includes(typeof value)) return value;
     if (typeof value === 'string') return truncate(value);
     const serialized = JSON.stringify(value);
     return serialized.length <= 1000 ? JSON.parse(serialized) : { summary: `${serialized.slice(0, 960)}...`, truncated: true };
@@ -20,7 +23,7 @@ const pagination = (page, limit, totalItems) => {
 class TicketService {
     constructor(dependencies) { Object.assign(this, dependencies); }
 
-    async operationalRoomLineage(roomId, session) {
+    async operationalRoomLineage(roomId, session, { missingForbidden = false } = {}) {
         try {
             const lineage = await this.organization.integrityService.resolveRoom(roomId, { requireOperational: true, session });
             return {
@@ -31,6 +34,9 @@ class TicketService {
                 systemKey: lineage.system.key
             };
         } catch (error) {
+            if (missingForbidden && error?.code === 'ROOM_NOT_FOUND') {
+                throw ticketError(403, 'TICKET_CREATE_FORBIDDEN', 'You cannot create a ticket in this room');
+            }
             if (['ORGANIZATION_SCOPE_INACTIVE', 'ROOM_NOT_FOUND', 'SUB_ENVIRONMENT_NOT_FOUND', 'ENVIRONMENT_NOT_FOUND', 'SYSTEM_NOT_FOUND'].includes(error?.code)) {
                 throw ticketError(400, 'TICKET_SCOPE_INACTIVE', 'The selected room or its parent scope is inactive');
             }
@@ -58,7 +64,7 @@ class TicketService {
 
     async reserveNumber(userId, roomId) {
         const access = await this.authorizationService.resolveAccess(userId);
-        const lineage = await this.operationalRoomLineage(roomId);
+        const lineage = await this.operationalRoomLineage(roomId, undefined, { missingForbidden: true });
         if (!this.authorizationService.canCreate(access, lineage)) {
             throw ticketError(403, 'TICKET_CREATE_FORBIDDEN', 'You cannot create a ticket in this room');
         }
@@ -69,6 +75,11 @@ class TicketService {
         }
 
         const reservation = await this.transactionRunner.run(async (session) => {
+            await this.lifecycleLock?.(session);
+            const currentAccess = await this.authorizationService.resolveAccess(userId, { session });
+            if (!this.authorizationService.canCreate(currentAccess, lineage)) {
+                throw ticketError(403, 'TICKET_CREATE_FORBIDDEN', 'You cannot create a ticket in this room');
+            }
             const existing = await this.reservationRepository.findReusable(
                 userId,
                 lineage.roomId,
@@ -115,13 +126,21 @@ class TicketService {
         };
     }
 
+    recommendAssignment(userId, roomId) {
+        return this.creationAssignmentService.recommend(userId, roomId);
+    }
+
     async create(userId, payload) {
         const created = await this.transactionRunner.run(async (session) => {
+            await this.lifecycleLock?.(session);
             const access = await this.authorizationService.resolveAccess(userId, { session });
-            const lineage = await this.operationalRoomLineage(payload.roomId, session);
+            const lineage = await this.operationalRoomLineage(payload.roomId, session, { missingForbidden: true });
             if (!this.authorizationService.canCreate(access, lineage)) {
                 throw ticketError(403, 'TICKET_CREATE_FORBIDDEN', 'You cannot create a ticket in this room');
             }
+            const consent = this.creationAssignmentService ? await this.creationAssignmentService.prepare(userId, payload, session) : {};
+            if (consent.previous) return {ticket: consent.previous, access, replayed:true};
+            const fieldValues = this.validateFieldValues ? await this.validateFieldValues(lineage.roomId, payload.fieldValues || {}, session, undefined, { priority: payload.priority }) : payload.fieldValues || {};
             let sequenceNumber;
             let ticketNumber;
 
@@ -149,6 +168,11 @@ class TicketService {
                 const prefix = this.ticketPrefix(lineage.systemKey);
                 ticketNumber = `${prefix}-${String(sequenceNumber).padStart(8, '0')}`;
             }
+            const createdAt = new Date();
+            const sla = this.slaService ? await this.slaService.forCreate({
+                originalRoomId: lineage.roomId, status: TICKET_STATUSES.OPEN,
+                priority: payload.priority, fieldValues, createdAt
+            }, session) : null;
             const ticket = await this.ticketRepository.create({
                 systemId: lineage.systemId,
                 environmentId: lineage.environmentId,
@@ -161,26 +185,39 @@ class TicketService {
                 subject: payload.subject,
                 description: payload.description,
                 priority: payload.priority,
-                fieldValues: payload.fieldValues || {},
+                fieldValues,
                 status: TICKET_STATUSES.OPEN,
+                ...(consent.requestKey ? {creationRequestKey:consent.requestKey,creationFingerprint:consent.fingerprint} : {}),
                 createdBy: userId,
                 activeAssigneeIds: [],
                 activeTransferId: null,
+                createdAt,
+                ...(this.slaService ? { sla } : {}),
                 version: 1
             }, { session });
+            await this.slaService?.record(ticket.toObject(), 'CREATED', userId, session, { snapshot: sla }, createdAt);
             const actorRole = this.authorizationService.actorRoleContext(access, ticket);
             await this.historyRepository.append(this.historyPayload(
                 ticket, TICKET_HISTORY_EVENTS.CREATED, userId, actorRole, 0,
                 ['subject', 'description', 'priority', 'fieldValues', 'status'], {}, { source: 'TICKET_API' }
             ), { session });
+            if (consent.candidateId) {
+                await this.ticketAssignmentService.assertEligibleTargets(ticket,[consent.candidateId],session);
+                const assignmentChange=await this.ticketAssignmentService.applyChange({ticket:ticket.toObject(),access,actorUserId:userId,desiredIds:[consent.candidateId],source:'SINGLE',removedReason:'REPLACED_ASSIGNMENT_SET',session});
+                return {...assignmentChange,assignmentChange};
+            }
             return { ticket: ticket.toObject(), access };
         });
-        this.realtimePublisher.publish('ticket:created', created.ticket);
-        this.realtimePublisher.publish('ticket:history:created', created.ticket);
-        return toTicketDto(created.ticket, this.capabilityService.forTicket(created.access, created.ticket));
+        if (!created.replayed) {
+            this.realtimePublisher.publish('ticket:created', created.ticket);
+            if (created.assignmentChange) this.ticketAssignmentService.publishChanges([created.assignmentChange]);
+            else this.realtimePublisher.publish('ticket:history:created', created.ticket);
+        }
+        const summaries=this.assigneeSummaryService ? await this.assigneeSummaryService.forTicket(created.ticket) : [];
+        return toTicketDto(created.ticket, this.capabilityService.forTicket(created.access, created.ticket),summaries);
     }
 
-    buildListFilter(access, userId, query) {
+    buildListFilter(access, userId, query, now = new Date()) {
         const historicalVisibility = query.view !== TICKET_VIEWS.OPEN;
         const conditions = [this.authorizationService.buildAccessFilter(access, { historical: historicalVisibility })];
         conditions.push({ status: query.view === TICKET_VIEWS.HISTORY ? TICKET_STATUSES.CLOSED : TICKET_STATUSES.OPEN });
@@ -191,6 +228,7 @@ class TicketService {
         for (const field of ['systemId', 'environmentId', 'subEnvironmentId']) if (query[field]) conditions.push({ [field]: query[field] });
         if (query.roomId) conditions.push({ currentRoomId: query.roomId });
         if (query.priority) conditions.push({ priority: query.priority });
+        if (query.slaStatus) conditions.push(slaMatch(query.slaStatus, now));
         if (query.createdBy) conditions.push({ createdBy: query.createdBy });
         if (query.customerId) conditions.push({ 'fieldValues.customerId': query.customerId });
         const ranges = [['createdAt', 'createdFrom', 'createdTo'], ['updatedAt', 'updatedFrom', 'updatedTo'], ['closedAt', 'closedFrom', 'closedTo']];
@@ -206,9 +244,21 @@ class TicketService {
         return { $and: conditions };
     }
 
+    async withReopenMarkers(tickets) {
+        const ids = tickets.filter((ticket) => ticket.status === 'OPEN').map((ticket) => String(ticket._id));
+        const history = ids.length && this.historyRepository?.latestReopenByTicketIds
+            ? await this.historyRepository.latestReopenByTicketIds(ids) : new Map();
+        return tickets.map((ticket) => {
+            const reopened = history.get(String(ticket._id));
+            return { ...ticket, reopenedAt: ticket.status === 'OPEN' && reopened
+                && reopened.versionAfter <= ticket.version ? reopened.reopenedAt : null };
+        });
+    }
+
     async list(userId, query) {
         const access = await this.authorizationService.resolveAccess(userId);
-        const filter = this.buildListFilter(access, userId, query);
+        const now = new Date();
+        const filter = this.buildListFilter(access, userId, query, now);
         const sort = { [query.sortBy]: query.sortDirection === 'asc' ? 1 : -1, _id: query.sortDirection === 'asc' ? 1 : -1 };
         const result = await this.ticketRepository.list(filter, { page: query.page, limit: query.limit, sort });
         const activeTransfers = await this.transferRepository.findManyByIds(
@@ -216,13 +266,15 @@ class TicketService {
         );
         const transfersById = new Map(activeTransfers.map((transfer) => [String(transfer._id), transfer]));
         const summaries = await this.assigneeSummaryService.forTickets(result.items);
+        const projectedTickets = await this.withReopenMarkers(result.items);
         return {
-            items: result.items.map((ticket) => {
+            items: projectedTickets.map((ticket) => {
                 const activeTransfer = ticket.activeTransferId ? transfersById.get(String(ticket.activeTransferId)) : null;
                 return toTicketDto(
                     ticket,
                     this.capabilityService.forTicket(access, ticket, activeTransfer),
-                    summaries.get(String(ticket._id)) || []
+                    summaries.get(String(ticket._id)) || [],
+                    now
                 );
             }),
             pagination: pagination(query.page, query.limit, result.totalItems),
@@ -240,7 +292,8 @@ class TicketService {
             this.assigneeSummaryService.forTicket(ticket),
             ticket.activeTransferId ? this.transferRepository.findById(ticket.activeTransferId) : null
         ]);
-        return toTicketDto(ticket, this.capabilityService.forTicket(access, ticket, activeTransfer), summaries);
+        const [projectedTicket] = await this.withReopenMarkers([ticket]);
+        return toTicketDto(projectedTicket, this.capabilityService.forTicket(access, ticket, activeTransfer), summaries);
     }
 
     async update(userId, ticketId, expectedVersion, updates) {
@@ -251,9 +304,15 @@ class TicketService {
             if (ticket.status !== TICKET_STATUSES.OPEN) throw ticketError(409, 'TICKET_NOT_OPEN', 'Only an open ticket can be edited');
             if (!this.authorizationService.canEdit(access, ticket)) throw ticketError(403, 'TICKET_EDIT_FORBIDDEN', 'You cannot edit this ticket');
             if (ticket.version !== expectedVersion) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket version is stale');
+            if ((updates.fieldValues !== undefined || updates.priority !== undefined) && this.validateFieldValues) updates = {
+                ...updates,
+                fieldValues: await this.validateFieldValues(ticket.currentRoomId, updates.fieldValues ?? ticket.fieldValues ?? {}, session,
+                    ticket.fieldValues || {}, { priority: updates.priority ?? ticket.priority, previousPriority: ticket.priority })
+            };
             const changedFields = TICKET_MUTABLE_FIELDS.filter((field) => updates[field] !== undefined && changed(ticket[field], updates[field]));
             if (!changedFields.length) throw ticketError(400, 'EMPTY_UPDATE', 'At least one ticket field must change');
             const actualUpdates = Object.fromEntries(changedFields.map((field) => [field, updates[field]]));
+            await this.slaService?.forEdit(ticket, actualUpdates, userId, session);
             const updated = await this.ticketRepository.updateOpen(ticketId, expectedVersion, actualUpdates, { session });
             if (!updated) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket changed while it was being edited');
             const changes = Object.fromEntries(changedFields.map((field) => [field, {
@@ -268,7 +327,8 @@ class TicketService {
         this.realtimePublisher.publish('ticket:updated', result.ticket);
         this.realtimePublisher.publish('ticket:history:created', result.ticket);
         const summaries = await this.assigneeSummaryService.forTicket(result.ticket);
-        return toTicketDto(result.ticket, this.capabilityService.forTicket(result.access, result.ticket), summaries);
+        const [projectedTicket] = await this.withReopenMarkers([result.ticket]);
+        return toTicketDto(projectedTicket, this.capabilityService.forTicket(result.access, result.ticket), summaries);
     }
 
     async close(userId, ticketId, expectedVersion, closureSummary) {
@@ -279,8 +339,11 @@ class TicketService {
             if (ticket.status === TICKET_STATUSES.CLOSED) throw ticketError(409, 'TICKET_ALREADY_CLOSED', 'Ticket is already closed');
             if (!this.authorizationService.canClose(access, ticket)) throw ticketError(403, 'TICKET_CLOSE_FORBIDDEN', 'You cannot close this ticket');
             if (ticket.version !== expectedVersion) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket version is stale');
+            const closedAt = new Date();
+            const sla = this.slaService ? await this.slaService.forClose(ticket, closedAt, userId, session) : undefined;
             const closed = await this.ticketRepository.close(ticketId, expectedVersion, {
-                status: TICKET_STATUSES.CLOSED, closedBy: userId, closedAt: new Date(), closureSummary
+                status: TICKET_STATUSES.CLOSED, closedBy: userId, closedAt, closureSummary,
+                ...(sla !== undefined ? { sla } : {})
             }, { session });
             if (!closed) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket changed while it was being closed');
             await this.historyRepository.append(this.historyPayload(
@@ -359,10 +422,11 @@ class TicketService {
                 )
             );
 
+            const sla = this.slaService ? await this.slaService.forReopen(ticket, userId, session) : undefined;
             const reopened = await this.ticketRepository.reopen(
                 ticketId,
                 expectedVersion,
-                { session }
+                { session, ...(sla !== undefined ? { sla } : {}) }
             );
 
             if (!reopened) {
@@ -427,8 +491,9 @@ class TicketService {
             result.ticket
         );
 
+        const [projectedTicket] = await this.withReopenMarkers([result.ticket]);
         return toTicketDto(
-            result.ticket,
+            projectedTicket,
             this.capabilityService.forTicket(
                 result.access,
                 result.ticket

@@ -1,7 +1,9 @@
+import {senderStyle, isOwnMessage} from '../domain/senderPresentation.js';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from '../../../../components/common/Icon.jsx';
 import { useTicketMessages } from '../hooks/useTicketMessages.js';
 import { isNearConversationBottom, MESSAGE_MAX_LENGTH } from '../domain/ticketMessageModel.js';
+import { beginTicketMessageEdit } from '../domain/ticketMessageEdit.js';
 
 const formatMessageTime = (value) => {
     const date = new Date(value || 0);
@@ -64,10 +66,13 @@ const MessageActions = ({ message, onEdit, onDelete, editButtonRef }) => (
 const TicketChatMessage = ({
     message,
     own,
+    grouped,
     editing,
     editDraft,
     editError,
     editPending,
+    editBlocked,
+    editBaseVersion,
     onBeginEdit,
     onEditDraft,
     onSaveEdit,
@@ -86,40 +91,47 @@ const TicketChatMessage = ({
             data-testid="ticket-chat-message"
             data-message-id={message.id}
             data-message-version={message.messageVersion}
-            className={`flex w-full flex-col ${own ? 'items-start' : 'items-end'}`}
+            dir="ltr"
+            data-own-message={own}
+            data-sender-id={message.author.id}
+            data-grouped={grouped}
+            className={`flex w-full flex-col ${own ? 'items-start' : 'items-end'} ${grouped ? '!mt-1' : ''}`}
         >
-            <div className={`max-w-[86%] rounded-2xl border p-3 shadow-sm ${
+            <div dir="rtl" style={message.isDeleted ? undefined : senderStyle(message.author.id, own)} className={`min-w-0 max-w-[86%] [overflow-wrap:anywhere] rounded-2xl border p-3 shadow-sm ${
                 message.isDeleted
                     ? 'border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-muted)]'
                     : own
-                        ? 'rounded-tr-sm border-blue-400/30 bg-[var(--color-primary-soft)]'
-                        : 'inquiry-panel rounded-tl-sm'
+                        ? 'rounded-tl-sm border-blue-400/30 bg-[var(--color-primary-soft)]'
+                        : 'inquiry-panel rounded-tr-sm'
             }`}>
                 <div className="mb-1 flex items-center justify-between gap-3 text-[10px] font-bold inquiry-muted-text">
                     <span className="truncate font-black text-[var(--color-primary)]">{message.author.displayName}</span>
                     <time dateTime={message.createdAt || undefined}>{formatMessageTime(message.createdAt)}</time>
                 </div>
 
-                {message.isDeleted ? (
+                {message.isDeleted && (
                     <p className="flex items-center gap-2 text-xs font-bold italic inquiry-muted-text" data-testid="ticket-chat-tombstone">
                         <Icon name="trash" className="h-3.5 w-3.5" />
                         הודעה זו נמחקה
                     </p>
-                ) : editing ? (
-                    <form onSubmit={(event) => { event.preventDefault(); onSaveEdit(message); }} className="space-y-2">
+                )}
+                {editing ? (
+                    <form onSubmit={(event) => { event.preventDefault(); onSaveEdit(); }} className="space-y-2">
                         <label className="sr-only" htmlFor={`chat-edit-${message.id}`}>עריכת תוכן ההודעה</label>
                         <textarea
                             ref={textareaRef}
                             data-testid={`chat-message-edit-input-${message.id}`}
+                            data-edit-base-version={editBaseVersion}
                             id={`chat-edit-${message.id}`}
                             value={editDraft}
+                            readOnly={editPending}
                             maxLength={MESSAGE_MAX_LENGTH}
                             onChange={(event) => onEditDraft(event.target.value)}
                             onKeyDown={(event) => {
-                                if (event.key === 'Escape') onCancelEdit();
+                                if (event.key === 'Escape' && !editPending) onCancelEdit();
                                 if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
                                     event.preventDefault();
-                                    onSaveEdit(message);
+                                    onSaveEdit();
                                 }
                             }}
                             className="inquiry-input-surface min-h-20 w-full resize-y rounded-xl px-3 py-2 text-xs font-semibold leading-5 outline-none focus:border-blue-500"
@@ -127,11 +139,11 @@ const TicketChatMessage = ({
                         />
                         {editError && <p role="alert" className="text-[11px] font-bold text-red-500">{editError}</p>}
                         <div className="flex gap-2">
-                            <button data-testid={`chat-message-edit-save-${message.id}`} disabled={editPending} type="submit" className="rounded-lg bg-blue-600 px-3 py-1.5 text-[11px] font-black text-white disabled:opacity-50">שמור</button>
+                            <button data-testid={`chat-message-edit-save-${message.id}`} disabled={editPending || editBlocked} type="submit" className="rounded-lg bg-blue-600 px-3 py-1.5 text-[11px] font-black text-white disabled:opacity-50">שמור</button>
                             <button disabled={editPending} type="button" onClick={onCancelEdit} className="inquiry-control rounded-lg px-3 py-1.5 text-[11px] font-black">ביטול</button>
                         </div>
                     </form>
-                ) : (
+                ) : !message.isDeleted && (
                     <p className="whitespace-pre-wrap break-words text-xs font-semibold leading-5 inquiry-primary-text" dir="auto">{message.content}</p>
                 )}
 
@@ -182,8 +194,11 @@ const DeleteMessageDialog = ({ target, pending, error, onConfirm, onClose }) => 
 const TicketChatDrawer = ({ open, ticketId, title = 'צ׳אט הפנייה', currentUser, onClose }) => {
     const chat = useTicketMessages({ ticketId, enabled: open });
     const [draft, setDraft] = useState('');
-    const [editingId, setEditingId] = useState(null);
+    const [editBase, setEditBase] = useState(null);
+    const editingId = editBase?.id || null;
     const [editDraft, setEditDraft] = useState('');
+    const [reloadingEdit, setReloadingEdit] = useState(false);
+    const editSessionRef = useRef(null);
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [showNewIndicator, setShowNewIndicator] = useState(false);
     const listRef = useRef(null);
@@ -212,22 +227,15 @@ const TicketChatDrawer = ({ open, ticketId, title = 'צ׳אט הפנייה', cur
 
     useEffect(() => {
         setDraft('');
-        setEditingId(null);
+        editSessionRef.current = null;
+        setEditBase(null);
         setEditDraft('');
+        setReloadingEdit(false);
         setDeleteTarget(null);
         setShowNewIndicator(false);
         initialScrolledRef.current = false;
         previousLengthRef.current = 0;
     }, [ticketId, open]);
-
-    useEffect(() => {
-        if (!editingId) return;
-        const current = chat.messages.find((message) => message.id === editingId);
-        if (!current || current.isDeleted || !current.capabilities.canEdit) {
-            setEditingId(null);
-            setEditDraft('');
-        }
-    }, [chat.messages, editingId]);
 
     useLayoutEffect(() => {
         const element = listRef.current;
@@ -265,20 +273,42 @@ const TicketChatDrawer = ({ open, ticketId, title = 'צ׳אט הפנייה', cur
     const beginEdit = (message) => {
         chat.clearMessageError();
         chat.clearConflict();
-        setEditingId(message.id);
+        const nextBase = beginTicketMessageEdit(message);
+        editSessionRef.current = nextBase;
+        setEditBase(nextBase);
         setEditDraft(message.content || '');
     };
 
     const cancelEdit = () => {
-        setEditingId(null);
+        editSessionRef.current = null;
+        setEditBase(null);
         setEditDraft('');
+        setReloadingEdit(false);
         chat.clearMessageError();
         chat.clearConflict();
     };
 
-    const saveEdit = async (message) => {
-        const result = await chat.updateMessage(message, editDraft);
-        if (result?.ok) cancelEdit();
+    const currentEditMessage = chat.messages.find((message) => message.id === editingId);
+    const editConflict = chat.conflict?.type === 'edit' && chat.conflict.messageId === editingId;
+    const editUnavailable = Boolean(editBase && (!currentEditMessage || currentEditMessage.isDeleted || !currentEditMessage.capabilities.canEdit));
+    const editBlocked = editConflict || editUnavailable || reloadingEdit || chat.status !== 'ready';
+    const editPending = chat.messageMutation.type === 'edit' && chat.messageMutation.messageId === editingId && chat.messageMutation.pending;
+
+    const saveEdit = async () => {
+        if (!editBase || editBlocked || editPending) return;
+        const submittedBase = editBase;
+        const result = await chat.updateMessage(submittedBase, editDraft);
+        if (result?.ok && editSessionRef.current === submittedBase) cancelEdit();
+    };
+
+    const reloadEdit = async () => {
+        if (!editBase || editPending || reloadingEdit) return;
+        const previousBase = editBase;
+        setReloadingEdit(true);
+        const latest = await chat.reloadMessageForEdit(editingId);
+        if (editSessionRef.current !== previousBase) return;
+        setReloadingEdit(false);
+        if (latest && !latest.isDeleted && latest.capabilities.canEdit) beginEdit(latest);
     };
 
     const closeDeleteDialog = () => {
@@ -294,7 +324,7 @@ const TicketChatDrawer = ({ open, ticketId, title = 'צ׳אט הפנייה', cur
     };
 
     const mutationError = chat.messageMutation.error?.message || '';
-    const deletionPending = chat.messageMutation.type === 'delete' && chat.messageMutation.messageId === deleteTarget?.message?.id;
+    const deletionPending = chat.messageMutation.type === 'delete' && chat.messageMutation.messageId === deleteTarget?.message?.id && chat.messageMutation.pending;
 
     return (
         <>
@@ -302,7 +332,7 @@ const TicketChatDrawer = ({ open, ticketId, title = 'צ׳אט הפנייה', cur
             <aside
                 data-testid="ticket-chat-drawer"
                 data-ticket-id={ticketId}
-                className="inquiry-overlay-panel absolute bottom-0 left-0 top-0 z-50 flex w-[400px] max-w-[46%] flex-col rounded-none border-r shadow-2xl"
+                className="inquiry-overlay-panel absolute bottom-0 left-0 top-0 z-50 flex w-[400px] max-w-full sm:max-w-[70%] lg:max-w-[46%] flex-col rounded-none border-r shadow-2xl"
                 aria-label={title}
                 dir="rtl"
             >
@@ -327,6 +357,13 @@ const TicketChatDrawer = ({ open, ticketId, title = 'צ׳אט הפנייה', cur
                 {chat.status === 'loading' && <ChatState icon="loading" title="טוען את שיחת הפנייה" />}
                 {chat.status === 'error' && <ChatState icon="alertTriangle" title="לא ניתן לטעון את השיחה" message={chat.error?.message} error onRetry={chat.retry} />}
                 {chat.status === 'inaccessible' && <ChatState icon="shield" title="השיחה אינה זמינה" message={chat.error?.message} error />}
+                {chat.status === 'inaccessible' && editBase && (
+                    <div className="space-y-2 border-t border-[var(--color-border)] p-3">
+                        <p className="text-xs font-bold inquiry-muted-text">טיוטת העריכה שלך נשמרה להעתקה. אין אפשרות לשמור ללא הרשאה לשיחה.</p>
+                        <textarea data-testid="ticket-chat-retained-edit" aria-label="טיוטת עריכה שמורה" value={editDraft} readOnly dir="auto" className="inquiry-input-surface w-full rounded-xl p-2 text-xs" />
+                        <button type="button" onClick={cancelEdit} className="inquiry-control rounded-lg px-3 py-1.5 text-[11px] font-black">ביטול עריכה</button>
+                    </div>
+                )}
 
                 {chat.status === 'ready' && (
                     <>
@@ -356,15 +393,18 @@ const TicketChatDrawer = ({ open, ticketId, title = 'צ׳אט הפנייה', cur
                                 {chat.refreshing && <p className="text-center text-[10px] font-bold inquiry-muted-text" role="status">מרענן את השיחה...</p>}
                                 {chat.messages.length === 0 ? (
                                     <ChatState icon="chat" title="השיחה עדיין ריקה" message="אפשר לכתוב כאן הודעה לכל המשתתפים בפנייה." />
-                                ) : chat.messages.map((message) => (
+                                ) : chat.messages.map((message, index) => (
                                     <TicketChatMessage
                                         key={message.id}
                                         message={message}
-                                        own={String(message.author.id) === String(currentUser?.id || '')}
+                                        own={isOwnMessage(message.author.id, currentUser?.id)}
+                                        grouped={index > 0 && !message.isDeleted && !chat.messages[index-1].isDeleted && message.author.id === chat.messages[index-1].author.id && new Date(message.createdAt) - new Date(chat.messages[index-1].createdAt) < 300000}
                                         editing={editingId === message.id}
                                         editDraft={editDraft}
-                                        editError={editingId === message.id ? mutationError : ''}
-                                        editPending={chat.messageMutation.type === 'edit' && chat.messageMutation.messageId === message.id && !chat.messageMutation.error}
+                                        editError={editingId === message.id ? (editUnavailable ? 'ההודעה נמחקה או שאין עוד הרשאה לערוך אותה. הטיוטה שלך נשמרה להעתקה.' : mutationError) : ''}
+                                        editPending={editPending || reloadingEdit}
+                                        editBlocked={editBlocked}
+                                        editBaseVersion={editBase?.messageVersion}
                                         onBeginEdit={beginEdit}
                                         onEditDraft={(value) => { setEditDraft(value); chat.clearMessageError(); }}
                                         onSaveEdit={saveEdit}
@@ -380,6 +420,13 @@ const TicketChatDrawer = ({ open, ticketId, title = 'צ׳אט הפנייה', cur
                                         <p>{chat.conflict?.message || chat.boundedRefreshNotice}</p>
                                         {chat.conflict?.serverContent && (
                                             <p className="mt-1 whitespace-pre-wrap" dir="auto">גרסת השרת: {chat.conflict.serverContent}</p>
+                                        )}
+                                        {editConflict && !editUnavailable && (
+                                            <>
+                                                <p className="mt-1">כדי לערוך מחדש, יש לטעון את גרסת השרת. פעולה זו תחליף את טיוטת העריכה שלך.</p>
+                                                <button data-testid="ticket-chat-edit-reload" type="button" disabled={reloadingEdit} onClick={reloadEdit} className="inquiry-control mt-2 rounded-lg px-3 py-1.5 font-black disabled:opacity-50">{reloadingEdit ? 'טוען...' : 'טעינת גרסת השרת לעריכה מחדש'}</button>
+                                                {chat.error && <p className="mt-1">{chat.error.message}</p>}
+                                            </>
                                         )}
                                     </div>
                                 )}
@@ -441,7 +488,7 @@ const TicketChatDrawer = ({ open, ticketId, title = 'צ׳אט הפנייה', cur
                     </>
                 )}
 
-                {deleteTarget && (
+                {deleteTarget && chat.status === 'ready' && (
                     <DeleteMessageDialog
                         target={deleteTarget}
                         pending={deletionPending}

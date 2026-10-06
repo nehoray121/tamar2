@@ -32,7 +32,9 @@ const createErrorHandler = ({ logger, nodeEnv }) => (error, request, response, n
         path: request.path,
         statusCode: safeError.statusCode,
         code: safeError.code,
-        error: nodeEnv === 'production' ? new Error(safeError.message) : error
+        // Driver/casting errors can include canonical identity values. Keep the
+        // same safe public message in development logs as in production logs.
+        error: new Error(safeError.message)
     });
 
     if (response.headersSent) {

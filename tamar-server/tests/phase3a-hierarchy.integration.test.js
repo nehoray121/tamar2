@@ -100,7 +100,7 @@ test('Room key is unique within its SubEnvironment', async () => {
 });
 
 test('Organization models do not define deprecated or canonical role fields', () => {
-    assert.deepEqual(ROLE_VALUES, ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ROOM_MANAGER', 'ROOM_USER']);
+    assert.deepEqual(ROLE_VALUES, ['SUPER_ADMIN', 'ENVIRONMENT_ADMIN', 'SYSTEM_ADMIN', 'ROOM_MANAGER', 'ROOM_USER']);
     for (const model of [System, Environment, SubEnvironment, Room]) {
         assert.equal(model.schema.path('role'), undefined);
     }

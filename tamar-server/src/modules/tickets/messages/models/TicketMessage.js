@@ -61,7 +61,6 @@ ticketMessageSchema.index(
     { name: 'ticket_message_deletion_stream' }
 );
 
-const TicketMessage = mongoose.models.TicketMessage
-    || mongoose.model('TicketMessage', ticketMessageSchema);
+const TicketMessage = require('../../../../persistence/modelFactory.js').registerModel('TicketMessage', ticketMessageSchema, {"database":"environment","collection":"ticketMessages","route":"ticket"});
 
 module.exports = TicketMessage;

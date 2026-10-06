@@ -5,7 +5,7 @@
 @tailwind utilities;
 
 :root {
-  --color-page: #f4f5fa;
+  --color-page: #ffffff;
   --color-surface: #ffffff;
   --color-surface-raised: #ffffff;
   --color-surface-muted: #f8fbff;
@@ -1111,7 +1111,7 @@ html.dark .tamar-v22-app-viewport--dashboard .tamar-v22-app-main--dashboard {
   justify-content: center;
   border-radius: 10px;
   background: linear-gradient(135deg, var(--color-primary), var(--color-primary-hover));
-  color: #fff;
+  color: var(--color-on-primary);
   font-family: 'Rubik', var(--font-ui);
   font-size: 13px;
   font-weight: 800;
@@ -1221,7 +1221,7 @@ html.dark .tamar-v22-app-viewport--dashboard .tamar-v22-app-main--dashboard {
   justify-content: center;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--color-primary-hover), var(--color-primary));
-  color: #fff;
+  color: var(--color-on-primary);
   font-size: 11px;
   font-weight: 700;
 }
@@ -5965,7 +5965,7 @@ html.dark .tamar-workload-person-v4 [class*="rounded-full"]:has(> [style*="width
   /* text */
   --color-text-primary: #0f172a;
   --color-text-secondary: #4a5566;
-  --color-text-muted: #8592a6;
+  --color-text-muted: #5c6b80;
 
   /* accent */
   --color-primary: #2563eb;
@@ -5978,7 +5978,12 @@ html.dark .tamar-workload-person-v4 [class*="rounded-full"]:has(> [style*="width
   --color-warning: #d97706;
   --color-success: #0f9d70;
   --color-info: #0284c7;
-  --color-focus: #60a5fa;
+  --color-focus: #2563eb;
+  --color-success-text: #08734f;
+  --color-warning-text: #92400e;
+  --color-danger-text: #b91c1c;
+  --color-on-primary: #ffffff;
+  --color-on-danger: #ffffff;
 
   --tint-strength: 11%;
   --tint-border-strength: 34%;
@@ -6062,7 +6067,7 @@ html.dark .tamar-workload-person-v4 [class*="rounded-full"]:has(> [style*="width
 
   --color-text-primary: #e8eff9;
   --color-text-secondary: #adbbcf;
-  --color-text-muted: #7d8b9f;
+  --color-text-muted: #a3b1c5;
 
   --color-primary: #60a5fa;
   --color-primary-hover: #93c5fd;
@@ -6074,6 +6079,11 @@ html.dark .tamar-workload-person-v4 [class*="rounded-full"]:has(> [style*="width
   --color-success: #34d399;
   --color-info: #38bdf8;
   --color-focus: #93c5fd;
+  --color-success-text: #6ee7b7;
+  --color-warning-text: #fcd34d;
+  --color-danger-text: #fca5a5;
+  --color-on-primary: #0b1220;
+  --color-on-danger: #0b1220;
 
   --tint-strength: 16%;
   --tint-border-strength: 40%;
@@ -7384,7 +7394,7 @@ textarea.tamar-ui-control {
   background: linear-gradient(135deg,
       var(--color-primary),
       var(--color-primary-hover)) !important;
-  color: #fff !important;
+  color: var(--color-on-primary) !important;
   font-family: var(--font-display);
   font-size: 12px !important;
   font-weight: 700 !important;
@@ -7543,7 +7553,7 @@ textarea.tamar-ui-control {
   background: linear-gradient(135deg,
       var(--color-primary-hover),
       var(--color-primary)) !important;
-  color: #fff !important;
+  color: var(--color-on-primary) !important;
   font-family: var(--font-display);
   font-size: 10.5px !important;
   font-weight: 600 !important;
@@ -8411,10 +8421,10 @@ textarea.tamar-ui-control {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  justify-content: space-between;
+  justify-content: space-around;
   gap: var(--space-4);
   margin-top: var(--space-3);
-  border-block-start: 1px solid var(--color-border);
+  /* border-block-start: 1px solid var(--color-border); */
   padding: var(--space-3) 0 0;
 }
 
@@ -12198,7 +12208,7 @@ textarea.tamar-ui-control {
 .tamar-claude-btn--primary {
   border: 1px solid transparent;
   background: var(--color-primary);
-  color: #fff;
+  color: var(--color-on-primary);
 }
 
 .tamar-claude-btn--secondary {
@@ -12240,7 +12250,7 @@ textarea.tamar-ui-control {
       color-mix(in srgb, var(--color-primary) 82%, black),
       var(--color-primary) 52%,
       var(--color-primary-hover));
-  color: #fff;
+  color: var(--color-on-primary);
 }
 
 .tamar-claude-kpi--modal {
@@ -12309,16 +12319,16 @@ textarea.tamar-ui-control {
 
 .tamar-claude-kpi[data-featured="true"] .tamar-claude-kpi__title,
 .tamar-claude-kpi[data-featured="true"] .tamar-claude-kpi__value {
-  color: #fff;
+  color: var(--color-on-primary);
 }
 
 .tamar-claude-kpi[data-featured="true"] .tamar-claude-kpi__subtitle {
-  color: rgba(255, 255, 255, .78);
+  color: var(--color-on-primary);
 }
 
 .tamar-claude-kpi[data-featured="true"] .tamar-claude-kpi__icon {
   background: rgba(255, 255, 255, .16);
-  color: #fff;
+  color: var(--color-on-primary);
 }
 
 .tamar-claude-kpi__action {
@@ -12448,7 +12458,7 @@ textarea.tamar-ui-control {
 .tamar-claude-count-chip--danger {
   border-color: var(--color-danger-line);
   background: var(--color-danger-soft);
-  color: var(--color-danger);
+  color: var(--color-danger-text);
 }
 
 .tamar-claude-expand-btn {
@@ -12887,7 +12897,7 @@ textarea.tamar-ui-control {
   justify-content: center;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--color-primary-hover), var(--color-primary));
-  color: #fff;
+  color: var(--color-on-primary);
   font-family: var(--font-display);
   font-size: 10.5px;
   font-weight: 600;
@@ -12950,13 +12960,13 @@ textarea.tamar-ui-control {
 .tamar-claude-status--success {
   border: 1px solid var(--color-success-line);
   background: var(--color-success-soft);
-  color: var(--color-success);
+  color: var(--color-success-text);
 }
 
 .tamar-claude-status--warning {
   border: 1px solid var(--color-warning-line);
   background: var(--color-warning-soft);
-  color: var(--color-warning);
+  color: var(--color-warning-text);
 }
 
 .tamar-claude-attention-row {
@@ -14807,7 +14817,7 @@ top: auto !important;
 
 .tamar-claude-kpi[data-featured="true"] .tamar-claude-kpi__icon {
   background: rgba(255, 255, 255, .16) !important;
-  color: #fff !important;
+  color: var(--color-on-primary) !important;
 }
 
 .tamar-claude-icon-chip {
@@ -15216,7 +15226,7 @@ top: auto !important;
   justify-content: center;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--color-primary-hover), var(--color-primary));
-  color: #fff;
+  color: var(--color-on-primary);
   font-family: var(--font-display);
   font-size: 12px;
   font-weight: 700;
@@ -16796,7 +16806,7 @@ top: auto !important;
   border: 1px solid var(--color-surface-raised, #fff);
   border-radius: 999px;
   background: var(--color-danger, #dc2626);
-  color: #fff;
+  color: var(--color-on-danger);
   font-size: 10px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -16855,7 +16865,7 @@ top: auto !important;
   padding: 10px 14px !important;
   border: 1px solid var(--color-border) !important;
   border-radius: 14px !important;
-  background: var(--color-surface-subtle, #f8fbff) !important;
+  background: var(--color-surface-muted) !important;
 }
 
 .tamar-claude-urgency-body .tamar-claude-urgency-legend__row > span:nth-child(2) {
@@ -16922,3 +16932,44 @@ top: auto !important;
   }
 }
 /* tamar-dashboard-wave4an:v1:end */
+
+/* R01: scoped hierarchy spacing, independent of the room navigation. */
+.tamar-hierarchy-page-v3 .tamar-hierarchy-header-v3 {min-height:0!important;padding-block:8px 7px!important;}
+.tamar-hierarchy-page-v3 .tamar-hierarchy-main-v3 {padding-block:8px 15px!important;}
+.tamar-hierarchy-page-v3 .tamar-hierarchy-toolbar-v3 {min-height:0!important;margin-bottom:11px!important;padding-block:5px!important;gap:8px!important;}
+.tamar-hierarchy-page-v3 .tamar-hierarchy-cards-v3 {gap:14px!important;}
+.tamar-hierarchy-page-v3 .tamar-hierarchy-entity-v3 {min-height:0!important;padding:12px!important;}
+.tamar-hierarchy-page-v3 .tamar-hierarchy-entity-v3 h3,.tamar-hierarchy-page-v3 .tamar-hierarchy-guidance-v3 h2 {white-space:normal;overflow-wrap:anywhere;}
+.tamar-hierarchy-page-v3 .tamar-hierarchy-entity-v3 .mt-auto.grid {margin-top:9px!important;}
+.tamar-hierarchy-page-v3 .tamar-hierarchy-entity-v3 .mt-auto.grid>span {padding-block:6px!important;}
+.tamar-hierarchy-page-v3 .tamar-hierarchy-entity-v3 .pt-4 {padding-top:8px!important;}
+.tamar-hierarchy-page-v3 .tamar-hierarchy-guidance-v3 {padding:13px!important;}
+.tamar-hierarchy-page-v3 .tamar-hierarchy-guidance-v3>div:first-child {padding-bottom:12px!important;}
+.tamar-hierarchy-page-v3 .tamar-hierarchy-guidance-v3 h2 {margin-top:8px!important;}
+[aria-labelledby="environment-selection-title"] header {padding-block:15px 9px;}
+[aria-labelledby="environment-selection-title"] [data-testid="organization-environment-option"] {padding-block:12px!important;}
+
+/* Keyboard focus for the table's named ordering and removal controls. */
+.tamar-table-layout-control:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Dashboard layout-only acceptance: keep the standard two-column dashboard
+   in the available shell height, with a 1.3:1 upper/lower panel split.
+   Expanded columns retain their existing single-panel grid track. */
+@media (min-width: 1081px) {
+  .dashboard-main-v4b > .dashboard-stage-v4b {
+    overflow: hidden !important;
+  }
+
+  .dashboard-main-v4b .dashboard-column-v4e:not(.dashboard-column-v4e--expanded) {
+    grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr) !important;
+  }
+
+  .dashboard-main-v4b .tamar-claude-dashboard-card[data-dashboard-panel] > .tamar-claude-workload-list,
+  .dashboard-main-v4b .tamar-claude-dashboard-card[data-dashboard-panel] > .tamar-claude-attention-list {
+    flex: 1 1 0 !important;
+    max-height: none !important;
+  }
+}

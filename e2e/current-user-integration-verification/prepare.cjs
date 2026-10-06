@@ -1,0 +1,18 @@
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
+const {execFileSync}=require('node:child_process');
+const root=path.resolve(__dirname,'../..');
+const runId=new Date().toISOString().replace(/[-:.]/g,'');
+const output=path.join(root,'artifacts/current-user-integration-verification',runId);
+fs.mkdirSync(output,{recursive:true});for(const dir of ['logs','results','assertions','screenshots'])fs.mkdirSync(path.join(output,dir));
+const run={runId,output,root,startedAt:new Date().toISOString()};
+fs.writeFileSync(path.join(__dirname,'active-run.json'),JSON.stringify(run,null,2));
+fs.writeFileSync(path.join(output,'run.json'),JSON.stringify(run,null,2));
+const git=args=>execFileSync('git',args,{cwd:root,encoding:'utf8',windowsHide:true,maxBuffer:64*1024*1024});
+const tracked=git(['ls-files','-co','--exclude-standard','-z','--','src','tamar-server/src','tamar-server/scripts','tamar-server/tests','tamar-server/migrations','scripts','tests']).split('\0').filter(Boolean);
+const sourceFiles=tracked.filter(file=>/^(src\/|tamar-server\/(?:src|scripts|tests|migrations)\/|scripts\/|tests\/)/.test(file)&&!/(?:node_modules|__pycache__)/.test(file)&&/\.(?:jsx?|cjs|css|json)$/.test(file));
+const hashes=sourceFiles.map(file=>({file,sha256:crypto.createHash('sha256').update(fs.readFileSync(path.join(root,file))).digest('hex')}));
+const userFiles=hashes.filter(x=>/users?\/|auth\/|UserManagement|AccessRequests|User(?:Repository|Management|Deletion|Lifecycle)|Identity|Membership|AccessRequest|local-auth|users\.routes|accessRequests\.routes|personalNumber|session\.store|SocketAuthorization|initializeSocket/i.test(x.file));
+fs.writeFileSync(path.join(output,'TREE-START.json'),JSON.stringify({recordedAt:run.startedAt,branch:git(['branch','--show-current']).trim(),HEAD:git(['rev-parse','HEAD']).trim(),status:git(['status','--porcelain=v1','--untracked-files=all']),sourceFileCount:hashes.length,userFileCount:userFiles.length},null,2));
+fs.writeFileSync(path.join(output,'ALL-SOURCE-HASHES-START.json'),JSON.stringify(hashes,null,2));
+fs.writeFileSync(path.join(output,'USER-SOURCE-HASHES-START.json'),JSON.stringify(userFiles,null,2));
+console.log(JSON.stringify({runId,output,sourceFileCount:hashes.length,userFileCount:userFiles.length}));

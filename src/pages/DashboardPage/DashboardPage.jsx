@@ -1,3 +1,5 @@
+import { SlaSummary, SlaDrilldown } from '../../features/sla/SlaDashboard.jsx';
+import { timePhrase } from '../../features/sla/slaPresentation.js';
 import React, { useState } from 'react';
 import DashboardHeader from '../../features/dashboard/components/DashboardHeader.jsx';
 import DashboardInquiryModal from '../../features/dashboard/components/DashboardInquiryModal.jsx';
@@ -21,6 +23,8 @@ import { useSessionStore } from '../../store/session.store.js';
 
 const DashboardPage = () => {
     const dashboard = useDashboardData();
+    const roomId = useSessionStore(state => state.selectedRoom?.backendId || state.selectedRoom?.id);
+    const [slaSelection, setSlaSelection] = useState(null);
     const navigate = useSessionStore((state) => state.navigate);
     const {
         data,
@@ -94,8 +98,7 @@ const DashboardPage = () => {
         ),
         [categoryOptions]
     );
-    const todayString = new Date().toISOString().split('T')[0];
-    const now = new Date(`${todayString}T12:00:00`);
+    const now = React.useMemo(() => new Date(data.evaluatedAt || Date.now()), [data.evaluatedAt]);
     const totalInquiries = data.metrics.total || 0;
 
     const {
@@ -162,12 +165,12 @@ const DashboardPage = () => {
 
     const workloadRows = data.workload || [];
     const workloadPeople = React.useMemo(
-        () => buildDashboardWorkloadPeople(workloadRows, inquiries),
+        () => buildDashboardWorkloadPeople(workloadRows, inquiries, { authoritative: true }),
         [workloadRows, inquiries]
     );
 
     const urgentQueueItems = React.useMemo(
-        () => urgentDashboardInquiries.map((item) => {
+        () => (data.attention || []).map((item) => {
             const createdAt = new Date(
                 item.createdAt || `${item.date}T12:00:00`
             );
@@ -178,13 +181,13 @@ const DashboardPage = () => {
 
             return {
                 ...item,
-                durationLabel: hoursOpen < 24
+                durationLabel: timePhrase(item.sla) || (hoursOpen < 24
                     ? `${hoursOpen} שעות`
-                    : `${Math.max(1, Math.floor(hoursOpen / 24))} ימים`,
+                    : `${Math.max(1, Math.floor(hoursOpen / 24))} ימים`),
                 assigneeLabel: item.assignee || 'ללא שיוך'
             };
         }),
-        [urgentDashboardInquiries, now]
+        [data.attention, now]
     );
 
     const closeModal = () => {
@@ -232,6 +235,7 @@ const DashboardPage = () => {
         if (!target) return;
 
         closeModal();
+        setSlaSelection(null);
         setIsWorkloadModalOpen(false);
         navigate(target.viewId);
     };
@@ -310,9 +314,10 @@ const DashboardPage = () => {
             expandedSection={expandedSection}
             filteredBarData={filteredBarData}
             groupedBarData={groupedBarData}
+            referenceDate={now}
             filters={filters}
             setFilters={setFilters}
-            categoryOptions={donutCategoryOptions}
+            categoryOptions={categoryOptions}
             selectedCategoryField={selectedCategoryField}
             sortOptions={sortOptions}
             handleBarClick={handleBarClick}
@@ -364,6 +369,8 @@ const DashboardPage = () => {
     const renderAttentionCard = () => (
         <ImmediateTreatmentPanel
             items={urgentQueueItems}
+            total={data.attentionTotal || 0}
+            onShowAll={() => setSlaSelection('attention')}
             expanded={expandedSection === 'urgentQueue'}
             onToggle={() => toggleExpandedSection('urgentQueue')}
             onInspect={handleUrgentInspect}
@@ -420,6 +427,7 @@ const DashboardPage = () => {
 
     return (
         <div dir="rtl" className="dashboard-page-v4b">
+            {slaSelection && <SlaDrilldown key={slaSelection} selection={slaSelection} scope={{ roomId, dateFrom: filters.dateFrom, dateTo: filters.dateTo, slaStatus: filters.slaStatus }} onClose={() => setSlaSelection(null)} onSelect={handleNavigateToListItem} />}
             {isPrimaryExpanded ? (
                 <div className="dashboard-primary-expanded-v4j-header">
                     <DashboardHeader
@@ -427,6 +435,7 @@ const DashboardPage = () => {
                         onEdit={openKpiEditor}
                         onCreateInquiry={() => navigate('new_complaint')}
                     />
+                    <SlaSummary summary={data.sla} value={filters.slaStatus} onFilter={value => setFilters(current => ({ ...current, slaStatus: value }))} onInspect={setSlaSelection} compact={Boolean(expandedSection)} />
 
                     <main className="dashboard-primary-expanded-v4f">
                     {expandedSection === 'barChart'
@@ -441,6 +450,7 @@ const DashboardPage = () => {
                         onEdit={openKpiEditor}
                         onCreateInquiry={() => navigate('new_complaint')}
                     />
+                    <SlaSummary summary={data.sla} value={filters.slaStatus} onFilter={value => setFilters(current => ({ ...current, slaStatus: value }))} onInspect={setSlaSelection} compact={Boolean(expandedSection)} />
 
                     <main className="dashboard-main-v4b">
                         <DashboardKpiGrid

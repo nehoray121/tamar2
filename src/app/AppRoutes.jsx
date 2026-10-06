@@ -37,6 +37,7 @@ const AppRoutes = ({
     canManageSettings,
     onOpenEnvModal,
     onOpenUserManagement,
+    onOpenAccessRequests,
     onRoomSelect
 }) => {
     switch (currentView) {
@@ -57,6 +58,7 @@ const AppRoutes = ({
                 <HierarchyPage
                     onOpenEnvModal={onOpenEnvModal}
                     onOpenUserManagement={onOpenUserManagement}
+                    onOpenAccessRequests={onOpenAccessRequests}
                     onRoomSelect={onRoomSelect}
                 />
             );

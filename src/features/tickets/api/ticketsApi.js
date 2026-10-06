@@ -25,6 +25,9 @@ const versionHeader = (version) => ({
 export const createTicketsApi = (
     request = authenticatedHttpClient
 ) => ({
+    recommendAssignment(roomId) {
+        return request('/api/tickets/assignment-recommendation',{method:'POST',body:{roomId}});
+    },
     reserveNumber(roomId, options = {}) {
         return request('/api/tickets/number-reservations', {
             method: 'POST',

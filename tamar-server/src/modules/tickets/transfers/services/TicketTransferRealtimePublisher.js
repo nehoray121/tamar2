@@ -1,6 +1,7 @@
 class TicketTransferRealtimePublisher {
-    constructor({ logger }) {
+    constructor({ logger, audienceResolver = null }) {
         this.logger = logger;
+        this.audienceResolver = audienceResolver;
         this.io = null;
     }
 
@@ -43,7 +44,9 @@ class TicketTransferRealtimePublisher {
                 transfer.destinationRoomId
             ),
             currentRoomId: String(ticket.currentRoomId),
-            visibleRoomIds: (ticket.visibleRoomIds || []).map(String),
+            visibleRoomIds: [...new Set([...(ticket.visibleRoomIds || []),
+                ticket.originalRoomId, ticket.currentRoomId, transfer.sourceRoomId, transfer.destinationRoomId
+            ].filter(Boolean).map(String))],
             transferStatus: transfer.status,
             ticketStatus: ticket.status,
             ticketVersion: ticket.version,
@@ -59,41 +62,56 @@ class TicketTransferRealtimePublisher {
             `room:${payload.sourceRoomId}`,
             `environment:${payload.destinationEnvironmentId}`,
             `subEnvironment:${payload.destinationSubEnvironmentId}`,
-            `room:${payload.destinationRoomId}`
+            `room:${payload.destinationRoomId}`,
+            ...payload.visibleRoomIds.map((roomId) => `room:${roomId}`)
         ])];
 
-        try {
-            const channel = this.io.to(rooms);
-            channel.emit(eventType, payload);
-            channel.emit('ticket:updated', payload);
-            channel.emit('ticket:history:created', payload);
-            channel.emit('dashboard:invalidate', {
-                ...payload,
-                reason: eventType
-            });
-
-            if (
-                eventType === 'transfer:initiated'
-                && endedAssigneeCount > 0
-            ) {
-                channel.emit('assignment:updated', {
+        const emit = (channels) => {
+            try {
+                const channel = this.io.to(channels);
+                channel.emit(eventType, payload);
+                channel.emit('ticket:updated', payload);
+                channel.emit('ticket:history:created', payload);
+                channel.emit('dashboard:invalidate', {
                     ...payload,
-                    activeAssigneeCount: 0,
-                    addedCount: 0,
-                    removedCount: endedAssigneeCount
+                    reason: eventType
                 });
-            }
-        } catch (error) {
-            this.logger?.warn(
-                'ticket.transfer_realtime_publish_failed',
-                {
-                    eventType,
-                    ticketId: payload.ticketId,
-                    transferId: payload.transferId,
-                    reason: error?.code || 'publish_failed'
+
+                if (
+                    eventType === 'transfer:initiated'
+                    && endedAssigneeCount > 0
+                ) {
+                    channel.emit('assignment:updated', {
+                        ...payload,
+                        activeAssigneeCount: 0,
+                        addedCount: 0,
+                        removedCount: endedAssigneeCount
+                    });
                 }
-            );
-        }
+            } catch (error) {
+                this.logger?.warn(
+                    'ticket.transfer_realtime_publish_failed',
+                    {
+                        eventType,
+                        ticketId: payload.ticketId,
+                        transferId: payload.transferId,
+                        reason: error?.code || 'publish_failed'
+                    }
+                );
+            }
+        };
+        if (!this.audienceResolver) return emit(rooms);
+        // A transport/lookup failure must not undo a committed database mutation.
+        return Promise.resolve()
+            .then(() => this.audienceResolver.resolve(ticket, rooms, { transfer }))
+            .then(emit)
+            .catch((error) => {
+                this.logger?.warn('ticket.realtime_scope_lookup_failed', {
+                    ticketId: payload.ticketId, reason: error?.code || 'scope_lookup_failed'
+                });
+                // Preserve the existing direct-room/current-scope delivery on lookup failure.
+                emit(rooms);
+            });
     }
 }
 

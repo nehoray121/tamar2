@@ -8,9 +8,9 @@ const AUTH_RUNTIME_MODES = Object.freeze({
     LOCAL_PERSONAL_NUMBER: 'local-personal-number'
 });
 const DATABASE_BY_ENVIRONMENT = Object.freeze({
-    development: 'tamar_dev',
-    test: 'tamar_test',
-    production: 'tamar'
+    development: 'tamar_management',
+    test: 'tamar_management',
+    production: 'tamar_management'
 });
 
 const requireValue = (source, name) => {
@@ -91,7 +91,7 @@ const parsePattern = (value) => {
     try { return new RegExp(value, 'u'); } catch { throw new Error('SSO_PERSONAL_NUMBER_PATTERN must be a valid JavaScript regular expression'); }
 };
 const parseHmacKey = (value) => {
-    if (Buffer.byteLength(value, 'utf8') < 32) throw new Error('IDENTITY_LOOKUP_HMAC_KEY must contain at least 32 UTF-8 bytes');
+    if (Buffer.byteLength(value, 'utf8') < 32) throw new Error('IDENTITY_SIGNING_KEY must contain at least 32 UTF-8 bytes');
     return value;
 };
 const parseRuntimeMode = (source, nodeEnv) => {
@@ -143,7 +143,7 @@ const loadEnvironment = ({ source = process.env, loadDotenv = true } = {}) => {
             clockToleranceSeconds: parseInteger(optionalValue(source, 'AUTH_CLOCK_TOLERANCE_SECONDS', '30'), 'AUTH_CLOCK_TOLERANCE_SECONDS', 0, 300),
             tokenMaxLength: parseInteger(optionalValue(source, 'AUTH_TOKEN_MAX_LENGTH', '16384'), 'AUTH_TOKEN_MAX_LENGTH', 512, 65536),
             personalNumberPattern: parsePattern(optionalValue(source, 'SSO_PERSONAL_NUMBER_PATTERN', '^[\p{L}\p{N}._/-]{1,128}$')),
-            identityLookupHmacKey: parseHmacKey(requireValue(source, 'IDENTITY_LOOKUP_HMAC_KEY'))
+            identitySigningKey: parseHmacKey(requireValue(source, 'IDENTITY_SIGNING_KEY'))
         })
     });
 };

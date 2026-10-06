@@ -1,6 +1,7 @@
 class TicketRealtimePublisher {
-    constructor({ logger }) {
+    constructor({ logger, audienceResolver = null }) {
         this.logger = logger;
+        this.audienceResolver = audienceResolver;
         this.io = null;
     }
 
@@ -12,9 +13,9 @@ class TicketRealtimePublisher {
         if (!this.io) return;
 
         const visibleRoomIds = [...new Set([
-            ...(ticket.visibleRoomIds || []).map(String),
-            String(ticket.currentRoomId)
-        ])];
+            ...(ticket.visibleRoomIds || []),
+            ticket.originalRoomId, ticket.currentRoomId
+        ].filter(Boolean).map(String))];
 
         const payload = {
             eventType,
@@ -30,27 +31,41 @@ class TicketRealtimePublisher {
             updatedAt: ticket.updatedAt
         };
 
-        try {
-            const rooms = [...new Set([
+        const rooms = [...new Set([
                 `system:${payload.systemId}`,
                 `environment:${payload.environmentId}`,
                 `subEnvironment:${payload.subEnvironmentId}`,
                 ...visibleRoomIds.map((roomId) => `room:${roomId}`)
             ])];
 
-            const channel = this.io.to(rooms);
-            channel.emit(eventType, payload);
-            channel.emit('dashboard:invalidate', {
-                ...payload,
-                reason: eventType
+        const emit = (channels) => {
+            try {
+                const channel = this.io.to(channels);
+                channel.emit(eventType, payload);
+                channel.emit('dashboard:invalidate', {
+                    ...payload,
+                    reason: eventType
+                });
+            } catch (error) {
+                this.logger?.warn('ticket.realtime_publish_failed', {
+                    eventType,
+                    ticketId: payload.ticketId,
+                    reason: error?.code || 'publish_failed'
+                });
+            }
+        };
+        if (!this.audienceResolver) return emit(rooms);
+        // A transport/lookup failure must not undo a committed database mutation.
+        return Promise.resolve()
+            .then(() => this.audienceResolver.resolve(ticket, rooms, {}))
+            .then(emit)
+            .catch((error) => {
+                this.logger?.warn('ticket.realtime_scope_lookup_failed', {
+                    ticketId: payload.ticketId, reason: error?.code || 'scope_lookup_failed'
+                });
+                // Preserve the existing direct-room/current-scope delivery on lookup failure.
+                emit(rooms);
             });
-        } catch (error) {
-            this.logger?.warn('ticket.realtime_publish_failed', {
-                eventType,
-                ticketId: payload.ticketId,
-                reason: error?.code || 'publish_failed'
-            });
-        }
     }
 }
 

@@ -39,8 +39,10 @@ const contextStillMatches = ({ userId, environmentId, subEnvironmentId }) => {
     return true;
 };
 
-export function useRoomHierarchy({ selectedSubEnvironmentId = null } = {}) {
-    const [level, setLevel] = useState('sub_envs');
+export function useRoomHierarchy() {
+    const selectedSubEnvironmentId = useSessionStore((state) => state.hierarchySubEnvironmentId);
+    const openSubEnvironment = useSessionStore((state) => state.openSubEnvironment);
+    const browseSubEnvironments = useSessionStore((state) => state.browseSubEnvironments);
     const [showCreateModal, setShowCreateModal] = useState(null);
     const operationSequence = useRef(0);
     const activeController = useRef(null);
@@ -60,7 +62,6 @@ export function useRoomHierarchy({ selectedSubEnvironmentId = null } = {}) {
         activeController.current?.abort();
         activeController.current = null;
         setShowCreateModal(null);
-        setLevel('sub_envs');
     }, [currentUserId, selectedEnvironment?.id]);
 
     useEffect(() => {
@@ -76,6 +77,9 @@ export function useRoomHierarchy({ selectedSubEnvironmentId = null } = {}) {
     const subEnvs = useMemo(() => hierarchy.subEnvironments.filter(
         (item) => item.environmentId === selectedEnvironment?.id
     ), [hierarchy.subEnvironments, selectedEnvironment?.id]);
+
+    const selectedSubEnvironment = subEnvs.find((item) => item.id === selectedSubEnvironmentId) || null;
+    const level = selectedSubEnvironment ? 'rooms' : 'sub_envs';
 
     const subEnvironmentIds = useMemo(() => new Set(subEnvs.map((item) => item.id)), [subEnvs]);
     const roomsList = useMemo(() => hierarchy.rooms.filter(
@@ -158,17 +162,18 @@ export function useRoomHierarchy({ selectedSubEnvironmentId = null } = {}) {
             subEnvironmentId: subEnvironment.id,
             request: (signal) => organizationHierarchyApi.createRoom({
                 subEnvironmentId: subEnvironment.id,
-                input: { name: input.name, description: input.description },
+                input: { name: input.name, description: input.description, requestId: input.requestId, fieldCopies: input.fieldCopies || [] },
                 signal
             })
         });
-        setLevel('rooms');
         return created;
     };
 
     return {
         level,
-        setLevel,
+        selectedSubEnvironment,
+        openSubEnvironment,
+        browseSubEnvironments,
         showCreateModal,
         setShowCreateModal,
         selectedEnvironment,
@@ -176,7 +181,7 @@ export function useRoomHierarchy({ selectedSubEnvironmentId = null } = {}) {
         roomsList,
         hierarchyStatus,
         hierarchyError,
-        retryHierarchy: () => initializeRuntimeContext({ force: true }),
+        retryHierarchy: () => initializeRuntimeContext({ force: true, preserveAuthenticatedView: true }),
         canCreateSubEnvironment,
         canCreateRoomFor,
         createSubEnvironment,

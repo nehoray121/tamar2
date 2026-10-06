@@ -1,3 +1,4 @@
+const syntheticPersonalNumber = require('./helpers/syntheticPersonalNumber.js');
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
 const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
@@ -40,9 +41,9 @@ const fixture = async () => {
     });
     const source = { system, environment, subEnvironment, room: sourceRoom };
     const destination = { system, environment, subEnvironment, room: destinationRoom };
-    const sourceManager = await services.userRepository.create({ displayName: 'Source Manager', isActive: true });
-    const destinationManager = await services.userRepository.create({ displayName: 'Destination Manager', isActive: true });
-    const assignee = await services.userRepository.create({ displayName: 'Assignee', isActive: true });
+    const sourceManager = await services.userRepository.create({ personalNumber: syntheticPersonalNumber(), displayName: 'Source Manager', isActive: true });
+    const destinationManager = await services.userRepository.create({ personalNumber: syntheticPersonalNumber(), displayName: 'Destination Manager', isActive: true });
+    const assignee = await services.userRepository.create({ personalNumber: syntheticPersonalNumber(), displayName: 'Assignee', isActive: true });
     await Promise.all([
         addMembership(sourceManager, ROLES.ROOM_MANAGER, source),
         addMembership(destinationManager, ROLES.ROOM_MANAGER, destination),

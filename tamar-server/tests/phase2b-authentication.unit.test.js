@@ -56,13 +56,13 @@ test('invalid personal-number format is rejected', async () => {
     const { claims } = await verifier.verify(await signToken({ personalNumber: 'ABC-123' }));
     assert.throws(() => mapper.mapVerifiedClaims(claims), (error) => error.code === 'IDENTITY_CLAIMS_INVALID');
 });
-test('valid signed Access Token maps to safe auth context', async () => {
+test('valid signed Access Token maps to server-only canonical string context', async () => {
     const token = await signToken();
     const { claims } = await verifier.verify(token);
     const auth = mapper.mapVerifiedClaims(claims);
     assert.equal(auth.subject, 'subject-1');
-    assert.match(auth.personalNumberLookupHash, /^[a-f0-9]{64}$/);
-    assert.equal('personalNumber' in auth, false);
+    assert.equal(auth.personalNumber, '1000001');
+    assert.equal('personalNumberLookupHash' in auth, false);
     assert.equal('accessToken' in auth, false);
 });
 test('token role claim grants no Tamar role in auth context', async () => {
@@ -71,34 +71,34 @@ test('token role claim grants no Tamar role in auth context', async () => {
     assert.equal('role' in auth, false);
     assert.equal('groups' in auth, false);
 });
-test('HMAC output is deterministic for normalized personal number', () => {
+test('authoritative normalization preserves leading zeros', () => {
     const service = createPersonalNumberService();
-    assert.equal(service.protect(' 1000001 ').lookupHash, service.protect('1000001').lookupHash);
+    assert.equal(service.normalize(' 0010001 '), '0010001');
 });
-test('different personal numbers produce different HMAC hashes', () => {
+test('presentation masking derives from full canonical string', () => {
     const service = createPersonalNumberService();
-    assert.notEqual(service.protect('1000001').lookupHash, service.protect('1000002').lookupHash);
+    assert.equal(service.mask('0010001'), '***0001');
 });
-test('different HMAC keys produce different hashes', () => {
+test('unrelated socket room HMAC remains isolated from canonical number', () => {
     const left = createPersonalNumberService();
-    const right = new PersonalNumberService({ hmacKey: 'a-different-test-hmac-key-with-32-bytes', pattern: /^[0-9]+$/u });
-    assert.notEqual(left.protect('1000001').lookupHash, right.protect('1000001').lookupHash);
+    const right = new PersonalNumberService({ signingKey: 'a-different-test-hmac-key-with-32-bytes', pattern: /^[0-9]+$/u });
+    const identity = { provider: 'test', subject: 'same-subject' };
+    assert.notEqual(left.identityRoom(identity), right.identityRoom(identity));
 });
-test('integer personal-number claim is converted safely', () => assert.equal(createPersonalNumberService().normalize(123456), '123456'));
+test('numeric personal-number claims are rejected instead of losing leading zeros', () => assert.throws(() => createPersonalNumberService().normalize(123456), { code: 'IDENTITY_CLAIMS_INVALID' }));
 test('unsafe numeric personal-number claim is rejected', () => assert.throws(() => createPersonalNumberService().normalize(Number.MAX_VALUE)));
 test('control characters in personal number are rejected', () => assert.throws(() => createPersonalNumberService().normalize('123\n456')));
-test('User schema contains no plaintext identity or password field', () => {
-    for (const field of ['identityNumber', 'personalNumber', 'password', 'passwordHash']) assert.equal(User.schema.path(field), undefined);
+test('User schema stores canonical personal number as String and has no password', () => {
+    assert.equal(User.schema.path('personalNumber').instance, 'String');
+    for (const field of ['identityNumber', 'password', 'passwordHash', 'personalNumberLookupHash', 'personalNumberLast4', 'personalNumberMigrationState']) assert.equal(User.schema.path(field), undefined);
 });
-test('AccessRequest schema contains no plaintext personal-number field', () => {
+test('AccessRequest pending provision identity stores a hidden String', () => {
     assert.equal(AccessRequest.schema.path('requesterIdentitySnapshot.identityNumber'), undefined);
-    assert.equal(AccessRequest.schema.path('requesterIdentitySnapshot.personalNumber'), undefined);
+    assert.equal(AccessRequest.schema.path('requesterIdentitySnapshot.personalNumber').instance, 'String');
 });
-test('protected identity metadata is excluded by normal User projection', () => {
-    assert.equal(User.schema.path('personalNumberLookupHash').options.select, false);
-    assert.equal(User.schema.path('personalNumberLast4').options.select, false);
+test('canonical personal number is excluded by normal User projection', () => {
+    assert.equal(User.schema.path('personalNumber').options.select, false);
 });
-test('protected identity metadata is excluded by normal AccessRequest projection', () => {
-    assert.equal(AccessRequest.schema.path('requesterIdentitySnapshot.personalNumberLookupHash').options.select, false);
-    assert.equal(AccessRequest.schema.path('requesterIdentitySnapshot.personalNumberLast4').options.select, false);
+test('pending personal number is excluded by normal AccessRequest projection', () => {
+    assert.equal(AccessRequest.schema.path('requesterIdentitySnapshot.personalNumber').options.select, false);
 });

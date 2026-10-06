@@ -1,20 +1,19 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const mongoose = require('mongoose');
+const { randomBytes } = require('node:crypto');
+// These authorization fixtures use canonical string identifiers, as Phase 11 does.
+// Real schema tests below still load the project's installed Mongoose schemas.
 const { ROLES } = require('../src/domain/access/constants.js');
 const { sanitizeFieldValues } = require('../src/modules/tickets/domain/fieldValues.js');
-const Ticket = require('../src/modules/tickets/models/Ticket.js');
-const TicketHistory = require('../src/modules/tickets/models/TicketHistory.js');
-const TicketSequence = require('../src/modules/tickets/models/TicketSequence.js');
 const TicketAuthorizationService = require('../src/modules/tickets/services/TicketAuthorizationService.js');
 const TicketCapabilityService = require('../src/modules/tickets/services/TicketCapabilityService.js');
 const TicketRealtimePublisher = require('../src/modules/tickets/services/TicketRealtimePublisher.js');
 
 const ids = () => ({
-    systemId: new mongoose.Types.ObjectId(),
-    environmentId: new mongoose.Types.ObjectId(),
-    subEnvironmentId: new mongoose.Types.ObjectId(),
-    currentRoomId: new mongoose.Types.ObjectId()
+    systemId: randomBytes(12).toString('hex'),
+    environmentId: randomBytes(12).toString('hex'),
+    subEnvironmentId: randomBytes(12).toString('hex'),
+    currentRoomId: randomBytes(12).toString('hex')
 });
 const membership = (role, ticket) => ({
     role,
@@ -23,7 +22,15 @@ const membership = (role, ticket) => ({
     subEnvironmentId: ticket.subEnvironmentId,
     roomId: ticket.currentRoomId
 });
-const access = (memberships) => ({ isActive: true, memberships });
+// Effective access is already resolved by the shared scope resolver. Membership
+// labels alone are NOT authority to enter a room (current Phase 11 contract).
+const access = (memberships, overrides = {}) => ({
+    isActive: true,
+    memberships,
+    roomIds: [...new Set(memberships.map(item => String(item.roomId)))],
+    managedRoomIds: [...new Set(memberships.filter(item => item.role !== ROLES.ROOM_USER).map(item => String(item.roomId)))],
+    ...overrides
+});
 
 test('fieldValues accepts bounded JSON-safe plain objects and returns a prototype-safe copy', () => {
     const result = sanitizeFieldValues({ text: 'safe', nested: { list: [1, true, null] } });
@@ -45,6 +52,7 @@ test('fieldValues rejects excessive depth, key count and serialized size', () =>
 });
 
 test('Ticket schema is strict, version-key free and defines the required Phase 4 indexes', () => {
+    const Ticket = require('../src/modules/tickets/models/Ticket.js');
     assert.equal(Ticket.schema.options.strict, 'throw');
     assert.equal(Ticket.schema.options.versionKey, false);
     const names = new Set(Ticket.schema.indexes().map(([, options]) => options.name));
@@ -56,55 +64,121 @@ test('Ticket schema is strict, version-key free and defines the required Phase 4
     ]) assert.ok(names.has(name), name);
 });
 test('TicketSequence and TicketHistory expose the required indexes', () => {
+    const TicketHistory = require('../src/modules/tickets/models/TicketHistory.js');
+    const TicketSequence = require('../src/modules/tickets/models/TicketSequence.js');
     assert.ok(TicketSequence.schema.indexes().some(([, options]) => options.name === 'uniq_ticket_sequence_system' && options.unique));
     const historyNames = new Set(TicketHistory.schema.indexes().map(([, options]) => options.name));
     for (const name of ['ticket_history_chronology', 'ticket_history_version', 'ticket_history_actor', 'ticket_history_event']) assert.ok(historyNames.has(name));
 });
 
-test('authorization maps each canonical role to its exact ticket scope', () => {
+test('authorization follows resolved room access, not membership labels alone', () => {
     const ticket = ids();
     const service = new TicketAuthorizationService({ scopeResolver: null });
-    for (const role of Object.values(ROLES)) assert.equal(service.canView(access([membership(role, ticket)]), ticket), true);
-    assert.equal(service.canView(access([{ ...membership(ROLES.ROOM_USER, ticket), roomId: new mongoose.Types.ObjectId() }]), ticket), false);
-    assert.equal(service.canView(access([{ ...membership(ROLES.SYSTEM_ADMIN, ticket), subEnvironmentId: new mongoose.Types.ObjectId() }]), ticket), false);
+    for (const role of Object.values(ROLES)) {
+        assert.equal(service.canView(access([membership(role, ticket)]), ticket), true, role);
+    }
+    for (const role of [ROLES.ROOM_USER, ROLES.ROOM_MANAGER, ROLES.SYSTEM_ADMIN, ROLES.ENVIRONMENT_ADMIN]) {
+        assert.equal(service.canView(access([membership(role, ticket)], { roomIds: [] }), ticket), false, role);
+    }
+    assert.equal(service.canView(access([{ ...membership(ROLES.ROOM_USER, ticket), roomId: randomBytes(12).toString('hex') }]), ticket), false);
 });
-test('ROOM_USER cannot edit but managers and administrators can', () => {
-    const ticket = ids();
+test('all active current-room members may edit OPEN tickets, matching Phase 11', () => {
+    const ticket = { ...ids(), status: 'OPEN', activeTransferId: null };
     const service = new TicketAuthorizationService({ scopeResolver: null });
-    assert.equal(service.canEdit(access([membership(ROLES.ROOM_USER, ticket)]), ticket), false);
-    for (const role of [ROLES.ROOM_MANAGER, ROLES.SYSTEM_ADMIN, ROLES.SUPER_ADMIN]) {
-        assert.equal(service.canEdit(access([membership(role, ticket)]), ticket), true);
+    for (const role of Object.values(ROLES)) {
+        const actor = access([membership(role, ticket)]);
+        assert.equal(service.canEdit(actor, ticket), true, role);
+        assert.equal(service.canClose(actor, ticket), true, role);
+        assert.equal(service.canTransfer(actor, ticket), true, role);
+        assert.equal(service.canEdit(actor, { ...ticket, status: 'CLOSED' }), false, role);
     }
 });
-test('capabilities expose only Phase 4 actions and close all mutations after closure', () => {
-    const ticket = { ...ids(), status: 'OPEN' };
+test('current capabilities keep closed workflow read-only without removing chat or explicit reopen', () => {
+    const ticket = { ...ids(), status: 'OPEN', activeTransferId: null };
     const authorizationService = new TicketAuthorizationService({ scopeResolver: null });
     const capabilities = new TicketCapabilityService({ authorizationService });
     const roomUser = capabilities.forTicket(access([membership(ROLES.ROOM_USER, ticket)]), ticket);
-    assert.equal(roomUser.canEdit, false);
-    assert.equal(roomUser.canClose, true);
-    for (const key of ['canAssign', 'canTransfer', 'canAcceptTransfer', 'canCancelTransfer', 'canChangeCategory', 'canChangePin', 'canWriteChat']) {
-        assert.equal(roomUser[key], false);
-    }
+    for (const key of ['canView', 'canEdit', 'canClose', 'canTransfer', 'canWriteChat']) assert.equal(roomUser[key], true, key);
+    for (const key of ['canReopen', 'canAssign', 'canAcceptTransfer', 'canCancelTransfer', 'canChangeCategory', 'canChangePin']) assert.equal(roomUser[key], false, key);
+    const manager = capabilities.forTicket(access([membership(ROLES.ROOM_MANAGER, ticket)]), ticket);
+    assert.equal(manager.canAssign, true);
     const closed = capabilities.forTicket(access([membership(ROLES.ROOM_MANAGER, ticket)]), { ...ticket, status: 'CLOSED' });
     assert.equal(closed.isReadOnly, true);
     assert.equal(closed.readOnlyReason, 'TICKET_CLOSED');
-    assert.equal(closed.canEdit, false);
-    assert.equal(closed.canClose, false);
+    for (const key of ['canEdit', 'canClose', 'canAssign', 'canTransfer', 'canAcceptTransfer', 'canCancelTransfer']) assert.equal(closed[key], false, key);
+    assert.equal(closed.canReopen, true);
+    assert.equal(closed.canWriteChat, true);
 });
-
-test('realtime publisher emits only bounded routing-safe ticket fields', () => {
-    const emitted = [];
-    const io = { to: (room) => ({ emit: (event, payload) => emitted.push({ room, event, payload }) }) };
+test('inactive access cannot view, edit, close, transfer, assign, reopen or chat', () => {
+    const ticket = { ...ids(), status: 'OPEN' };
+    const service = new TicketAuthorizationService({ scopeResolver: null });
+    for (const role of Object.values(ROLES)) {
+        const actor = access([membership(role, ticket)], { isActive: false });
+        for (const action of ['canView', 'canEdit', 'canClose', 'canTransfer', 'canAssign', 'canWriteChat']) assert.equal(Boolean(service[action](actor, ticket)), false, role + ':' + action);
+        assert.equal(service.canReopen(actor, { ...ticket, status: 'CLOSED' }), false, role);
+    }
+});
+test('resolved access to another room cannot mutate this room through a stale membership', () => {
+    const ticket = { ...ids(), status: 'OPEN' }, other = randomBytes(12).toString('hex');
+    const service = new TicketAuthorizationService({ scopeResolver: null });
+    for (const role of [ROLES.ROOM_USER, ROLES.ROOM_MANAGER, ROLES.SYSTEM_ADMIN, ROLES.ENVIRONMENT_ADMIN]) {
+        const actor = access([membership(role, ticket)], { roomIds: [other], managedRoomIds: [other] });
+        for (const action of ['canView', 'canEdit', 'canClose', 'canAssign', 'canTransfer', 'canWriteChat']) assert.equal(Boolean(service[action](actor, ticket)), false, role + ':' + action);
+    }
+});
+test('system administrator membership never grants access to another system', () => {
+    const ticket = { ...ids(), status: 'OPEN' };
+    const service = new TicketAuthorizationService({ scopeResolver: null });
+    const actor = access([{ ...membership(ROLES.SUPER_ADMIN, ticket), systemId: randomBytes(12).toString('hex') }], { roomIds: [], managedRoomIds: [] });
+    for (const action of ['canView', 'canEdit', 'canClose', 'canAssign', 'canTransfer', 'canWriteChat']) assert.equal(Boolean(service[action](actor, ticket)), false, action);
+});
+test('previous-room visibility is read-only for workflow operations', () => {
+    const ticket = { ...ids(), status: 'OPEN' }, previous = randomBytes(12).toString('hex');
+    ticket.visibleRoomIds = [previous, ticket.currentRoomId];
+    const actor = access([{ ...membership(ROLES.ROOM_USER, ticket), roomId: previous }]);
+    const service = new TicketAuthorizationService({ scopeResolver: null });
+    assert.equal(service.canView(actor, ticket), true);
+    for (const action of ['canEdit', 'canClose', 'canAssign', 'canTransfer']) assert.equal(Boolean(service[action](actor, ticket)), false, action);
+    const view = new TicketCapabilityService({ authorizationService: service }).forTicket(actor, ticket);
+    assert.equal(view.isReadOnly, true);
+    assert.equal(view.readOnlyReason, 'PREVIOUS_ROOM_READ_ONLY');
+});
+test('ordinary room users cannot gain assignment authority without a managed room', () => {
+    const ticket = { ...ids(), status: 'OPEN' };
+    const service = new TicketAuthorizationService({ scopeResolver: null });
+    assert.equal(service.canAssign(access([membership(ROLES.ROOM_USER, ticket)]), ticket), false);
+    assert.equal(service.canAssign(access([membership(ROLES.ROOM_MANAGER, ticket)]), ticket), true);
+    assert.equal(service.canAssign(access([membership(ROLES.ROOM_MANAGER, ticket)]), { ...ticket, activeTransferId: 'pending' }), false);
+});
+test('realtime publisher emits only bounded routing-safe ticket fields to the exact room union', () => {
+    const emitted = [], calls = [];
+    const io = { to: (rooms) => {
+        const targets = Array.isArray(rooms) ? rooms.slice() : [rooms];
+        calls.push(targets);
+        return { emit: (event, payload) => emitted.push({ rooms: targets, event, payload }) };
+    } };
     const publisher = new TicketRealtimePublisher({ logger: { warn() {} } });
     publisher.setIo(io);
-    publisher.publish('ticket:updated', {
+    const ticket = {
         _id: 'ticket', ticketNumber: 'SYS-00000001', ...ids(), status: 'OPEN', version: 2,
-        updatedAt: new Date(), description: 'secret', fieldValues: { secret: true }
-    });
-    const serialized = JSON.stringify(emitted);
-    assert.doesNotMatch(serialized, /secret|description|fieldValues/);
-    assert.ok(emitted.some((entry) => entry.room.startsWith('system:')));
-    assert.ok(emitted.some((entry) => entry.room.startsWith('subEnvironment:')));
-    assert.ok(emitted.some((entry) => entry.room.startsWith('room:')));
+        updatedAt: new Date(), description: 'private-field-value', fieldValues: { confidential: true }
+    };
+    ticket.visibleRoomIds = [ticket.currentRoomId, 'previous-room', 'previous-room'];
+    publisher.publish('ticket:updated', ticket);
+    assert.doesNotMatch(JSON.stringify(emitted), /private-field-value|confidential|description|fieldValues/);
+    assert.equal(calls.length, 1, 'One room-union target avoids duplicate broadcasts.');
+    const expected = [
+        `system:${ticket.systemId}`, `environment:${ticket.environmentId}`,
+        `subEnvironment:${ticket.subEnvironmentId}`, `room:${ticket.currentRoomId}`, 'room:previous-room'
+    ];
+    assert.deepEqual([...calls[0]].sort(), expected.sort());
+    assert.equal(new Set(calls[0]).size, calls[0].length);
+    assert.deepEqual(emitted.map(entry => entry.event), ['ticket:updated', 'dashboard:invalidate']);
+    const keys = [
+        'eventType', 'ticketId', 'ticketNumber', 'systemId', 'environmentId', 'subEnvironmentId',
+        'currentRoomId', 'visibleRoomIds', 'status', 'version', 'updatedAt'
+    ].sort();
+    assert.deepEqual(Object.keys(emitted[0].payload).sort(), keys);
+    assert.deepEqual(Object.keys(emitted[1].payload).sort(), [...keys, 'reason'].sort());
+    assert.equal(emitted[1].payload.reason, 'ticket:updated');
 });

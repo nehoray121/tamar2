@@ -1,3 +1,4 @@
+const { slaMatch } = require('../../../sla/slaCore.js');
 const mongoose = require('mongoose');
 const TicketBoardCategory = require('../models/TicketBoardCategory.js');
 const TicketBoardItemState = require('../models/TicketBoardItemState.js');
@@ -88,7 +89,7 @@ class TicketBoardQueryService {
         ];
     }
 
-    ticketPipeline(roomId, boardType, query) {
+    ticketPipeline(roomId, boardType, query, now = new Date()) {
         const match = boardType === BOARD_TYPES.OPEN
             ? { status: 'OPEN', activeTransferId: null, currentRoomId: objectId(roomId) }
             : { status: 'CLOSED', visibleRoomIds: objectId(roomId) };
@@ -105,12 +106,13 @@ class TicketBoardQueryService {
         const sortField = query.sortBy === 'pinnedAt' ? '_pinnedAt' : query.sortBy;
         return [
             { $match: match },
+            ...(query.slaStatus ? [{ $match: slaMatch(query.slaStatus, now) }] : []),
             ...this.stateStages(roomId, boardType, '_id', 'ticketId', query),
             ...this.finalStages(query, sortField)
         ];
     }
 
-    transferPipeline(roomId, boardType, query) {
+    transferPipeline(roomId, boardType, query, now = new Date()) {
         const match = boardType === BOARD_TYPES.EXTERNAL_SENT
             ? { sourceRoomId: objectId(roomId) } : { destinationRoomId: objectId(roomId) };
         if (query.transferStatus) match.status = query.transferStatus;
@@ -120,6 +122,7 @@ class TicketBoardQueryService {
             { cancelledAt: range(query.resolvedFrom, query.resolvedTo) }
         ];
         const afterTicket = [];
+        if (query.slaStatus) afterTicket.push({ $match: slaMatch(query.slaStatus, now, '_ticket.') });
         // Filter the joined Ticket before sorting, pagination and the total count.
         if (query.priority) afterTicket.push({ $match: { '_ticket.priority': query.priority } });
         if (query.externalState) afterTicket.push({ $match: { _externalState: query.externalState } });
@@ -168,20 +171,30 @@ class TicketBoardQueryService {
             query.categoryId
         );
 
+        const now = new Date();
         const ticketBoard = TICKET_BOARD_TYPES.includes(boardType);
         const pipeline = ticketBoard
-            ? this.ticketPipeline(roomId, boardType, query)
-            : this.transferPipeline(roomId, boardType, query);
+            ? this.ticketPipeline(roomId, boardType, query, now)
+            : this.transferPipeline(roomId, boardType, query, now);
         const [result] = ticketBoard
-            ? await this.queryRepository.aggregateTickets(pipeline)
-            : await this.queryRepository.aggregateTransfers(pipeline);
+            ? await this.queryRepository.aggregateTickets(pipeline, { roomId, boardType })
+            : await this.queryRepository.aggregateTransfers(pipeline, { roomId, boardType });
 
         const boardCapabilities = this.capabilityService.forAuthorizedItem(
             true
         );
 
-        const items = (result?.items || []).map((item) => {
-            const ticket = ticketBoard ? item : item._ticket;
+        const sourceItems = result?.items || [];
+        const openTicketIds = [...new Set(sourceItems.map((item) => ticketBoard ? item : item._ticket)
+            .filter((ticket) => ticket?.status === 'OPEN').map((ticket) => String(ticket._id)))];
+        // One read for the entire authorized page, not one query per transfer/room.
+        const reopenHistory = openTicketIds.length && this.historyRepository
+            ? await this.historyRepository.latestReopenByTicketIds(openTicketIds) : new Map();
+        const items = sourceItems.map((item) => {
+            const sourceTicket = ticketBoard ? item : item._ticket;
+            const reopened = reopenHistory.get(String(sourceTicket._id));
+            const ticket = { ...sourceTicket, reopenedAt: sourceTicket.status === 'OPEN'
+                && reopened && reopened.versionAfter <= sourceTicket.version ? reopened.reopenedAt : null };
             const activeTransfer = ticketBoard ? null : item;
             const lifecycleCapabilities = this.ticketCapabilityService
                 ? this.ticketCapabilityService.forTicket(
@@ -193,24 +206,26 @@ class TicketBoardQueryService {
 
             return ticketBoard
                 ? toTicketBoardItem(
-                    item,
+                    ticket,
                     boardType,
                     roomId,
                     item._boardState,
                     item._boardCategory,
                     boardCapabilities,
-                    lifecycleCapabilities
+                    lifecycleCapabilities,
+                    now
                 )
                 : toTransferBoardItem(
                     item,
-                    item._ticket,
+                    ticket,
                     boardType,
                     roomId,
                     item._boardState,
                     item._boardCategory,
                     boardCapabilities,
                     deriveExternalState(item, item._ticket),
-                    lifecycleCapabilities
+                    lifecycleCapabilities,
+                    now
                 );
         });
 

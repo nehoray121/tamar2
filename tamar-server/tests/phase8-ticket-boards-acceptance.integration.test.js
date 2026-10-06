@@ -29,16 +29,15 @@ before(async () => {
 beforeEach(clearTestCollections);
 after(dropAndDisconnectTestDatabase);
 
-test('all approved roles have the same Room-scoped Board mutation authority', async () => {
+test('category definitions require management while shared item state is Room-scoped', async () => {
     const data = await createPhase7aFixture(services, 'board-roles');
-    const actors = [
-        data.users.sourceUser,
+    const managers = [
         data.users.sourceManager,
         data.users.systemAdmin,
         data.users.superAdmin
     ];
 
-    for (const [index, actor] of actors.entries()) {
+    for (const [index, actor] of managers.entries()) {
         const category = await services.tickets.boardCategoryService.create(
             actor._id,
             data.rooms.a._id,
@@ -55,8 +54,18 @@ test('all approved roles have the same Room-scoped Board mutation authority', as
         assert.equal(archived.isActive, false);
     }
 
+    await assert.rejects(
+        services.tickets.boardCategoryService.create(
+            data.users.sourceUser._id,
+            data.rooms.a._id,
+            'OPEN',
+            { name: 'Room user cannot define categories', description: null, color: null }
+        ),
+        (error) => error.code === 'BOARD_MANAGEMENT_FORBIDDEN'
+    );
+
     const sharedCategory = await services.tickets.boardCategoryService.create(
-        data.users.sourceUser._id,
+        data.users.sourceManager._id,
         data.rooms.a._id,
         'OPEN',
         { name: 'Shared role category', description: null, color: '#3366FF' }
@@ -99,14 +108,19 @@ test('all approved roles have the same Room-scoped Board mutation authority', as
 
     for (const actor of [data.users.destinationUser, data.users.unrelated]) {
         await assert.rejects(
-            services.tickets.boardCategoryService.list(actor._id, data.rooms.a._id, 'OPEN', {
-                page: 1,
-                limit: 100,
-                search: '',
-                includeArchived: false,
-                sortBy: 'name',
-                sortDirection: 'asc'
-            }),
+            services.tickets.boardCategoryService.list(
+                actor._id,
+                data.rooms.a._id,
+                'OPEN',
+                {
+                    page: 1,
+                    limit: 100,
+                    search: '',
+                    includeArchived: false,
+                    sortBy: 'name',
+                    sortDirection: 'asc'
+                }
+            ),
             (error) => error.code === 'BOARD_ACCESS_FORBIDDEN'
         );
     }
@@ -116,7 +130,7 @@ test('duplicate creation is concurrency-safe and archived references remain remo
     const data = await createPhase7aFixture(services, 'board-archive');
     const duplicateResults = await Promise.allSettled([
         services.tickets.boardCategoryService.create(
-            data.users.sourceUser._id,
+            data.users.systemAdmin._id,
             data.rooms.a._id,
             'OPEN',
             { name: ' Concurrent   category ', description: null, color: null }
@@ -257,7 +271,7 @@ test('realtime Board events target exact hierarchy rooms and expose only minimal
     });
 
     const category = await services.tickets.boardCategoryService.create(
-        data.users.sourceUser._id,
+        data.users.sourceManager._id,
         data.rooms.a._id,
         'OPEN',
         { name: 'Realtime category', description: 'must not be emitted', color: '#123456' }
@@ -278,6 +292,7 @@ test('realtime Board events target exact hierarchy rooms and expose only minimal
     for (const entry of emitted) {
         assert.deepEqual(new Set(entry.rooms), new Set([
             'system:' + data.system._id,
+            'environment:' + data.environment._id,
             'subEnvironment:' + data.subEnvironment._id,
             'room:' + data.rooms.a._id
         ]));
@@ -292,7 +307,7 @@ test('realtime Board events target exact hierarchy rooms and expose only minimal
         }
     });
     const persisted = await services.tickets.boardCategoryService.update(
-        data.users.sourceUser._id,
+        data.users.sourceManager._id,
         data.rooms.a._id,
         'OPEN',
         category.id,

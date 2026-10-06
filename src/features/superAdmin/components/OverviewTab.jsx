@@ -31,7 +31,7 @@ const TrendRangeControls = ({ trendFilter, trendBounds, onTrendPresetChange, onT
                             aria-pressed={isActive}
                             onClick={() => onTrendPresetChange(preset.value)}
                             className={`rounded-full px-3 py-1.5 text-[11px] font-black transition ${isActive
-                                ? 'bg-[var(--color-primary)] text-white shadow-[0_8px_18px_rgba(37,99,235,0.24)]'
+                                ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)] shadow-[0_8px_18px_rgba(37,99,235,0.24)]'
                                 : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-muted)]'}`}
                         >
                             {preset.label}
@@ -65,7 +65,7 @@ const TrendRangeControls = ({ trendFilter, trendBounds, onTrendPresetChange, onT
                         />
                     </label>
                     <div className="flex items-center gap-2">
-                        <button type="button" onClick={onTrendApply} className="h-9 rounded-xl bg-[var(--color-primary)] px-4 text-[12px] font-black text-white transition hover:brightness-110">
+                        <button type="button" onClick={onTrendApply} className="h-9 rounded-xl bg-[var(--color-primary)] px-4 text-[12px] font-black text-[var(--color-on-primary)] transition hover:brightness-110">
                             החל
                         </button>
                         <button type="button" onClick={onTrendReset} className="text-[11px] font-black text-[var(--color-primary)] transition hover:opacity-80">
@@ -114,14 +114,14 @@ const OverviewTab = ({
                 <SuperAdminCard className="flex min-h-0 flex-col p-3">
                     <div className="mb-2 flex items-center justify-between">
                         <h3 className="text-[14px] font-black text-[var(--color-text-primary)]">דורש תשומת לב</h3>
-                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-red-500/10 text-[11px] font-black text-red-500">{data.overview.attention.length}</span>
+                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-red-500/10 text-[11px] font-black text-[var(--color-danger-text)]">{data.overview.attention.length}</span>
                     </div>
                     <div className="min-h-0 flex-1 space-y-2">
                         {data.overview.attention.slice(0, 3).map((item) => (
                             <button key={item.id} type="button" onClick={() => setDrawerItem(item)} className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-2.5 text-right transition hover:border-[var(--color-primary)]">
                                 <div className="flex items-center justify-between gap-2">
                                     <span className="text-[12px] font-black text-[var(--color-text-primary)]">{item.title}</span>
-                                    <Icon name="alertTriangle" className="h-4 w-4 text-red-500" />
+                                    <Icon name="alertTriangle" className="h-4 w-4 text-[var(--color-danger-text)]" />
                                 </div>
                                 <p className="mt-1 line-clamp-2 text-[11px] font-semibold leading-4 text-[var(--color-text-secondary)]">{item.explanation}</p>
                                 <div className="mt-1.5 text-[10px] font-bold text-[var(--color-text-muted)]">{item.entity}</div>

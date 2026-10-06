@@ -1,5 +1,7 @@
 const { ROLES } = require('../../domain/access/constants.js');
 const { toIdSet } = require('../../domain/access/validators.js');
+const { sessionReads } = require('./sessionReads.js');
+const { withActorDatabaseContext } = require('../../persistence/modelFactory.js');
 
 const emptyAccess = (userId) => ({
     userId: String(userId),
@@ -21,6 +23,11 @@ class ScopeResolver {
     }
 
     async resolveEffectiveAccess(userId, options = {}) {
+        return withActorDatabaseContext(userId,
+            () => this.resolveEffectiveAccessInContext(userId, options), options);
+    }
+
+    async resolveEffectiveAccessInContext(userId, options = {}) {
         const user = await this.userRepository.findActiveById(userId, options);
         if (!user) return emptyAccess(userId);
 
@@ -58,16 +65,16 @@ class ScopeResolver {
 
         const environmentAdminRoomIds = new Set();
         if (environmentAdminEnvironmentIds.length) {
-            const [descendantSubEnvironments, descendantRooms] = await Promise.all([
-                this.hierarchyIntegrityService.getActiveSubEnvironmentIdsForEnvironments(
+            const [descendantSubEnvironments, descendantRooms] = await sessionReads([
+                () => this.hierarchyIntegrityService.getActiveSubEnvironmentIdsForEnvironments(
                     environmentAdminEnvironmentIds,
                     options
                 ),
-                this.hierarchyIntegrityService.getActiveRoomIdsForEnvironments(
+                () => this.hierarchyIntegrityService.getActiveRoomIdsForEnvironments(
                     environmentAdminEnvironmentIds,
                     options
                 )
-            ]);
+            ], options);
 
             descendantSubEnvironments.forEach((id) => subEnvironmentIds.add(String(id)));
             descendantRooms.forEach((id) => {

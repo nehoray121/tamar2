@@ -151,6 +151,7 @@ class TicketAssignmentService {
 
     async replace(userId, ticketId, expectedVersion, assigneeIds) {
         const result = await this.transactionRunner.run(async (session) => {
+            await this.lifecycleLock?.(session);
             const { access, ticket } = await this.loadTicketAccess(userId, ticketId, { session, requireAssignmentAuthority: true });
             await this.assertOpenOperational(ticket, session);
             if (ticket.version !== expectedVersion) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket version is stale');
@@ -211,6 +212,7 @@ class TicketAssignmentService {
         let results;
         try {
             results = await this.transactionRunner.run(async (session) => {
+                await this.lifecycleLock?.(session);
                 const access = await this.authorizationService.resolveAccess(userId, { session });
                 const requestedIds = input.tickets.map((item) => item.ticketId);
                 const tickets = await this.ticketRepository.findManyByIds(requestedIds, { session });

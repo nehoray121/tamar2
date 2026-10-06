@@ -1,6 +1,6 @@
 import { BOARD_TYPES, isExternalBoard, requireBoardType } from '../domain/boardTypes.js';
 
-const commonFields = ['priority', 'page', 'limit', 'search', 'categoryId', 'categoryMode', 'pinMode', 'sortBy', 'sortDirection'];
+const commonFields = ['slaStatus', 'priority', 'page', 'limit', 'search', 'categoryId', 'categoryMode', 'pinMode', 'sortBy', 'sortDirection'];
 const ticketFields = ['createdBy', 'createdFrom', 'createdTo', 'updatedFrom', 'updatedTo', 'closedFrom', 'closedTo'];
 const externalFields = ['transferStatus', 'externalState', 'initiatedFrom', 'initiatedTo', 'resolvedFrom', 'resolvedTo'];
 

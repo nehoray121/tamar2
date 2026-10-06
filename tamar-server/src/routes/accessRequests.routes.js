@@ -13,6 +13,7 @@ const { ACCESS_REQUEST_STATUSES, ACCESS_REQUEST_STATUS_VALUES, ACCESS_REQUEST_TY
 const AppError = require('../errors/AppError.js');
 const asyncHandler = require('../utils/asyncHandler.js');
 const { assertExactKeys, optionalObjectId, optionalString, parsePositiveInteger, requireEnum, requireObjectId } = require('../validation/strictValidation.js');
+const { identityKey } = require('../contracts/identity.js');
 
 const safeRequest = (request) => ({
     id: String(request._id),
@@ -80,7 +81,7 @@ const createAccessRequestRoutes = ({ authenticateAccessToken, requireActiveUser,
         response.json({ success: true, data: requests.map(safeRequest) });
     }));
     router.post('/', requireEligibleRequester, asyncHandler(async (request, response) => {
-        requestThrottle.assertAllowed(request.auth.personalNumberLookupHash);
+        requestThrottle.assertAllowed(identityKey(request.auth));
         const payload = parseCreateBody(request.body);
         const created = await accessRequestService.createAccessRequest({
             ...payload,
@@ -88,8 +89,7 @@ const createAccessRequestRoutes = ({ authenticateAccessToken, requireActiveUser,
             requesterIdentitySnapshot: {
                 provider: request.auth.provider,
                 subject: request.auth.subject,
-                personalNumberLookupHash: request.auth.personalNumberLookupHash,
-                personalNumberLast4: request.auth.personalNumberLast4,
+                personalNumber: request.auth.personalNumber,
                 displayName: request.auth.displayName,
                 email: request.auth.email
             }

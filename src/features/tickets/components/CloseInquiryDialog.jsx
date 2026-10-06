@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import Icon from '../../../components/common/Icon.jsx';
 import { closeInquiryService } from '../services/closeInquiryService.js';
 import { notificationSoundService } from '../services/notificationSoundService.js';
+import { closureSummaryError } from '../domain/closureSummary.js';
 
 const CloseInquiryDialog = ({ ticket, open, closeSound = 'off', onClose, onClosed }) => {
     const [summary, setSummary] = useState('');
@@ -12,8 +13,9 @@ const CloseInquiryDialog = ({ ticket, open, closeSound = 'off', onClose, onClose
     if (!open) return null;
 
     const submit = async () => {
-        if (!summary.trim()) {
-            setError('נדרש למלא סיכום טיפול');
+        const validationError = closureSummaryError(summary);
+        if (validationError) {
+            setError(validationError);
             return;
         }
         setSubmitting(true);
@@ -43,7 +45,7 @@ const CloseInquiryDialog = ({ ticket, open, closeSound = 'off', onClose, onClose
                     סיכום טיפול / פתרון
                     <textarea value={summary} onChange={(event) => setSummary(event.target.value)} className="inquiry-input-surface mt-2 h-28 w-full resize-none rounded-xl px-3 py-2 text-sm font-semibold outline-none focus:border-blue-500" placeholder="תארו מה בוצע ואיך נסגרה הפנייה" />
                 </label>
-                {error && <div className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-600 dark:bg-red-500/10 dark:text-red-300">{error}</div>}
+                {error && <div role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-600 dark:bg-red-500/10 dark:text-red-300">{error}</div>}
                 <div className="mt-4 flex justify-end gap-2">
                     <button type="button" onClick={onClose} className="inquiry-control rounded-xl px-4 py-2 text-xs font-black">ביטול</button>
                     <button type="button" onClick={submit} disabled={submitting} className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white disabled:opacity-50">{submitting ? 'סוגר...' : 'סגור פנייה'}</button>

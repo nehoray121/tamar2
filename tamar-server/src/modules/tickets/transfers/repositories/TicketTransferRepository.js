@@ -1,14 +1,23 @@
 const mongoose = require('mongoose');
 const TicketTransfer = require('../models/TicketTransfer.js');
+const Ticket = require('../../models/Ticket.js');
 const { TRANSFER_STATUSES } = require('../domain/transfer.constants.js');
 const { transferError } = require('../domain/transfer.errors.js');
 
 const objectId = (value) => new mongoose.Types.ObjectId(String(value));
 
 class TicketTransferRepository {
+    async syncCurrentSnapshot(transfer, { session } = {}) {
+        if (!transfer) return;
+        await Ticket.updateOne({ _id: transfer.ticketId }, { $set: {
+            currentTransfer: transfer.status === TRANSFER_STATUSES.PENDING_ACCEPTANCE
+                ? (transfer.toObject ? transfer.toObject() : transfer) : null
+        } }, { session, timestamps: false, runValidators: true }).exec();
+    }
     async create(payload, { session } = {}) {
         try {
             const [transfer] = await TicketTransfer.create([payload], { session });
+            await this.syncCurrentSnapshot(transfer, { session });
             return transfer;
         } catch (error) {
             if (error?.hasErrorLabel?.('TransientTransactionError')) throw error;
@@ -43,19 +52,23 @@ class TicketTransferRepository {
     }
 
     async acceptPending(id, payload, { session } = {}) {
-        return TicketTransfer.findOneAndUpdate(
+        const transfer = await TicketTransfer.findOneAndUpdate(
             { _id: id, status: TRANSFER_STATUSES.PENDING_ACCEPTANCE },
             { $set: { status: TRANSFER_STATUSES.ACCEPTED, ...payload } },
             { returnDocument: 'after', runValidators: true, session }
         ).lean().exec();
+        await this.syncCurrentSnapshot(transfer, { session });
+        return transfer;
     }
 
     async cancelPending(id, payload, { session } = {}) {
-        return TicketTransfer.findOneAndUpdate(
+        const transfer = await TicketTransfer.findOneAndUpdate(
             { _id: id, status: TRANSFER_STATUSES.PENDING_ACCEPTANCE },
             { $set: { status: TRANSFER_STATUSES.CANCELLED, ...payload } },
             { returnDocument: 'after', runValidators: true, session }
         ).lean().exec();
+        await this.syncCurrentSnapshot(transfer, { session });
+        return transfer;
     }
 
     async list(filter, { page, limit, sort, search, externalState } = {}) {

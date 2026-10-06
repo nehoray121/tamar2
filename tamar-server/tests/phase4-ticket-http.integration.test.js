@@ -37,11 +37,10 @@ const createFixture = async (role = ROLES.ROOM_MANAGER, suffix = String(++counte
     });
     const subject = `ticket-http-${suffix}`;
     const personalNumber = `8${String(counter).padStart(6, '0')}`;
-    const protectedNumber = services.auth.personalNumberService.protect(personalNumber);
+    const canonicalNumber = services.auth.personalNumberService.normalize(personalNumber);
     const user = await services.userRepository.create({
         externalIdentity: { provider: config.auth.providerKey, subject },
-        personalNumberLookupHash: protectedNumber.lookupHash,
-        personalNumberLast4: protectedNumber.last4,
+        personalNumber: canonicalNumber,
         displayName: `HTTP User ${suffix}`,
         isActive: true
     });
@@ -153,19 +152,30 @@ test('PATCH requires If-Match, accepts quoted version, emits new ETag and reject
     assert.equal(stale.body.error.code, 'VERSION_CONFLICT');
 });
 
-test('ROOM_USER receives edit-forbidden capabilities but may close through the dedicated route', async () => {
+test('ROOM_USER receives current-Room edit and close capabilities through HTTP', async () => {
     const fixture = await createFixture(ROLES.ROOM_USER);
-    const created = await requestJson('/api/tickets', { token: fixture.token, method: 'POST', body: createBody(fixture) });
+    const created = await requestJson('/api/tickets', {
+        token: fixture.token,
+        method: 'POST',
+        body: createBody(fixture)
+    });
     const edit = await requestJson(`/api/tickets/${created.body.data.id}`, {
-        token: fixture.token, method: 'PATCH', headers: { 'If-Match': '1' }, body: { subject: 'Not permitted' }
+        token: fixture.token,
+        method: 'PATCH',
+        headers: { 'If-Match': '1' },
+        body: { subject: 'Room user edit' }
     });
     const closed = await requestJson(`/api/tickets/${created.body.data.id}/close`, {
-        token: fixture.token, method: 'POST', headers: { 'If-Match': '"1"' }, body: { closureSummary: 'Resolved successfully' }
+        token: fixture.token,
+        method: 'POST',
+        headers: { 'If-Match': '"2"' },
+        body: { closureSummary: 'Resolved successfully' }
     });
-    assert.equal(created.body.data.capabilities.canEdit, false);
+    assert.equal(created.body.data.capabilities.canEdit, true);
     assert.equal(created.body.data.capabilities.canClose, true);
-    assert.equal(edit.response.status, 403);
-    assert.equal(edit.body.error.code, 'TICKET_EDIT_FORBIDDEN');
+    assert.equal(edit.response.status, 200);
+    assert.equal(edit.body.data.subject, 'Room user edit');
+    assert.equal(edit.response.headers.get('etag'), '"2"');
     assert.equal(closed.response.status, 200);
     assert.equal(closed.body.data.status, 'CLOSED');
     assert.equal(closed.body.data.capabilities.readOnlyReason, 'TICKET_CLOSED');
@@ -183,4 +193,40 @@ test('history route is paginated and returns only safe immutable business events
     assert.equal(history.body.data.items.length, 1);
     assert.equal(history.body.data.items[0].eventType, 'TICKET_CREATED');
     assert.doesNotMatch(JSON.stringify(history.body), /authorization|personalNumber|accessToken/i);
+});
+
+test('R11 real HTTP validates typed values, persists arrays and preserves historical answers', async () => {
+    const Setting=require('../src/models/OrganizationSetting.js');
+    const f=await createFixture();
+    await Setting.create({scopeType:'ROOM',scopeId:f.room._id,namespace:'room-settings',systemId:f.system._id,environmentId:f.environment._id,subEnvironmentId:f.subEnvironment._id,roomId:f.room._id,version:1,updatedBy:f.user._id,value:{fields:[{id:'time-test',type:'time',name:'Time',required:true},{id:'checks-test',type:'checkboxes',name:'Checks',options:['A, comma','B','C'],required:true}]}});
+    const send=fieldValues=>requestJson('/api/tickets',{token:f.token,method:'POST',body:createBody(f,{fieldValues})});
+    for(const time of ['24:00','8:00','08:00:00','2026-01-01T08:00',false,''])assert.equal((await send({'time-test':time,'checks-test':['B']})).response.status,400);
+    for(const checks of [false,'B',[],['UNKNOWN']])assert.equal((await send({'time-test':'08:00','checks-test':checks})).response.status,400);
+    const created=await send({'time-test':'00:00','checks-test':['C','A, comma','C']});assert.equal(created.response.status,201,JSON.stringify(created.body));
+    const id=created.body.data.id;assert.deepEqual(created.body.data.fieldValues,{'time-test':'00:00','checks-test':['A, comma','C']});
+    const fresh=await requestJson('/api/tickets/'+id,{token:f.token});assert.deepEqual(fresh.body.data.fieldValues,created.body.data.fieldValues);
+    const edited=await requestJson('/api/tickets/'+id,{token:f.token,method:'PATCH',headers:{'If-Match':String(fresh.body.data.version)},body:{fieldValues:{'time-test':'23:59','checks-test':['B']}}});
+    assert.equal(edited.response.status,200,JSON.stringify(edited.body));assert.equal(edited.body.data.fieldValues['time-test'],'23:59');
+    await Setting.updateOne({scopeId:f.room._id},{$set:{'value.fields.1.options':['C']}});
+    const historical=await requestJson('/api/tickets/'+id,{token:f.token,method:'PATCH',headers:{'If-Match':String(edited.body.data.version)},body:{subject:'Preserve historical answer',fieldValues:edited.body.data.fieldValues}});
+    assert.equal(historical.response.status,200,JSON.stringify(historical.body));assert.deepEqual(historical.body.data.fieldValues['checks-test'],['B']);
+});
+
+test('PATCH first field values on an empty ticket commits data and bounded history atomically', async () => {
+    const fixture = await createFixture();
+    const created = await requestJson('/api/tickets', { token: fixture.token, method: 'POST', body: createBody(fixture, { fieldValues: {} }) });
+    assert.equal(created.response.status, 201);
+    const route = '/api/tickets/' + created.body.data.id;
+    const values = { channel: 'first value' };
+    const updated = await requestJson(route, { token: fixture.token, method: 'PATCH', headers: { 'If-Match': '1' }, body: { fieldValues: values } });
+    assert.equal(updated.response.status, 200, JSON.stringify(updated.body));
+    const fresh = await requestJson(route, { token: fixture.token });
+    assert.deepEqual(fresh.body.data.fieldValues, values);
+    assert.equal(fresh.body.data.version, 2);
+    const history = await requestJson(route + '/history', { token: fixture.token });
+    assert.equal(history.response.status, 200);
+    assert.equal(history.body.data.items.filter(item => item.eventType === 'TICKET_UPDATED').length, 1);
+    const stale = await requestJson(route, { token: fixture.token, method: 'PATCH', headers: { 'If-Match': '1' }, body: { fieldValues: { channel: 'stale' } } });
+    assert.equal(stale.response.status, 409);
+    assert.deepEqual((await requestJson(route, { token: fixture.token })).body.data.fieldValues, values);
 });

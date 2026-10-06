@@ -28,7 +28,7 @@ export function LocalDevelopmentLogin({ busy, error, onLogin }) {
                 </span>
                 <h1 className="text-3xl font-black tracking-tight">כניסה מקומית לתמר</h1>
                 <p className="mt-3 text-sm leading-7 text-slate-500 dark:text-slate-300">
-                    מצב פיתוח מקומי בלבד. הזן מספר אישי של משתמש הקיים ב־tamar_dev.
+                    מצב פיתוח מקומי בלבד. הזן מספר אישי של משתמש הקיים בתמר.
                 </p>
                 <form className="mt-7 space-y-4" onSubmit={submit} noValidate>
                     <label className="block">
@@ -66,12 +66,20 @@ export function LocalDevelopmentLogin({ busy, error, onLogin }) {
 
 export function LocalSessionResetButton({ onReset }) {
     return (
-        <button
-            type="button"
-            onClick={onReset}
-            className="fixed bottom-4 left-4 z-[120] rounded-lg border border-amber-400/40 bg-slate-900/90 px-3 py-2 text-xs font-bold text-amber-200 shadow-lg backdrop-blur transition hover:border-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        <div
+            role="region"
+            aria-label="כלי פיתוח מקומיים"
+            data-testid="local-development-toolbar"
+            className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-1"
         >
-            איפוס התחברות מקומית
-        </button>
+            <button
+                type="button"
+                onClick={onReset}
+                className="min-h-10 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] px-3 py-2 text-xs font-bold text-[var(--color-text-primary)] transition hover:border-[var(--color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)]"
+            >
+                איפוס התחברות מקומית
+            </button>
+            <span className="text-xs font-semibold text-[var(--color-text-secondary)]">סביבת פיתוח מקומית</span>
+        </div>
     );
 }

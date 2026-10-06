@@ -1,0 +1,24 @@
+/* Tamar dashboard SLA/chart repair v1. Scoped to existing dashboard elements. */
+.tamar-claude-progress--sla > .tamar-claude-progress__fill {
+    display: flex;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+}
+.tamar-claude-progress--sla > .tamar-claude-progress__fill > span {
+    flex: 0 0 auto;
+    height: 100%;
+    border-radius: 0;
+}
+.tamar-claude-progress--sla > .tamar-claude-progress__fill > .tamar-claude-progress__breached {
+    background: var(--color-danger, #dc2626);
+}
+.tamar-claude-progress--sla > .tamar-claude-progress__fill > .tamar-claude-progress__regular {
+    background: var(--color-primary);
+}
+.tamar-claude-chart-shell .dashboard-chart-v4a__plot-area {
+    border-inline-start: 1px solid var(--chart-grid);
+}
+.tamar-claude-chart-shell .dashboard-chart-v4a__bar-slot:not(button) {
+    cursor: default;
+}

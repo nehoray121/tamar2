@@ -5,11 +5,13 @@ import { DashboardCard } from './DashboardPrimitives.jsx';
 import DashboardFilterToolbar from './DashboardFilterToolbar.jsx';
 import PeriodicBarChart from './PeriodicBarChart.jsx';
 import SectionExpandButton from './SectionExpandButton.jsx';
+import './dashboardPeriodLayout.css';
 
 const PeriodicTrendCard = ({
     expandedSection,
     filteredBarData,
     groupedBarData,
+    referenceDate,
     filters,
     setFilters,
     categoryOptions,
@@ -21,9 +23,10 @@ const PeriodicTrendCard = ({
 
     return (
         <DashboardCard
-            className={`tamar-claude-dashboard-card ${
+            className={`tamar-claude-dashboard-card tamar-period-trend-v2 ${
                 expanded ? 'tamar-claude-dashboard-card--expanded' : ''
             }`}
+            data-period-expanded={expanded ? 'true' : 'false'}
             dir="rtl"
         >
             <div className="tamar-claude-card-header">
@@ -68,10 +71,12 @@ const PeriodicTrendCard = ({
             <div className="tamar-claude-chart-shell">
                 <PeriodicBarChart
                     data={groupedBarData}
+                    filters={filters}
+                    referenceDate={referenceDate}
                     onBarClick={handleBarClick}
-                    barsPerPage={12}
+                    barsPerPage={expanded ? 12 : 6}
                     isExpanded={expanded}
-                    resetKey={`${filters.category}|${filters.grouping}|${filters.dateFrom}|${filters.dateTo}`}
+                    resetKey={`${filters.category}|${filters.grouping}|${filters.dateFrom}|${filters.dateTo}|${filters.slaStatus || 'all'}|${filters.sortOrder}`}
                 />
             </div>
         </DashboardCard>

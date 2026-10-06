@@ -29,9 +29,23 @@ const parseMembership = (body) => {
     assertExactKeys(body, ['role', 'scope']);
     return { role: requireEnum(body.role, 'role', ROLE_VALUES), scope: parseScope(body.scope) };
 };
+const optionalEmail = (value) => {
+    const email = optionalString(value, 'email', { maxLength: 320 });
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) {
+        throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR',
+            message: 'כתובת הדואר האלקטרוני אינה תקינה.',
+            fieldErrors: { email: 'יש להזין כתובת דואר אלקטרוני תקינה או להשאיר את השדה ריק.' } });
+    }
+    return email;
+};
 
 function createUsersRoutes({ authenticateAccessToken, requireActiveUser, requireEffectiveMembership, userManagementService }) {
     const router = Router();
+    // Authorized management responses explicitly include the canonical number.
+    router.use((_request, response, next) => {
+        response.setHeader('Cache-Control', 'no-store');
+        next();
+    });
     const protectedRoute = [authenticateAccessToken, requireActiveUser, requireEffectiveMembership];
     router.get('/options', ...protectedRoute, asyncHandler(async (request, response) => {
         assertExactKeys(request.query, [], 'query');
@@ -52,9 +66,9 @@ function createUsersRoutes({ authenticateAccessToken, requireActiveUser, require
     router.post('/', ...protectedRoute, asyncHandler(async (request, response) => {
         assertExactKeys(request.body, ['personalNumber', 'displayName', 'email', 'role', 'scope']);
         const input = {
-            personalNumber: requireString(request.body.personalNumber, 'personalNumber', { maxLength: 128 }),
+            personalNumber: request.body.personalNumber,
             displayName: requireString(request.body.displayName, 'displayName', { maxLength: 200 }),
-            email: optionalString(request.body.email, 'email', { maxLength: 320 }),
+            email: optionalEmail(request.body.email),
             role: requireEnum(request.body.role, 'role', ROLE_VALUES),
             scope: parseScope(request.body.scope)
         };
@@ -68,11 +82,26 @@ function createUsersRoutes({ authenticateAccessToken, requireActiveUser, require
         response.setHeader('ETag', `"${result.version}"`);
         response.json({ success: true, data: result });
     }));
+    router.get('/:id/deletion-preview', ...protectedRoute, asyncHandler(async (request, response) => {
+        assertExactKeys(request.query, [], 'query');
+        response.setHeader('Cache-Control', 'no-store');
+        response.json({ success: true, data: await userManagementService.deletionPreview(
+            request.user._id, requireObjectId(request.params.id, 'id')
+        ) });
+    }));
+    router.delete('/:id', ...protectedRoute, asyncHandler(async (request, response) => {
+        assertExactKeys(request.body || {}, ['confirmationToken']);
+        response.setHeader('Cache-Control', 'no-store');
+        response.json({ success: true, data: await userManagementService.delete(
+            request.user._id, requireObjectId(request.params.id, 'id'),
+            requireString(request.body?.confirmationToken, 'confirmationToken', { maxLength: 2048 })
+        ) });
+    }));
     router.patch('/:id', ...protectedRoute, asyncHandler(async (request, response) => {
         assertExactKeys(request.body, ['displayName', 'email', 'isActive']);
         const updates = {};
         if (request.body.displayName !== undefined) updates.displayName = requireString(request.body.displayName, 'displayName', { maxLength: 200 });
-        if (request.body.email !== undefined) updates.email = optionalString(request.body.email, 'email', { maxLength: 320 }) || undefined;
+        if (request.body.email !== undefined) updates.email = optionalEmail(request.body.email) || undefined;
         if (request.body.isActive !== undefined) {
             if (typeof request.body.isActive !== 'boolean') throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'isActive must be a boolean' });
             updates.isActive = request.body.isActive;

@@ -40,6 +40,21 @@ class OrganizationHierarchyService {
         throw new TypeError(`Unsupported organization entity type: ${entityType}`);
     }
 
+    async resolveDescendantLineages(entityType, entities, options = {}) {
+        const resolutions = {
+            [ORGANIZATION_ENTITY_TYPES.ROOM]: ['roomRepository', 'resolveRoom'],
+            [ORGANIZATION_ENTITY_TYPES.SUB_ENVIRONMENT]: ['subEnvironmentRepository', 'resolveSubEnvironment']
+        };
+        const resolution = resolutions[entityType];
+        if (!resolution) throw new TypeError(`Unsupported descendant entity type: ${entityType}`);
+        const [repository, method] = resolution;
+        const integrity = this.integrityService.forReadBatch({ [repository]: entities });
+        return Promise.all(entities.map(async entity => {
+            try { return await integrity[method](entity._id, options); }
+            catch { return null; }
+        }));
+    }
+
     async getDescendantSubEnvironmentsForEnvironment(environmentId, { operationalOnly = true } = {}) {
         await this.integrityService.resolveEnvironment(environmentId, { requireOperational: operationalOnly });
         return this.subEnvironmentRepository.findByEnvironmentId(environmentId, { operationalOnly });

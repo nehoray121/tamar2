@@ -82,19 +82,37 @@ test('OpenAPI route map and Express definitions are identical for Message endpoi
     }
 });
 
-test('test database helper hard-fails outside isolated tamar_test', () => {
+test('test database helper hard-fails outside an explicitly owned replica and preserves exact 4+4+9N topology', () => {
     const helper = read('tests/helpers/testDatabase.js');
-    assert.match(helper, /const TEST_DATABASE_NAME = 'tamar_test'/);
+    assert.match(helper, /const TEST_DATABASE_NAME = DATABASES\.management/);
     assert.match(helper, /process\.env\.NODE_ENV !== 'test'/);
-    assert.match(helper, /connectedDatabaseName !== TEST_DATABASE_NAME/);
+    assert.match(helper, /mongoose\.connection\.name !== TEST_DATABASE_NAME/);
+    assert.match(helper, /TAMAR_TEST_OWNERSHIP/);
+    assert.match(helper, /hello\.setName !== owner\.replicaSet/);
+    assert.match(helper, /const database = environment\.databaseName/);
+    assert.match(helper, /!isEnvironmentDatabaseName\(database, environment\._id\)/);
+    assert.doesNotMatch(helper, /const TEST_MONGODB_URI\s*=\s*process\.env\.TEST_MONGODB_URI\s*\|\|/);
     const { assertTestIsolation, TEST_DATABASE_NAME } = require('./helpers/testDatabase.js');
-    assert.equal(TEST_DATABASE_NAME, 'tamar_test');
+    const { DATABASES, COLLECTIONS } = require('../src/persistence/topology.js');
+    assert.equal(TEST_DATABASE_NAME, 'tamar_management');
+    assert.deepEqual(DATABASES, { users: 'tamar_users', management: 'tamar_management' });
+    assert.deepEqual(COLLECTIONS.users, ['users', 'memberships', 'accessRequests', 'userLifecycle']);
+    assert.deepEqual(COLLECTIONS.management, ['organizationRegistry', 'ticketDirectory', 'runtime', 'auditEvents']);
+    assert.deepEqual(COLLECTIONS.environment, ['organizationNodes', 'settings', 'tickets', 'ticketMessages', 'events', 'boardCategories', 'userBoardState', 'slaPolicies', 'runtime']);
     const originalEnvironment = process.env.NODE_ENV;
+    const originalUri = process.env.TEST_MONGODB_URI;
+    const originalOwnership = process.env.TAMAR_TEST_OWNERSHIP;
     try {
         process.env.NODE_ENV = 'production';
-        assert.throws(assertTestIsolation, /outside NODE_ENV=test/);
+        assert.throws(assertTestIsolation, /NODE_ENV=test/);
+        process.env.NODE_ENV = 'test';
+        delete process.env.TAMAR_TEST_OWNERSHIP;
+        assert.throws(assertTestIsolation, /TAMAR_TEST_OWNERSHIP/);
     } finally {
-        process.env.NODE_ENV = originalEnvironment;
+        for (const [key, value] of Object.entries({ NODE_ENV: originalEnvironment,
+            TEST_MONGODB_URI: originalUri, TAMAR_TEST_OWNERSHIP: originalOwnership })) {
+            if (value === undefined) delete process.env[key]; else process.env[key] = value;
+        }
     }
 });
 

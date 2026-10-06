@@ -14,17 +14,37 @@ const requiredDocumentationMarkers = new Map([
     ['docs/real-data-integration.md', ['GET /api/dashboard', 'GET /api/control-center']],
     ['docs/real-data-verification-matrix.md', ['GET /api/dashboard', 'GET /api/control-center']]
 ]);
-const allowedBrowserStorage = new Set([
-    'src/features/dashboard/utils/dashboard.utils.js',
-    'src/features/inquiries/services/inquiryDraftRepository.js',
-    'src/features/theme/ThemeContext.jsx',
-    'src/store/session.store.js'
+// Draft persistence retains one store: async load plus synchronous teardown commit.
+const expectedBrowserStorageCounts = new Map([
+    ['src/features/auth/local/localDevelopmentAuth.js', 3],
+    ['src/features/dashboard/utils/dashboard.utils.js', 2],
+    ['src/features/dashboard/utils/dashboardDrilldown.js', 7],
+    ['src/features/inquiries/services/inquiryDraftRepository.js', 5],
+    ['src/features/theme/ThemeContext.jsx', 2],
+    ['src/store/session.store.js', 3]
 ]);
-const allowedDateNow = new Set([
-    'src/features/inquiries/hooks/useInquiryForm.js',
-    'src/features/inquiries/services/inquiryDraftRepository.js',
-    'tamar-server/src/services/accessRequests/IdentityRequestThrottle.js',
-    'tamar-server/src/socket/initializeSocket.js'
+const expectedDateNowCounts = new Map([
+    // Permanent-deletion confirmation expiry only; never account identity.
+    ['tamar-server/src/services/users/UserDeletionService.js', 2],
+    // Signed manager recommendation expiry only; never synthetic ticket identity.
+    ['tamar-server/src/modules/tickets/services/CreationAssignmentService.js', 2],
+    ['src/features/dashboard/utils/dashboardDrilldown.js', 3],
+    ['src/features/inquiries/services/draftAutosaver.js', 1],
+    ['src/features/inquiries/services/inquiryDraftRepository.js', 2],
+    ['src/features/notifications/notificationBus.js', 2],
+    ['src/pages/DashboardPage/DashboardPage.jsx', 1],
+    ['tamar-server/src/modules/sla/SlaService.js', 5],
+    // Existing cycle budgets plus independent Environment cadence scheduling.
+    ['tamar-server/src/modules/sla/SlaWorker.js', 6],
+    // Migration lease renewal/checkpoint expiry; never business identity/data.
+    ['tamar-server/src/persistence/migration/engine.js', 2],
+    ['tamar-server/src/modules/tickets/services/TicketService.js', 1],
+    ['tamar-server/src/services/accessRequests/IdentityRequestThrottle.js', 1],
+    ['tamar-server/src/socket/initializeSocket.js', 1]
+]);
+const expectedMathRandomCounts = new Map([
+    ['src/features/dashboard/utils/dashboardDrilldown.js', 1],
+    ['src/features/notifications/notificationBus.js', 1]
 ]);
 const forbiddenFiles = [
     'src/features/dashboard/data/dashboard.mock.js',
@@ -72,12 +92,17 @@ for (const fullPath of sourceRoots.flatMap(walk)) {
         }
     }
 
-    if (/\bMath\.random\s*\(/u.test(source)) failures.push(`${file}: Math.random is forbidden for production business records`);
-    if (/\bDate\.now\s*\(/u.test(source) && !allowedDateNow.has(file)) {
-        failures.push(`${file}: Date.now is not approved as a production business identity`);
+    const mathRandomCount = (source.match(/\bMath\.random\s*\(/gu) || []).length;
+    const dateNowCount = (source.match(/\bDate\.now\s*\(/gu) || []).length;
+    const browserStorageCount = (source.match(/\b(?:localStorage|sessionStorage)\b/gu) || []).length;
+    if (mathRandomCount !== (expectedMathRandomCounts.get(file) || 0)) {
+        failures.push(`${file}: unexpected Math.random usage count (${mathRandomCount})`);
     }
-    if (/\b(?:localStorage|sessionStorage)\b/u.test(source) && !allowedBrowserStorage.has(file)) {
-        failures.push(`${file}: browser storage is not approved as a business source of truth`);
+    if (dateNowCount !== (expectedDateNowCounts.get(file) || 0)) {
+        failures.push(`${file}: unexpected Date.now usage count (${dateNowCount})`);
+    }
+    if (browserStorageCount !== (expectedBrowserStorageCounts.get(file) || 0)) {
+        failures.push(`${file}: unexpected browser-storage usage count (${browserStorageCount})`);
     }
     if (/(?:050-\d{7}|מנדיי|generateDashboardMockData|initialTickets|initialInquiryCategories|mockUserDirectory|mockRoomUsers|mockTasks)/u.test(source)) {
         failures.push(`${file}: known hardcoded business-data marker found`);

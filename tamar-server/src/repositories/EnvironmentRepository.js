@@ -11,8 +11,7 @@ const duplicateError = (cause) => new AppError({
 class EnvironmentRepository {
     async create(payload, options = {}) {
         try {
-            const [entity] = await Environment.create([payload], { session: options.session });
-            return entity;
+            return await require('../persistence/modelFactory.js').provisionEnvironment(payload, options);
         } catch (error) {
             if (error?.code === 11000) throw duplicateError(error);
             throw error;

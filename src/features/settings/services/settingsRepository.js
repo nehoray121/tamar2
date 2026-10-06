@@ -4,13 +4,14 @@ import {
     defaultGeneralSettings,
     defaultIncidentDescriptionSettings,
     defaultIncidentDescriptionTemplates,
-    defaultInquiryFields,
+    legacyInquiryFields,
     fieldTemplates,
     isCanonicalIncidentDescriptionField,
     isSelectorField,
     widthOptions
 } from '../constants/settingsDefaults.js';
 import { settingsApi } from '../api/settingsApi.js';
+import { removeRetiredSystemFields } from '../utils/retiredSystemFields.js';
 
 
 const TEMPLATE_PREVIEW_MAX = 80;
@@ -18,7 +19,7 @@ const TEMPLATE_PREVIEW_MAX = 80;
 const corruptedTextPattern = /(\?{3,}|�|Ã|Â|â|×|™|\uFFFD)/;
 const LEGACY_INCIDENT_NAMES = new Set(['תיאור תקלה', 'תיאור הפנייה']);
 
-const fallbackById = new Map(defaultInquiryFields.map((field) => [field.id, field]));
+const fallbackById = new Map(legacyInquiryFields.map((field) => [field.id, field]));
 const typeTemplateByType = new Map(fieldTemplates.map((template) => [template.type, template]));
 
 const isCorruptedText = (value) => typeof value === 'string' && corruptedTextPattern.test(value);
@@ -31,6 +32,9 @@ const sanitizeDisplayString = (value, fallback = '') => {
 };
 
 const sanitizeBoolean = (value, fallback) => (typeof value === 'boolean' ? value : fallback);
+// Optional editable text may intentionally be empty. Defaults repair missing
+// legacy values only; display fallbacks belong in the read-only presentation.
+const editableText = (value, fallback = '') => typeof value === 'string' ? value : fallback;
 
 const sanitizeWidth = (value, fallback = 'חצי רוחב') => {
     const normalized = sanitizeDisplayString(value, fallback);
@@ -38,6 +42,8 @@ const sanitizeWidth = (value, fallback = 'חצי רוחב') => {
 };
 
 const sanitizeOptions = (options, fallbackOptions = []) => {
+    // An explicit empty list is an edit, not missing legacy data.
+    if (Array.isArray(options) && options.length === 0) return [];
     const source = Array.isArray(options) ? options : [];
     const normalized = source
         .map((option) => sanitizeDisplayString(typeof option === 'string' ? option : option?.label || option?.name || option?.value, ''))
@@ -63,11 +69,9 @@ const cloneField = (field) => ({
     linkConfig: { ...(field.linkConfig || {}) }
 });
 
-const normalizeTemplateContent = (value) => {
-    const normalized = String(value || '').replace(/\r/g, '').trim();
-    if (!normalized || isQuestionMarkNoise(normalized) || isCorruptedText(normalized)) return '';
-    return normalized;
-};
+// Template content is editable text, including intentional empty/whitespace
+// drafts. The settings contract permits it; normalization must not delete it.
+const normalizeTemplateContent = (value) => editableText(value);
 
 const normalizeIncidentDescriptionTemplates = (storedGeneral = {}, storedRoot = {}) => {
     const candidates = [
@@ -75,24 +79,22 @@ const normalizeIncidentDescriptionTemplates = (storedGeneral = {}, storedRoot = 
         storedGeneral?.incidentDescription?.templates,
         storedRoot?.incidentDescriptionTemplates,
         storedRoot?.templates
-    ].find((value) => Array.isArray(value) && value.length) || [];
+    ].find(Array.isArray);
 
-    const source = candidates.length ? candidates : defaultIncidentDescriptionTemplates;
+    // Initialize only truly missing data. An explicit [] is a saved deletion.
+    const source = candidates ?? defaultIncidentDescriptionTemplates;
     const seenIds = new Set();
-    const seenContent = new Set();
 
     const normalized = source.reduce((collection, template, index) => {
         const content = normalizeTemplateContent(typeof template === 'string' ? template : template?.content);
-        if (!content || seenContent.has(content)) return collection;
 
         let id = sanitizeDisplayString(typeof template === 'string' ? '' : template?.id, createStableTemplateId(content));
         while (seenIds.has(id)) id = `${id}-copy`;
 
         const fallbackTemplate = defaultIncidentDescriptionTemplates[index] || {};
-        const title = sanitizeDisplayString(typeof template === 'string' ? '' : template?.title, fallbackTemplate.title || `תבנית ${collection.length + 1}`);
+        const title = editableText(typeof template === 'string' ? undefined : template?.title, fallbackTemplate.title || `תבנית ${collection.length + 1}`);
 
         seenIds.add(id);
-        seenContent.add(content);
         collection.push({
             id,
             title,
@@ -102,7 +104,7 @@ const normalizeIncidentDescriptionTemplates = (storedGeneral = {}, storedRoot = 
         return collection;
     }, []);
 
-    return normalized.length ? normalized : defaultIncidentDescriptionTemplates.map((template) => ({ ...template }));
+    return normalized;
 };
 
 const findCanonicalIncidentField = (fields) => {
@@ -125,25 +127,25 @@ const normalizeIncidentDescriptionSettings = (value, fallbackField) => ({
     } : {}),
     ...(value || {}),
     label: sanitizeDisplayString(value?.label || fallbackField?.name, defaultIncidentDescriptionSettings.label),
-    placeholder: sanitizeDisplayString(value?.placeholder || fallbackField?.placeholder, defaultIncidentDescriptionSettings.placeholder),
+    placeholder: editableText(value?.placeholder, editableText(fallbackField?.placeholder, defaultIncidentDescriptionSettings.placeholder)),
     helpText: sanitizeDisplayString(value?.helpText, ''),
     required: value?.required ?? fallbackField?.required ?? defaultIncidentDescriptionSettings.required
 });
 
-const normalizeDependencyMap = (field, fields, fallbackField) => {
+// Preserve the submitted mapping, including intentional removals. Defaults are
+// used only for a missing legacy map in normalizeFieldShell, never per option.
+const normalizeDependencyMap = (field, fields) => {
     const parent = fields.find((item) => item.id === field.parentId);
-    if (!parent || !isSelectorField(parent) || !isSelectorField(field)) return {};
-
-    const fallbackMap = fallbackField?.dependencyMap || {};
-    const source = field.dependencyMap && typeof field.dependencyMap === 'object' ? field.dependencyMap : fallbackMap;
-    const parentOptions = parent.options || [];
-    const childOptions = field.options || [];
-
-    return parentOptions.reduce((map, parentOption) => {
-        const values = sanitizeOptions(source[parentOption], fallbackMap[parentOption] || []).filter((option) => childOptions.includes(option));
-        if (values.length) map[parentOption] = values;
-        return map;
-    }, {});
+    if (!parent || !isSelectorField(parent) || !isSelectorField(field) || parent.type === 'checkboxes' || field.type === 'checkboxes') return {};
+    const source = field.dependencyMap && typeof field.dependencyMap === 'object'
+        && !Array.isArray(field.dependencyMap) ? field.dependencyMap : {};
+    const childOptions = new Set(field.options || []);
+    return Object.fromEntries((parent.options || []).map((parentOption) => {
+        const raw = Object.hasOwn(source, parentOption) ? source[parentOption] : [];
+        const values = sanitizeOptions(Array.isArray(raw) ? raw : [], [])
+            .filter((option) => childOptions.has(option));
+        return [parentOption, values];
+    }));
 };
 
 const normalizeFieldShell = (field, incidentSettings) => {
@@ -163,7 +165,7 @@ const normalizeFieldShell = (field, incidentSettings) => {
         type,
         typeLabel: sanitizeDisplayString(field?.typeLabel, template.typeLabel || fallback.typeLabel || template.name || 'שדה'),
         name: sanitizeDisplayString(field?.name, nameFallback),
-        placeholder: sanitizeDisplayString(field?.placeholder, placeholderFallback),
+        placeholder: editableText(field?.placeholder, placeholderFallback),
         helpText: sanitizeDisplayString(field?.helpText, fallback.helpText || ''),
         required: sanitizeBoolean(field?.required, Boolean(fallback.required)),
         locked: sanitizeBoolean(field?.locked, Boolean(fallback.locked)),
@@ -175,7 +177,15 @@ const normalizeFieldShell = (field, incidentSettings) => {
         width: sanitizeWidth(field?.width, fallback.width || 'חצי רוחב'),
         scope: sanitizeDisplayString(field?.scope, fallback.scope || 'system'),
         options,
-        dependencyMap: {},
+        // Missing parentId also represents an explicitly unlinked field after
+        // JSON serialization; never reattach a default parent during loading.
+        parentId: field?.parentId,
+        // Do not erase dependencyMap before its validation pass. In particular,
+        // {} and {parent: []} must not restore the built-in city mapping.
+        dependencyMap: Object.hasOwn(field || {}, 'dependencyMap')
+            ? field.dependencyMap
+            : (field?.parentId === undefined || field.parentId === fallback.parentId
+                ? (fallback.dependencyMap || {}) : {}),
         linkConfig: {
             label: sanitizeDisplayString(field?.linkConfig?.label, field?.name || 'פתיחת קישור'),
             url: sanitizeDisplayString(field?.linkConfig?.url, ''),
@@ -202,9 +212,11 @@ const normalizeFieldShell = (field, incidentSettings) => {
 };
 
 const normalizeFields = (storedFields, incidentSettings) => {
-    const fallbackFields = createDefaultSettings().fields;
-    const sourceFields = Array.isArray(storedFields) && storedFields.length ? storedFields : fallbackFields;
-    const canonicalField = findCanonicalIncidentField(sourceFields) || fallbackFields.find((field) => field.id === 'description');
+    if (storedFields !== undefined && !Array.isArray(storedFields)) {
+        throw new TypeError('רשימת שדות החדר אינה תקינה.');
+    }
+    const sourceFields = storedFields ?? [];
+    const canonicalField = findCanonicalIncidentField(sourceFields);
     let canonicalAssigned = false;
 
     const firstPass = sourceFields.map((field) => {
@@ -221,37 +233,36 @@ const normalizeFields = (storedFields, incidentSettings) => {
 
     const byId = new Map(firstPass.map((field) => [field.id, field]));
     return firstPass.map((field) => {
-        const fallback = fallbackById.get(field.id) || {};
         let parentId = sanitizeDisplayString(field.parentId, '');
-        if (!parentId || parentId === field.id || !byId.has(parentId) || !isSelectorField(byId.get(parentId)) || !isSelectorField(field)) {
+        if (field.type === 'checkboxes' || byId.get(parentId)?.type === 'checkboxes' || !parentId || parentId === field.id || !byId.has(parentId) || !isSelectorField(byId.get(parentId)) || !isSelectorField(field)) {
             parentId = undefined;
         }
         const nextField = { ...field, parentId };
-        nextField.dependencyMap = normalizeDependencyMap(nextField, firstPass, fallback);
+        nextField.dependencyMap = normalizeDependencyMap(nextField, firstPass);
         return nextField;
     });
 };
 
 const normalizeTableFields = (storedTableFields, fields, fallback) => {
     const validIds = new Set(fields.map((field) => field.id));
-    const source = Array.isArray(storedTableFields) && storedTableFields.length ? storedTableFields : fallback.tableFields;
+    const source = Array.isArray(storedTableFields) ? storedTableFields : fallback.tableFields;
     const seen = new Set();
     const normalized = source.filter((id) => {
         if (!validIds.has(id) || seen.has(id)) return false;
         seen.add(id);
         return true;
     });
-    return normalized.length ? normalized : fields.filter((field) => field.showInRow !== false).slice(0, 6).map((field) => field.id);
+    return Array.isArray(storedTableFields) ? normalized : fields.filter((field) => field.showInRow !== false).slice(0, 6).map((field) => field.id);
 };
 
 const normalizeSections = (storedSections, fields) => {
     const validIds = new Set(fields.map((field) => field.id));
-    if (!Array.isArray(storedSections) || !storedSections.length) return createDefaultSections(fields);
+    if (!Array.isArray(storedSections)) return createDefaultSections(fields);
     const seen = new Set();
 
     const sections = storedSections.map((section, index) => ({
         id: sanitizeDisplayString(section?.id, `section-${index + 1}`),
-        title: sanitizeDisplayString(section?.title, index === 0 ? 'מידע קריטי' : `מקטע ${index + 1}`),
+        title: editableText(section?.title, index === 0 ? 'מידע קריטי' : `מקטע ${index + 1}`),
         fields: Array.isArray(section?.fields)
             ? section.fields
                 .filter((item) => {
@@ -263,10 +274,11 @@ const normalizeSections = (storedSections, fields) => {
             : []
     }));
 
-    return sections.length ? sections : createDefaultSections(fields);
+    return sections;
 };
 
 export const normalizeSettings = (stored) => {
+    stored = removeRetiredSystemFields(stored);
     const fallback = createDefaultSettings();
     const canonicalFallbackField = findCanonicalIncidentField(Array.isArray(stored?.fields) ? stored.fields : fallback.fields) || fallback.fields.find((field) => field.id === 'description');
     const incidentDescription = normalizeIncidentDescriptionSettings(stored?.general?.incidentDescription, canonicalFallbackField);
@@ -304,6 +316,9 @@ export const settingsRepository = {
     async load(roomId, options = {}) {
         if (!roomId) throw new Error('יש לבחור חדר לפני טעינת הגדרות משותפות.');
         const response = await settingsApi.getRoomSettings(roomId, options);
+        if (!response.data?.value || typeof response.data.value !== 'object' || Array.isArray(response.data.value)) {
+            throw new TypeError('טעינת הגדרות החדר החזירה נתונים לא תקינים.');
+        }
         return {
             settings: normalizeSettings(response.data?.value),
             version: Number(response.data?.version) || 0

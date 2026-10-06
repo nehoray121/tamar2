@@ -6,6 +6,7 @@ const {
     normalizeDevelopmentPersonalNumber
 } = require('./identity.js');
 const { PersistentLocalSessions } = require('./persistentSessions.js');
+const { createSessionRevocationReader } = require('./sessionRevocation.js');
 
 const JSON_LIMIT = 1024;
 const KEY_ID_PREFIX = 'tamar-local-development-rs256';
@@ -64,6 +65,7 @@ const createLocalIdentityProvider = async ({ source = process.env } = {}) => {
     const { exportJWK, generateKeyPair, SignJWT } = await loadJose();
     const config = loadLocalAuthConfig(source);
     const sessions = new PersistentLocalSessions({ source });
+    const sessionRevocation = createSessionRevocationReader(source);
     const { publicKey, privateKey } = await generateKeyPair('RS256');
     const keyId = `${KEY_ID_PREFIX}-${randomBytes(8).toString('hex')}`;
     const jwk = await exportJWK(publicKey);
@@ -71,11 +73,12 @@ const createLocalIdentityProvider = async ({ source = process.env } = {}) => {
     const attempts = [];
     const allowCors = (request) => request.headers.origin === config.clientOrigin;
 
-    const issueAccessToken = async (personalNumber) => {
+    const issueAccessToken = async (personalNumber, sessionCreatedAt) => {
         const nowSeconds = Math.floor(Date.now() / 1000);
         const token = await new SignJWT({
             [config.personalNumberClaim]: personalNumber,
-            [config.displayNameClaim]: 'Tamar local development user'
+            [config.displayNameClaim]: 'Tamar local development user',
+            auth_time: sessionCreatedAt ? Math.floor(new Date(sessionCreatedAt).getTime() / 1000) : nowSeconds
         })
             .setProtectedHeader({ alg: 'RS256', kid: keyId, typ: 'JWT' })
             .setIssuer(config.issuer)
@@ -200,7 +203,7 @@ const createLocalIdentityProvider = async ({ source = process.env } = {}) => {
                     );
                 }
                 const session = sessions.get(body.sessionToken);
-                if (!session) {
+                if (!session || await sessionRevocation.isRevoked(session)) {
                     return json(
                         response,
                         401,
@@ -208,15 +211,12 @@ const createLocalIdentityProvider = async ({ source = process.env } = {}) => {
                         corsHeaders
                     );
                 }
-                return json(
-                    response,
-                    200,
-                    {
-                        ...(await issueAccessToken(session.personalNumber)),
-                        sessionExpiresAt: null
-                    },
-                    corsHeaders
-                );
+                const token = await issueAccessToken(session.personalNumber, session.createdAt);
+                // Signing is asynchronous: deletion may commit while it runs.
+                if (await sessionRevocation.isRevoked(session)) {
+                    return json(response, 401, { error: 'LOCAL_SESSION_INVALID' }, corsHeaders);
+                }
+                return json(response, 200, { ...token, sessionExpiresAt: null }, corsHeaders);
             }
 
             if (request.url === '/session/logout') {
@@ -294,6 +294,7 @@ const createLocalIdentityProvider = async ({ source = process.env } = {}) => {
         }
     });
 
+    server.once('close', () => { void sessionRevocation.close(); });
     return { config, publicJwk: jwk, server, sessions };
 };
 
@@ -315,13 +316,17 @@ const start = async () => {
     const shutdown = () => provider.server.close(() => process.exit(0));
     process.once('SIGINT', shutdown);
     process.once('SIGTERM', shutdown);
+    if (typeof process.send === 'function') process.once('message', message => {
+        if (message?.type === 'system:local-shutdown') shutdown();
+    });
 };
 
 if (require.main === module) {
-    start().catch((error) => {
+    start().catch(() => {
         console.error(JSON.stringify({
             event: 'local-auth.start_failed',
-            message: error.message
+            code: 'LOCAL_AUTH_START_FAILED',
+            message: 'Local authentication provider failed to start'
         }));
         process.exitCode = 1;
     });

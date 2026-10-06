@@ -19,6 +19,13 @@ class RoomRepository {
         }
     }
 
+    async findRealtimeScopes(roomIds, systemId) {
+        if (!systemId || !roomIds?.length) return [];
+        return Room.find({ _id: { $in: roomIds }, systemId })
+            .select('_id systemId environmentId subEnvironmentId')
+            .maxTimeMS(3000).lean().exec();
+    }
+
     async findById(id, options = {}) {
         return Room.findById(id).session(options.session || null).lean().exec();
     }

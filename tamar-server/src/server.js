@@ -6,6 +6,9 @@ const { createLogger } = require('./config/logger.js');
 const { closeSocket, initializeSocket } = require('./socket/initializeSocket.js');
 const createServiceContainer = require('./services/createServiceContainer.js');
 
+const { ensureSlaStorage } = require('./modules/sla/slaSchemas.js');
+const SlaWorker = require('./modules/sla/SlaWorker.js');
+let slaWorker;
 let config;
 let logger;
 let httpServer;
@@ -50,6 +53,7 @@ const shutdown = async (reason, exitCode = 0) => {
         const httpClose = stopHttpServer(httpServer);
         await closeSocket(io);
         await httpClose;
+        await slaWorker?.stop();
         await disconnectFromDatabase();
         clearTimeout(timeout);
         activeLogger.info('shutdown.completed', { reason });
@@ -64,6 +68,8 @@ const shutdown = async (reason, exitCode = 0) => {
 const start = async () => {
     try {
         config = loadEnvironment();
+        const slaWorkerMode = process.env.TAMAR_SLA_WORKER_MODE || 'embedded';
+        if (!['embedded', 'external'].includes(slaWorkerMode)) throw new Error('TAMAR_SLA_WORKER_MODE must be embedded or external');
         logger = createLogger(config.logLevel, { includeStack: config.nodeEnv !== 'production' });
 
         logger.info('server.starting', {
@@ -73,6 +79,7 @@ const start = async () => {
 
         await connectToDatabase(config, logger);
 
+        await ensureSlaStorage();
         const services = createServiceContainer({ config, logger });
         const app = createApp({ config, logger, services });
         httpServer = createServer(app);
@@ -86,6 +93,11 @@ services.organizationRealtimePublisher?.setIo(io);
         services.tickets?.boardRealtimePublisher?.setIo(io);
 
         await listen(httpServer, config.port);
+        if (slaWorkerMode === 'embedded') {
+            slaWorker = new SlaWorker({ logger });
+            slaWorker.start();
+        }
+        logger.info('sla.runtime.ready', { intervalMs: 300000, mode: slaWorkerMode });
         logger.info('server.listening', {
             port: config.port,
             environment: config.nodeEnv
@@ -102,8 +114,8 @@ process.once('SIGINT', () => void shutdown('SIGINT'));
 process.once('SIGTERM', () => void shutdown('SIGTERM'));
 if (typeof process.send === 'function') {
     process.once('message', (message) => {
-        if (message?.type === 'system:smoke-shutdown') {
-            void shutdown('smoke-ipc');
+        if (['system:smoke-shutdown', 'system:local-shutdown'].includes(message?.type)) {
+            void shutdown(message.type);
         }
     });
 }

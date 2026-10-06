@@ -32,12 +32,13 @@ test('central Ticket and Assignment routers preserve Phase 4 and Phase 5 routes 
         'get /:id/assignable-users', 'get /:id/assignments'
     ]);
     assert.deepEqual(calls(ticketSource), [
-        'get /', 'post /', 'get /:id', 'patch /:id',
-        'post /:id/close', 'get /:id/history'
+        'get /', 'post /', 'post /assignment-recommendation', 'post /number-reservations', 'get /:id', 'patch /:id',
+        'post /:id/close', 'post /:id/reopen', 'get /:id/history'
     ]);
     assert.match(ticketSource, /authenticateAccessToken/);
+    assert.match(ticketSource, /router\.post\('\/assignment-recommendation', \.\.\.protectedRoute, parseReserveTicketNumber/);
     assert.match(assignmentSource, /authenticateAccessToken/);
-    assert.doesNotMatch(ticketSource + assignmentSource, /assign-me|transfer|message|attachment|category|reopen|delete/i);
+    assert.doesNotMatch(ticketSource + assignmentSource, /assign-me|transfer|message|attachment|category|delete/i);
 });
 
 test('Socket organization rooms are server-derived and there is no client-controlled join listener', async () => {

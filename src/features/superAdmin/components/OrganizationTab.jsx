@@ -40,7 +40,7 @@ createSubTitle: 'יצירת תת-סביבה חדשה',
 
 const TYPE_LABELS = { environment: COPY.environment, sub: COPY.subEnvironment, room: COPY.room };
 const TYPE_STYLES = {
-    environment: 'border-blue-400/30 bg-blue-500/10 text-blue-600 dark:text-blue-200',
+    environment: 'border-blue-400/30 bg-blue-500/10 text-blue-700 dark:text-blue-200',
     sub: 'border-cyan-400/30 bg-cyan-500/10 text-cyan-700 dark:text-cyan-200',
     room: 'border-emerald-400/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200'
 };
@@ -124,10 +124,10 @@ const createSubEnvironment = async ({ name, description }) => {
         return created;
     };
 
-    const createRoom = async ({ name, description, subEnvironmentId }) => {
+    const createRoom = async ({ name, description, subEnvironmentId, requestId, fieldCopies }) => {
         const targetId = subEnvironmentId || subEnvironment?.id;
         if (!targetId) throw new Error(COPY.noSubEnvironment);
-        const response = await organizationHierarchyApi.createRoom({ subEnvironmentId: targetId, input: { name, description } });
+        const response = await organizationHierarchyApi.createRoom({ subEnvironmentId: targetId, input: { name, description, requestId, fieldCopies } });
         const created = normalizeEntity(response.data, 'room');
         setOrganization((state) => ({ ...state, rooms: [...(state.rooms || []), created] }));
         setSelectedId(created.id);
@@ -147,7 +147,7 @@ const createSubEnvironment = async ({ name, description }) => {
         data-testid="super-admin-create-environment"
         disabled={!systemId}
         onClick={() => setDrawerMode('environment')}
-        className="rounded-lg bg-[var(--color-primary)] px-2.5 py-1.5 text-[11px] font-black text-white disabled:opacity-50"
+        className="rounded-lg bg-[var(--color-primary)] px-2.5 py-1.5 text-[11px] font-black text-[var(--color-on-primary)] disabled:opacity-50"
     >
         {COPY.createEnvironment}
     </button>

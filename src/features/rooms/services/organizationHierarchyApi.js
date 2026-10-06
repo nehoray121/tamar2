@@ -29,6 +29,9 @@ export const createOrganizationHierarchyApi = (
         );
     },
 
+    listFieldCopySources({subEnvironmentId, signal}) {
+        return request(`/api/sub-environments/${encode(subEnvironmentId)}/field-copy-sources`, {signal});
+    },
     createRoom({ subEnvironmentId, input, signal }) {
         return request(
             `/api/sub-environments/${encode(subEnvironmentId)}/rooms`,

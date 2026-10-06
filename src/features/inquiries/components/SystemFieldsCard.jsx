@@ -1,11 +1,12 @@
 import React, { useMemo, useRef } from 'react';
+import PersonalNumberSearchInput from '../../../components/ui/PersonalNumberSearchInput.jsx';
 import Icon from '../../../components/common/Icon.jsx';
+import TicketNumberCopyButton from './TicketNumberCopyButton.jsx';
 import PortalMenu from '../../../components/common/PortalMenu.jsx';
 import { summarizeIncidentTemplate } from '../../settings/constants/settingsDefaults.js';
 
 const fieldBase = 'inquiry-input-surface h-[34px] w-full rounded-lg px-3 text-[12px] font-semibold shadow-[0_2px_8px_rgba(37,99,235,0.04)] outline-none transition focus:border-blue-500';
 const LABEL_SYSTEM_FIELDS = 'שדות מערכת';
-const LABEL_INQUIRY_ID = 'מספר פנייה:';
 const LABEL_OPENED_BY = 'פותח פנייה:';
 const LABEL_HISTORY = 'היסטוריית לקוח';
 const LABEL_CUSTOMER_ID = 'מספר אישי של הלקוח';
@@ -25,16 +26,16 @@ const PRIORITY_HIGH = 'גבוהה-1';
 
 const FieldLabel = ({ children, required, action }) => (
     <div className="mb-2 flex h-5 items-center justify-between gap-2 text-right text-[12px] font-black inquiry-primary-text">
-        <label>{children} {required && <span className="text-red-500">*</span>}</label>
+        <label>{children} {required && <span className="text-[var(--color-danger-text)]">*</span>}</label>
         {action}
     </div>
 );
 
-const TextField = ({ label, required, icon, action, ...props }) => (
+const TextField = ({ label, required, icon, action, inputComponent: Control = 'input', ...props }) => (
     <div className="min-w-0">
         <FieldLabel required={required} action={action}>{label}</FieldLabel>
         <div className="relative">
-            <input {...props} className={`${fieldBase} pl-9 text-right`} />
+            <Control aria-label={label} {...props} className={`${fieldBase} pl-9 text-right`} />
             {icon && <Icon name={icon} className="absolute left-3 top-2.5 h-4 w-4 inquiry-muted-text" />}
         </div>
     </div>
@@ -42,6 +43,7 @@ const TextField = ({ label, required, icon, action, ...props }) => (
 
 const SystemFieldsCard = ({
     inquiryId,
+    inquiryNumber,
     fields,
     setField,
     templates,
@@ -66,11 +68,7 @@ const SystemFieldsCard = ({
                 <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                         <h2 className="text-lg font-black inquiry-primary-text">{LABEL_SYSTEM_FIELDS}</h2>
-                        <button type="button" className="inquiry-control inline-flex h-7 items-center gap-2 rounded-md px-3 text-[12px] font-black">
-                            <Icon name="copy" className="h-3.5 w-3.5 text-blue-400" />
-                            <span className="inquiry-muted-text">{LABEL_INQUIRY_ID}</span>
-                            <span className="inquiry-primary-text">{inquiryId}</span>
-                        </button>
+                        <TicketNumberCopyButton number={inquiryNumber} displayValue={inquiryId} />
                     </div>
                 </div>
 
@@ -84,12 +82,14 @@ const SystemFieldsCard = ({
             <div className="flex min-h-0 flex-1 flex-col gap-3 pt-3">
                 <TextField
                     label={LABEL_CUSTOMER_ID}
+                    inputComponent={PersonalNumberSearchInput}
+                    style={{ textAlign: 'right' }}
                     required
                     icon="user"
                     value={fields.personalId}
-                    onChange={(event) => setField('personalId', event.target.value)}
+                    onValueChange={(value) => setField('personalId', value)}
                     placeholder={PLACEHOLDER_CUSTOMER_ID}
-                    action={<button type="button" onClick={onOpenHistory} className="inquiry-control inquiry-control--active inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-black"><Icon name="history" className="h-3.5 w-3.5" /> {LABEL_HISTORY}{historyCount ? ` (${historyCount})` : ''}</button>}
+                    action={<button type="button" onClick={onOpenHistory} className="inquiry-control text-right inquiry-control--active inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-black"><Icon name="history" className="h-3.5 w-3.5" /> {LABEL_HISTORY}{historyCount ? ` (${historyCount})` : ''}</button>}
                 />
 
                 <TextField label={LABEL_CUSTOMER_NAME} required icon="user" value={fields.customerName} onChange={(event) => setField('customerName', event.target.value)} placeholder={PLACEHOLDER_CUSTOMER_NAME} />
@@ -106,7 +106,7 @@ const SystemFieldsCard = ({
 
                 <div className="relative flex min-h-0 flex-1 flex-col px-[2px] pb-[2px] pt-[3px]">
                     <div className="mb-1 flex h-6 items-center justify-between gap-2">
-                        <label className="text-[12px] font-black inquiry-primary-text">{descriptionLabel} {descriptionRequired && <span className="text-red-500">*</span>}</label>
+                        <label className="text-[12px] font-black inquiry-primary-text">{descriptionLabel} {descriptionRequired && <span className="text-[var(--color-danger-text)]">*</span>}</label>
                         <button
                             ref={templateButtonRef}
                             type="button"

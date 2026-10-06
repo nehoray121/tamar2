@@ -353,6 +353,7 @@ export const useInquiryOrganization = ({
     const hasActiveFilters = Boolean(
         String(query.search || '').trim()
         || query.priority
+        || (query.slaStatus && query.slaStatus !== 'all')
         || (query.pinMode && query.pinMode !== 'ALL')
         || selectedCategoryId !== 'all'
     );

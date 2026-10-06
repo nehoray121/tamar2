@@ -8,9 +8,9 @@ class AuthorizationService {
         this.scopeResolver = scopeResolver;
     }
 
-    async canAssignRole(actorUserId, role, scope) {
+    async canAssignRole(actorUserId, role, scope, options = {}) {
         assertRoleScopeCompatibility(role, scope.scopeType);
-        const access = await this.scopeResolver.resolveEffectiveAccess(actorUserId);
+        const access = await this.scopeResolver.resolveEffectiveAccess(actorUserId, options);
         if (!access.isActive) return false;
 
         if (access.global) {
@@ -45,7 +45,7 @@ class AuthorizationService {
         ));
     }
 
-    async canManageMembership(actorUserId, targetMembership) {
+    async canManageMembership(actorUserId, targetMembership, options = {}) {
         return this.canAssignRole(actorUserId, targetMembership.role, {
             scopeType: targetMembership.scopeType,
             scopeId: targetMembership.scopeId,
@@ -53,7 +53,7 @@ class AuthorizationService {
             environmentId: targetMembership.environmentId,
             subEnvironmentId: targetMembership.subEnvironmentId,
             roomId: targetMembership.roomId
-        });
+        }, options);
     }
 }
 

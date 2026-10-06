@@ -1,0 +1,60 @@
+.tamar-general-settings {
+  container-type: inline-size;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tamar-general-settings-top {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tamar-general-settings-top > * {
+  min-width: 0;
+}
+
+.tamar-general-templates > div:first-child {
+  flex-wrap: wrap;
+}
+
+.tamar-general-template-workspace {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px;
+}
+
+.tamar-general-template-list-region,
+.tamar-general-template-editor {
+  min-width: 0;
+}
+
+.tamar-general-template-list {
+  max-height: min(55vh, 560px);
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tamar-general-template-editor {
+  overflow-wrap: anywhere;
+}
+
+@container (min-width: 900px) {
+  .tamar-general-settings-top {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tamar-general-template-workspace {
+    grid-template-columns: minmax(0, 36fr) minmax(0, 64fr);
+  }
+}
+
+@container (max-width: 899px) {
+  .tamar-general-template-list {
+    max-height: 260px;
+  }
+}

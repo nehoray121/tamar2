@@ -2,7 +2,7 @@
 
 ## עקרון האבטחה
 
-Tamar משתמשת באותו מסלול Backend בשני המצבים: Access Token חתום נשלח כ־Bearer, מאומת מול issuer, audience, algorithm, expiry ו־JWKS, ורק לאחר האימות נשלף claim המספר האישי ומומר ל־HMAC. הטוקן מוכיח זהות בלבד; MongoDB הוא מקור האמת היחיד לתפקידים, scopes ו־memberships.
+Tamar משתמשת באותו מסלול Backend בשני המצבים: Access Token חתום נשלח כ־Bearer, מאומת מול issuer, audience, algorithm, expiry ו־JWKS, ורק לאחר האימות נשלף claim המספר האישי ומאומת לפי הכללים הקיימים; האיתור מתבצע מול personalNumber הקנוני כמחרוזת. הטוקן מוכיח זהות בלבד; MongoDB הוא מקור האמת היחיד לתפקידים, scopes ו־memberships.
 
 ## Local development
 
@@ -14,11 +14,11 @@ Tamar משתמשת באותו מסלול Backend בשני המצבים: Access T
 2. ה־Frontend שולח אותו רק ל־http://127.0.0.1:4100/token.
 3. ספק הזהות המקומי מנפיק RS256 Access Token קצר־חיים.
 4. ה־Backend מאמת אותו דרך http://127.0.0.1:4100/.well-known/jwks.json.
-5. /api/auth/me מבצע HMAC lookup ומחזיר User ו־memberships אמיתיים מ־tamar_dev.
+5. /api/auth/me מבצע איתור מדויק לפי personalNumber ומחזיר User ו־memberships אמיתיים מ־tamar_dev.
 6. בחירת Environment ו־Room ממשיכה בנתיב הרגיל.
 7. HTTP ו־Socket.IO משתמשים באותו token provider.
 
-הטוקן והמפתח הפרטי נשמרים בזיכרון בלבד. אין refresh token. לאחר תפוגה מזינים שוב את המספר הסינתטי.
+Access Token והמפתח החותם המקומי נשמרים בזיכרון. מנגנון ההתחברות המקומי הקיים תומך באישורי רענון מתמידים; מחיקת משתמש מבטלת אותם ובודקת גם cutoff במסד. שינוי אחסון המספר האישי אינו משנה את חוזה ספק הזהות.
 
 ## Production SSO
 
@@ -45,7 +45,7 @@ Tamar משתמשת באותו מסלול Backend בשני המצבים: Access T
 
     npm run dev:tamar
 
-הפקודה יוצרת HMAC secret יציב מחוץ ל־source תחת תיקיית TEMP המקומית, מזריעה tamar_dev, מפעילה IdP בפורט 4100, Backend בפורט 4000 ו־Vite בפורט 5174. היא מסרבת להתחיל אם פורט תפוס, ועוצרת ב־Ctrl+C רק את התהליכים שפתחה בלי למחוק את tamar_dev.
+הפקודה יוצרת מפתח HMAC יציב לצורכי חדרי realtime ואישורי מחיקה, מחוץ ל־source תחת תיקיית TEMP המקומית, מזריעה tamar_dev, מפעילה IdP בפורט 4100, Backend בפורט 4000 ו־Vite בפורט 5174. היא מסרבת להתחיל אם פורט תפוס, ועוצרת ב־Ctrl+C רק את התהליכים שפתחה בלי למחוק את tamar_dev.
 
 פקודות נוספות:
 
@@ -66,7 +66,7 @@ Tamar משתמשת באותו מסלול Backend בשני המצבים: Access T
 | Development SUPER_ADMIN Local | 1234567 | SUPER_ADMIN ב־System S1; הזהות המבוקשת לפיתוח מקומי |
 | Development no-access User | 990000006 | User פעיל ללא membership |
 
-אלה מזהים סינתטיים בלבד. MongoDB שומר HMAC וארבע ספרות אחרונות, לא את הערך הגולמי.
+אלה מזהים סינתטיים בלבד. MongoDB שומר personalNumber כמחרוזת גלויה עם האפסים המובילים. תגובות הזדהות כלליות מחזירות תצוגה ממוסכת; ניהול משתמשים מורשה מציג את הערך המלא. ראו [החוזה הסופי](final-plaintext-identity-contract.md).
 
 ## החלפת משתמש מקומי
 
@@ -83,7 +83,7 @@ Backend ו־tooling:
 - SSO_JWKS_URI=http://127.0.0.1:4100/.well-known/jwks.json
 - SSO_AUDIENCE=api://tamar-local-development
 - SSO_PROVIDER_KEY=local-development
-- IDENTITY_LOOKUP_HMAC_KEY מסופק אוטומטית על ידי ה־orchestrator.
+- IDENTITY_SIGNING_KEY מסופק אוטומטית על ידי ה־orchestrator.
 
 Frontend:
 
@@ -119,3 +119,4 @@ boardSocket.js משתמש ב־getAccessToken() מאותו provider שמשמש א
 ## Security non-goals
 
 אין כאן password login, refresh token, local production endpoint, role selector, frontend-minted token, הרשאה מתוך claims, או תמיכה ב־Production personal-number form.
+

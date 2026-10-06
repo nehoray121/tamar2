@@ -22,12 +22,11 @@ const connect = (auth) => new Promise((resolve) => {
 });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const authIdentity = ({ subject, personalNumber }) => {
-    const protectedNumber = services.auth.personalNumberService.protect(personalNumber);
-    return { provider: config.auth.providerKey, subject, personalNumberLookupHash: protectedNumber.lookupHash, personalNumberLast4: protectedNumber.last4, displayName: `User ${subject}`, email: `${subject}@example.com` };
+    return { provider: config.auth.providerKey, subject, personalNumber, displayName: `User ${subject}`, email: `${subject}@example.com` };
 };
 const createUser = async ({ subject, personalNumber }) => {
     const identity = authIdentity({ subject, personalNumber });
-    return services.userRepository.create({ externalIdentity: { provider: identity.provider, subject }, personalNumberLookupHash: identity.personalNumberLookupHash, personalNumberLast4: identity.personalNumberLast4, displayName: identity.displayName, email: identity.email, isActive: true });
+    return services.userRepository.create({ externalIdentity: { provider: identity.provider, subject }, personalNumber: identity.personalNumber, displayName: identity.displayName, email: identity.email, isActive: true });
 };
 
 before(async () => {

@@ -12,7 +12,7 @@ const ActionButton = ({ children, onClick, primary = false, className = '', ...p
         onClick={onClick}
         {...props}
         className={primary
-            ? `inline-flex h-[39px] items-center justify-center gap-2 rounded-xl border border-transparent bg-[var(--color-primary)] px-3.5 text-[12px] font-black text-white shadow-[0_8px_18px_rgba(37,99,235,0.16)] transition hover:bg-[var(--color-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)] ${className}`
+            ? `inline-flex h-[39px] items-center justify-center gap-2 rounded-xl border border-transparent bg-[var(--color-primary)] px-3.5 text-[12px] font-black text-[var(--color-on-primary)] shadow-[0_8px_18px_rgba(37,99,235,0.16)] transition hover:bg-[var(--color-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)] ${className}`
             : `inquiry-control inline-flex h-[39px] items-center justify-center gap-2 rounded-xl px-3.5 text-[12px] font-black shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)] ${className}`
         }
     >
@@ -92,7 +92,7 @@ const EntityCard = ({ item, level, selected, onSelect, onOpen, parentName, rooms
                 <button data-testid="organization-entity-open" type="button" onClick={(event) => { event.stopPropagation(); onOpen(); }} className="h-10 flex-1 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] text-[13px] font-black text-[var(--color-text-secondary)] transition group-hover:border-[var(--color-primary)] group-hover:text-[var(--color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)]">
                     {isRoom ? 'פתח חדר' : 'פתח תת־סביבה'}
                 </button>
-                <button type="button" onClick={(event) => { event.stopPropagation(); onSelect(); }} className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-[var(--color-primary)] transition hover:bg-[var(--color-primary)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)]" aria-label="בחר לפרטים">
+                <button type="button" onClick={(event) => { event.stopPropagation(); onSelect(); }} className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-[var(--color-primary)] transition hover:bg-[var(--color-primary)] hover:text-[var(--color-on-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)]" aria-label="בחר לפרטים">
                     <Icon name="info" className="h-4 w-4" />
                 </button>
             </div>
@@ -164,39 +164,25 @@ const GuidancePanel = ({ selectedItem, level, selectedEnvironment, selectedSubEn
     );
 };
 
-const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onRoomSelect }) => {
-    const [selectedSubEnvironment, setSelectedSubEnvironment] = useState(null);
+const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onOpenAccessRequests, onRoomSelect }) => {
     const {
-        level, setLevel, showCreateModal, setShowCreateModal, selectedEnvironment,
+        level, selectedSubEnvironment, openSubEnvironment, browseSubEnvironments,
+        showCreateModal, setShowCreateModal, selectedEnvironment,
         subEnvs, roomsList, hierarchyStatus, hierarchyError, retryHierarchy,
         canCreateSubEnvironment, canCreateRoomFor, createSubEnvironment, createRoom
-    } = useRoomHierarchy({ selectedSubEnvironmentId: selectedSubEnvironment?.id });
+    } = useRoomHierarchy();
     const [query, setQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [selectedId, setSelectedId] = useState(null);
     const [notice, setNotice] = useState('');
 
     useEffect(() => {
-        setSelectedSubEnvironment(null);
         setSelectedId(null);
         setQuery('');
         setStatusFilter('all');
         setShowCreateModal(null);
-        setLevel('sub_envs');
         setNotice('');
-    }, [selectedEnvironment?.id, setLevel, setShowCreateModal]);
-
-    useEffect(() => {
-        if (!selectedSubEnvironment) return;
-        const canonical = subEnvs.find((item) => item.id === selectedSubEnvironment.id);
-        if (!canonical) {
-            setSelectedSubEnvironment(null);
-            setSelectedId(null);
-            setLevel('sub_envs');
-            return;
-        }
-        if (canonical !== selectedSubEnvironment) setSelectedSubEnvironment(canonical);
-    }, [selectedSubEnvironment, setLevel, subEnvs]);
+    }, [selectedEnvironment?.id, selectedSubEnvironment?.id, setShowCreateModal]);
 
     const collection = level === 'sub_envs'
         ? subEnvs
@@ -223,23 +209,21 @@ const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onRoomSelect }) =
     const openItem = (item) => {
         setNotice('');
         if (level === 'sub_envs') {
-            setSelectedSubEnvironment(item);
+            openSubEnvironment(item);
             setSelectedId(null);
             setQuery('');
             setStatusFilter('all');
-            setLevel('rooms');
         } else {
             onRoomSelect(item);
         }
     };
 
     const backToSubEnvs = () => {
-        setSelectedSubEnvironment(null);
+        browseSubEnvironments();
         setSelectedId(null);
         setQuery('');
         setStatusFilter('all');
         setShowCreateModal(null);
-        setLevel('sub_envs');
     };
     const openAllEnvironments = () => {
         backToSubEnvs();
@@ -250,7 +234,6 @@ const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onRoomSelect }) =
         setQuery('');
         setStatusFilter('all');
         setShowCreateModal(null);
-        setLevel('rooms');
     };
     const handleBreadcrumbClick = (segment) => {
         if (segment.level === 'root') openAllEnvironments();
@@ -259,7 +242,6 @@ const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onRoomSelect }) =
     };
     const handleCreated = (created) => {
         const createdRoom = showCreateModal === 'room';
-        setLevel(createdRoom ? 'rooms' : 'sub_envs');
         setSelectedId(created?.id || null);
         setNotice(createdRoom
             ? 'החדר נוצר ונשמר בהצלחה.'
@@ -267,7 +249,9 @@ const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onRoomSelect }) =
     };
 
 
-    if (hierarchyStatus === 'loading') {
+    // A background refresh must not unmount an open creation draft. Actual
+    // scope/user changes still close it through the existing context effects.
+    if (hierarchyStatus === 'loading' && !showCreateModal) {
         return <div data-testid="hierarchy-loading" className="inquiry-page-surface flex h-full items-center justify-center" role="status" aria-live="polite" dir="rtl"><span className="text-sm font-black text-[var(--color-text-secondary)]">טוענים חדרים מהמבנה הארגוני...</span></div>;
     }
     if (hierarchyError) {
@@ -276,7 +260,7 @@ const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onRoomSelect }) =
                 <section className="max-w-md rounded-2xl border border-red-400/30 bg-[var(--color-surface-raised)] p-6 text-center">
                     <h2 className="text-base font-black text-[var(--color-text-primary)]">לא ניתן לטעון את החדרים</h2>
                     <p className="mt-2 text-sm font-semibold text-[var(--color-text-secondary)]">{hierarchyError}</p>
-                    <button type="button" onClick={retryHierarchy} className="mt-4 rounded-xl bg-[var(--color-primary)] px-5 py-2 text-xs font-black text-white">בדיקה מחדש</button>
+                    <button type="button" onClick={retryHierarchy} className="mt-4 rounded-xl bg-[var(--color-primary)] px-5 py-2 text-xs font-black text-[var(--color-on-primary)]">בדיקה מחדש</button>
                 </section>
             </div>
         );
@@ -381,6 +365,9 @@ const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onRoomSelect }) =
                                     <Icon name="search" className="absolute left-3 top-[11px] h-4 w-4 text-[var(--color-text-muted)]" />
                                 </div>
                                 <ActionButton onClick={onOpenEnvModal}><Icon name="arrowDownUp" className="h-3.5 w-3.5" /> החלף סביבה</ActionButton>
+                                {onOpenAccessRequests && (
+                                    <ActionButton onClick={onOpenAccessRequests}><Icon name="users" className="h-3.5 w-3.5" /> ניהול בקשות גישה</ActionButton>
+                                )}
                                 {canCreateCurrent && (
                                     <ActionButton
                                         data-testid="organization-create-action"
@@ -437,6 +424,7 @@ const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onRoomSelect }) =
             </main>
 
             <CreateItemModal
+                currentSubEnvironment={selectedSubEnvironment}
                 type={showCreateModal}
                 open={Boolean(showCreateModal)}
                 onClose={() => setShowCreateModal(null)}

@@ -6,6 +6,8 @@ const cloneField = (field) => ({
 });
 
 export const fieldTemplates = [
+    { type: 'time', name: 'שעה', typeLabel: 'שעה', example: 'שעות ודקות בלבד', icon: 'clock' },
+    { type: 'checkboxes', name: 'קבוצת תיבות סימון', typeLabel: 'תיבות סימון', example: 'בחירת כמה אפשרויות בתיבות נפרדות', icon: 'list' },
     { type: 'text', name: 'טקסט קצר', typeLabel: 'טקסט קצר', example: 'שדה להזנת תשובה קצרה.', icon: 'filePlus' },
     { type: 'longtext', name: 'טקסט חופשי', typeLabel: 'טקסט חופשי', example: 'שדה להזנת תיאור מפורט.', icon: 'list' },
     { type: 'select', name: 'בחירה מרשימה', typeLabel: 'בחירה', example: 'בחירת אפשרות אחת מתוך רשימה.', icon: 'chevronDown' },
@@ -14,7 +16,7 @@ export const fieldTemplates = [
     { type: 'link', name: 'קישור', typeLabel: 'קישור', example: 'הצגת קישור פנימי או חיצוני.', icon: 'link' }
 ];
 
-export const selectorFieldTypes = ['select', 'multiselect'];
+export const selectorFieldTypes = ['select', 'multiselect', 'checkboxes'];
 export const isSelectorField = (field) => selectorFieldTypes.includes(field?.type);
 
 export const defaultIncidentDescriptionSettings = {
@@ -41,7 +43,7 @@ export const defaultIncidentDescriptionTemplates = [
         id: 'incident-template-infrastructure-followup',
         title: 'המשך טיפול תשתיות',
         enabled: true,
-        content: 'נדרש טיפול המשך מול צוות תשתיות. יש לציין מיקום, גורם מטפל ולצרף פירוט מלא של התקלה.'
+        content: 'נדרש טיפול המשך מול צוות תשתיות. יש לציין מיקום ולצרף פירוט מלא של התקלה.'
     }
 ];
 
@@ -55,9 +57,10 @@ const commonField = {
     scope: 'system'
 };
 
-export const defaultInquiryFields = [
+// Compatibility metadata for records already stored in older rooms. Never
+// use this list to initialize a room or replace an explicit empty field list.
+export const legacyInquiryFields = [
     { ...commonField, id: 'priority', group: 'system', name: 'דחיפות', type: 'select', typeLabel: 'בחירה', required: true, locked: true, placeholder: 'רמת דחיפות הפנייה', options: ['גבוהה-1', 'בינונית-2', 'נמוכה-3'] },
-    { ...commonField, id: 'handler', group: 'room', name: 'גורם מטפל', type: 'user', typeLabel: 'משתמש', required: true, locked: true, placeholder: 'בחר גורם מטפל' },
     { ...commonField, id: 'customerId', group: 'system', name: 'מ.א של הלקוח', type: 'text', typeLabel: 'טקסט קצר', required: true, locked: true, placeholder: 'הכנס/י מספר לקוח' },
     { ...commonField, id: 'treatment', group: 'room', name: 'אופן טיפול בפנייה', type: 'select', typeLabel: 'בחירה', required: true, locked: true, placeholder: 'אופן טיפול', options: ['הפנייה בטיפול', 'טופל במקום', 'ממתין ללקוח'] },
     { ...commonField, id: 'description', key: 'incidentDescription', role: 'incident-description', group: 'system', name: 'תיאור תקלה', type: 'longtext', typeLabel: 'טקסט חופשי', required: true, locked: true, placeholder: 'תיאור מפורט', width: 'רוחב מלא' },
@@ -71,6 +74,8 @@ export const defaultInquiryFields = [
     { ...commonField, id: 'closingDate', group: 'system', name: 'תאריך סגירה', type: 'date', typeLabel: 'תאריך', required: false, placeholder: 'טרם נסגר' },
     { ...commonField, id: 'extraNotes', group: 'room', name: 'שדות נוספים', type: 'longtext', typeLabel: 'טקסט חופשי', required: false, placeholder: 'ערך נוסף', showInRow: false }
 ];
+
+export const defaultInquiryFields = [];
 
 export const widthOptions = ['רוחב מלא', 'חצי רוחב', 'שליש רוחב'];
 
@@ -93,7 +98,7 @@ const fieldWidthForSection = (field) => isCanonicalIncidentDescriptionField(fiel
 
 export const createDefaultSections = (fields = defaultInquiryFields) => {
     const activeFields = fields.filter((field) => field.visible !== false);
-    const criticalIds = new Set(['priority', 'customerId', 'phone', 'handler']);
+    const criticalIds = new Set(['priority', 'customerId', 'phone']);
     const descriptionIds = new Set(activeFields.filter(isCanonicalIncidentDescriptionField).map((field) => field.id));
     const critical = activeFields.filter((field) => criticalIds.has(field.id));
     const description = activeFields.filter((field) => descriptionIds.has(field.id));
@@ -135,3 +140,11 @@ export const summarizeIncidentTemplate = (content, title = '') => {
     if (!normalized) return 'תבנית חדשה';
     return normalized.length > 60 ? `${normalized.slice(0, 57)}...` : normalized;
 };
+
+// Duplicate a layout reference only in groups containing the source field.
+export const duplicateFieldInSections = (sections, sourceId, copy) => sections.map((section) => ({
+    ...section,
+    fields: section.fields.some((item) => item.id === sourceId)
+        ? [...section.fields, { id: copy.id, visible: true, width: copy.width || 'חצי רוחב' }]
+        : section.fields
+}));

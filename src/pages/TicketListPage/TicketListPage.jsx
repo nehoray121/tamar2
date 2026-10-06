@@ -1,4 +1,7 @@
-import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import PortalMenu from '../../components/common/PortalMenu.jsx';
+import { SlaFilter } from '../../features/sla/SlaControls.jsx';
+import { useSlaRefresh } from '../../features/sla/useSlaRefresh.js';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../components/common/Icon.jsx';
 import PageHeader from '../../components/common/PageHeader.jsx';
 import { PageErrorState, PageLoadingState } from '../../components/common/PageLoadingState.jsx';
@@ -18,7 +21,7 @@ import {
 } from '../../features/dashboard/utils/dashboardDrilldown.js';
 
 const toolbarButton = 'inquiry-control flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 text-[12px] font-black shadow-[0_4px_12px_rgba(37,99,235,0.08)] transition';
-const dropdownMenu = 'absolute top-[calc(100%+8px)] z-[140] min-w-[180px] overflow-hidden rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-1.5 shadow-[0_20px_48px_rgba(2,6,23,0.42)]';
+const dropdownMenu = ' z-[140] min-w-[180px] overflow-hidden rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-1.5 shadow-[0_20px_48px_rgba(2,6,23,0.42)]';
 const priorityValues = {
     'דחיפות גבוהה': 'HIGH',
     'דחיפות בינונית': 'MEDIUM',
@@ -73,11 +76,13 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
     const [searchQuery, setSearchQuery] = useState(
         () => dashboardListTarget?.search || ''
     );
+    const sortAnchor = useRef(null), priorityAnchor = useRef(null), pinAnchor = useRef(null);
     const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
     const [priorityDropdownOpen, setPriorityDropdownOpen] = useState(false);
     const [pinDropdownOpen, setPinDropdownOpen] = useState(false);
     const [sortBy, setSortBy] = useState('מספר פנייה');
     const [priorityFilter, setPriorityFilter] = useState('בחר דחיפות');
+    const [slaStatus, setSlaStatus] = useState('all');
     const [pinMode, setPinMode] = useState('ALL');
     const [currentPage, setCurrentPage] = useState(1);
     const deferredSearchQuery = useDeferredValue(searchQuery.trim());
@@ -94,12 +99,14 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
             limit: pageSize,
             search: deferredSearchQuery || undefined,
             priority: priorityValues[priorityFilter],
+            slaStatus: slaStatus === 'all' ? undefined : slaStatus,
             pinMode: showPinFilter ? pinMode : undefined,
             sortBy: sortBy === 'מספר פנייה' ? 'ticketNumber' : chronologicalSort,
             sortDirection: sortBy === 'ישן יותר' ? 'asc' : 'desc'
         };
-    }, [currentPage, deferredSearchQuery, externalBoard, pageSize, pinMode, showPinFilter, priorityFilter, sortBy]);
+    }, [currentPage, deferredSearchQuery, externalBoard, pageSize, pinMode, showPinFilter, priorityFilter, slaStatus, sortBy]);
     const organization = useInquiryOrganization({ viewType, toggleState, query: serverQuery });
+    useSlaRefresh(() => organization.refresh(), organization.loaded && !organization.selectionMode);
 
     const displayTitle = organization.roomName ? `${title} - ${organization.roomName}` : title;
 
@@ -127,6 +134,7 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
         setSearchQuery(target.search || '');
         setSortBy('מספר פנייה');
         setPriorityFilter('בחר דחיפות');
+        setSlaStatus('all');
         setPinMode('ALL');
         setCurrentPage(1);
         setSelectedTicket(null);
@@ -150,8 +158,8 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
     }, [showPinFilter]);
 
     useEffect(() => {
-        setCurrentPage((page) => Math.min(page, totalPages));
-    }, [totalPages]);
+        if (!organization.loading) setCurrentPage((page) => Math.min(page, totalPages));
+    }, [totalPages, organization.loading]);
 
     useEffect(() => {
         if (organization.selectionMode) closeAllDropdowns();
@@ -218,7 +226,7 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
 
             <PageHeader title={displayTitle} description={description} toggleState={toggleState} setToggleState={setToggleState} showToggle={showToggle} />
 
-            <div className={`relative z-[80] mb-3 shrink-0 flex-nowrap items-center justify-between gap-3 overflow-visible ${organization.filtersAvailable ? 'flex' : 'hidden'}`}>
+            <div aria-label="מסנני רשימת פניות" role="region" tabIndex={0} className={`tamar-ticket-filter-strip relative z-[80] mb-3 shrink-0 flex-nowrap items-center justify-between gap-3 overflow-visible ${organization.filtersAvailable ? 'flex' : 'hidden'}`}>
                 <label className="inquiry-control flex h-9 min-w-[280px] flex-1 items-center rounded-xl px-3 shadow-[0_4px_12px_rgba(37,99,235,0.08)] transition focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-400/20 lg:max-w-[600px] overflow-hidden isolate ticket-search-shell">
                     <input
                         value={searchQuery}
@@ -248,6 +256,7 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
                     {!organization.selectionMode && (
                         <>
 
+                    <SlaFilter value={slaStatus} onChange={value => { setSlaStatus(value); setCurrentPage(1); }} />
                     {showCategoryNavigation && (
                         <InquiryCategoriesDropdown
                             categories={organization.categories}
@@ -266,7 +275,7 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
                         />
                     )}
                     <div className="relative shrink-0 overflow-visible">
-                        <button type="button" onClick={() => { closeAllDropdowns(); setSortDropdownOpen(!sortDropdownOpen); }} className={toolbarButton}>
+                        <button ref={sortAnchor} type="button" onClick={() => { closeAllDropdowns(); setSortDropdownOpen(!sortDropdownOpen); }} className={toolbarButton}>
                             <Icon
                                 name="arrowDownUp"
                                 className="h-3.5 w-3.5 shrink-0 text-[var(--color-primary)]"
@@ -275,40 +284,40 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
                             <Icon name="chevronDown" className="h-3 w-3 text-[var(--color-primary)]" />
                         </button>
                         {sortDropdownOpen && (
-                            <div className={`${dropdownMenu} right-0 w-[190px]`}>
+                            <PortalMenu anchorRef={sortAnchor} open={sortDropdownOpen} onClose={closeAllDropdowns}><div dir="rtl" className={`${dropdownMenu} right-0 w-[190px]`}>
                                 {sortOptions.map((option) => (
                                     <button type="button" key={option} onClick={() => { setSortBy(option); closeAllDropdowns(); }} className="inquiry-menu-item block min-h-9 w-full rounded-lg px-3 py-2 text-right text-[12px] font-bold transition hover:bg-[var(--color-surface-muted)]">{option}</button>
                                 ))}
-                            </div>
+                            </div></PortalMenu>
                         )}
                     </div>
                     <div className="relative shrink-0 overflow-visible">
-                        <button data-testid="inquiry-priority-filter" aria-label="סינון לפי דחיפות" aria-expanded={priorityDropdownOpen} type="button" onClick={() => { closeAllDropdowns(); setPriorityDropdownOpen(!priorityDropdownOpen); }} className={toolbarButton}>
+                        <button ref={priorityAnchor} data-testid="inquiry-priority-filter" aria-label="סינון לפי דחיפות" aria-expanded={priorityDropdownOpen} type="button" onClick={() => { closeAllDropdowns(); setPriorityDropdownOpen(!priorityDropdownOpen); }} className={toolbarButton}>
                             <Icon name="filter" className="h-3.5 w-3.5 text-[var(--color-primary)]" />
                             {priorityFilter}
                             <Icon name="chevronDown" className="h-3 w-3 text-[var(--color-primary)]" />
                         </button>
                         {priorityDropdownOpen && (
-                            <div className={`${dropdownMenu} right-0 w-[190px]`}>
+                            <PortalMenu anchorRef={priorityAnchor} open={priorityDropdownOpen} onClose={closeAllDropdowns}><div dir="rtl" className={`${dropdownMenu} right-0 w-[190px]`}>
                                 {priorityOptions.map((option) => (
                                     <button type="button" key={option} onClick={() => { setPriorityFilter(option); closeAllDropdowns(); }} className="inquiry-menu-item block min-h-9 w-full rounded-lg px-3 py-2 text-right text-[12px] font-bold transition hover:bg-[var(--color-surface-muted)]">{option}</button>
                                 ))}
-                            </div>
+                            </div></PortalMenu>
                         )}
                     </div>
                     {showPinFilter && (
                     <div className="relative shrink-0 overflow-visible">
-                        <button type="button" onClick={() => { closeAllDropdowns(); setPinDropdownOpen(!pinDropdownOpen); }} className={toolbarButton}>
+                        <button ref={pinAnchor} type="button" onClick={() => { closeAllDropdowns(); setPinDropdownOpen(!pinDropdownOpen); }} className={toolbarButton}>
                             <Icon name="pin" className="h-3.5 w-3.5 text-[var(--color-primary)]" />
                             {pinLabels[pinMode]}
                             <Icon name="chevronDown" className="h-3 w-3 text-[var(--color-primary)]" />
                         </button>
                         {pinDropdownOpen && (
-                            <div className={`${dropdownMenu} right-0 w-[170px]`}>
+                            <PortalMenu anchorRef={pinAnchor} open={pinDropdownOpen} onClose={closeAllDropdowns}><div dir="rtl" className={`${dropdownMenu} right-0 w-[170px]`}>
                                 {Object.entries(pinLabels).map(([value, label]) => (
                                     <button type="button" key={value} onClick={() => { setPinMode(value); closeAllDropdowns(); }} className="inquiry-menu-item block min-h-9 w-full rounded-lg px-3 py-2 text-right text-[12px] font-bold transition hover:bg-[var(--color-surface-muted)]">{label}</button>
                                 ))}
-                            </div>
+                            </div></PortalMenu>
                         )}
                     </div>
                     )}
@@ -343,6 +352,8 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
                     )}
                 </div>
             </div>
+
+
 
             {organization.viewState.kind === INQUIRY_RUNTIME_STATE.STALE && (
                 <div data-testid="inquiry-runtime-stale" role="alert" className="mb-2 flex shrink-0 items-center justify-between gap-3 rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-700 dark:text-amber-200">

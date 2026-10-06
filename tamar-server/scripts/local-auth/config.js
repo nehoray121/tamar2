@@ -27,7 +27,9 @@ const loadLocalAuthConfig = (source = process.env) => {
     const database = required(source, 'MONGODB_DATABASE');
     if (nodeEnv !== 'development') throw new Error('Local identity provider requires NODE_ENV=development');
     if (runtimeMode !== 'local-personal-number') throw new Error('Local identity provider requires TAMAR_AUTH_MODE=local-personal-number');
-    if (database !== 'tamar_dev') throw new Error('Local identity provider requires MONGODB_DATABASE=tamar_dev');
+    if (database !== 'tamar_management') {
+        throw new Error('Local identity provider requires MONGODB_DATABASE=tamar_management; migrate or initialize the approved topology first');
+    }
 
     const host = String(source.LOCAL_AUTH_HOST || '127.0.0.1').trim();
     if (!isLoopbackHostname(host)) throw new Error('Local identity provider may bind only to loopback');

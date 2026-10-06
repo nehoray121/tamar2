@@ -18,7 +18,8 @@ organizationSettingSchema.index(
     { name: 'uniq_organization_setting_scope_namespace', unique: true }
 );
 
-const OrganizationSetting = mongoose.models.OrganizationSetting
-    || mongoose.model('OrganizationSetting', organizationSettingSchema);
+const OrganizationSetting = require('../persistence/modelFactory.js').registerModel('OrganizationSetting', organizationSettingSchema, {
+    database: 'environment', collection: 'settings', route: 'room'
+});
 
 module.exports = OrganizationSetting;

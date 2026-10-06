@@ -1,9 +1,10 @@
+const { createHash } = require('node:crypto');
+const Room = require('../../models/Room.js');
+const AppError = require('../../errors/AppError.js');
+const { RoomFieldCopyService } = require('./RoomFieldCopyService.js');
 const {
     normalizeOrganizationKey
 } = require('../../domain/organization/validators.js');
-const {
-    createDefaultRoomSettings
-} = require('../settings/defaultRoomSettings.js');
 
 const keyFromName = (name) => {
     const normalized = String(name ?? '')
@@ -95,13 +96,33 @@ class OrganizationHierarchyMutationService {
         return toOrganizationEntityDto(entity);
     }
 
+    async listFieldCopySources(userId, subEnvironmentId) {
+        return new RoomFieldCopyService(this.authorizationService).list(userId, subEnvironmentId);
+    }
+
     async createRoom(userId, subEnvironmentId, input) {
         const lineage = await this.authorizationService.assertCanCreateRoom(
             userId,
             subEnvironmentId
         );
 
-        const result = await this.transactionRunner.run(async (session) => {
+        const copyService = new RoomFieldCopyService(this.authorizationService);
+        const selections = input.fieldCopies === undefined ? [] : input.fieldCopies;
+        const requestKey = input.requestId ? createHash('sha256').update(userId + ':' + subEnvironmentId + ':' + input.requestId).digest('hex') : null;
+        const fingerprint = createHash('sha256').update(JSON.stringify({name:input.name,description:input.description||'',fieldCopies:selections})).digest('hex');
+        const replay = async () => {
+            if (!requestKey) return null;
+            const existing = await Room.findOne({creationRequestKey:requestKey}).lean();
+            if (existing && existing.creationFingerprint !== fingerprint) throw new AppError({statusCode:409,code:'ROOM_CREATE_RETRY_CONFLICT',message:'מזהה הבקשה כבר שימש לתוכן אחר.'});
+            return existing;
+        };
+        // Recheck source management even for retries. Never trust posted definitions.
+        await copyService.build(userId, lineage.system._id, null, selections);
+        const prior = await replay();
+        if (prior) return toOrganizationEntityDto(prior);
+        let result;
+        try { result = await this.transactionRunner.run(async (session) => {
+            await this.authorizationService.assertCanCreateRoom(userId, subEnvironmentId);
             const room = await this.managementService.createRoom({
                 systemId: lineage.system._id,
                 environmentId: lineage.environment._id,
@@ -114,6 +135,8 @@ class OrganizationHierarchyMutationService {
                 updatedBy: userId
             }, { session });
 
+            if (requestKey) await Room.updateOne({_id:room._id}, {$set:{creationRequestKey:requestKey,creationFingerprint:fingerprint}}, {session});
+            const initialSettings = await copyService.build(userId, lineage.system._id, room._id, selections, session);
             await this.organizationSettingModel.create([{
                 scopeType: 'ROOM',
                 scopeId: room._id,
@@ -122,13 +145,19 @@ class OrganizationHierarchyMutationService {
                 environmentId: lineage.environment._id,
                 subEnvironmentId: lineage.subEnvironment._id,
                 roomId: room._id,
-                value: createDefaultRoomSettings(room._id),
+                value: initialSettings,
                 version: 1,
                 updatedBy: userId
             }], { session });
 
             return room;
-        });
+        }); } catch (error) {
+            if (error.code === 11000 || error.code === 'DUPLICATE_ROOM_KEY') {
+                const existing = await replay();
+                if (existing) return toOrganizationEntityDto(existing);
+            }
+            throw error;
+        }
 
         this.realtimePublisher?.roomCreated(result);
         return toOrganizationEntityDto(result);

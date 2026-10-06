@@ -1,4 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import PersonalNumberSearchInput from '../../../components/ui/PersonalNumberSearchInput.jsx';
+import { isPersonalNumberSearch } from '../../../utils/personalNumberSearch.js';
 import { CompactTable, Drawer, KpiStrip, StatusBadge, SuperAdminCard } from './SuperAdminPrimitives.jsx';
 import { useUserManagement } from '../../users/hooks/useUserManagement.js';
 import { useUserManagementCapabilities } from '../../users/hooks/useUserManagementCapabilities.js';
@@ -14,6 +16,17 @@ const UsersPermissionsTab = ({ data, onRefresh }) => {
     const [statusFilter, setStatusFilter] = useState('all');
     const [page, setPage] = useState(0);
     const [drawerItem, setDrawerItem] = useState(null);
+    const [drawerBusy, setDrawerBusy] = useState(false);
+    const personalQuery = isPersonalNumberSearch(query) ? query : '';
+    const previousPersonalQuery = useRef('');
+    useEffect(() => {
+        if (previousPersonalQuery.current === personalQuery) return undefined;
+        const timer = window.setTimeout(() => {
+            previousPersonalQuery.current = personalQuery;
+            void api.search(personalQuery);
+        }, 250);
+        return () => window.clearTimeout(timer);
+    }, [personalQuery]);
 
     const filteredRows = useMemo(() => {
         const normalizedQuery = query.trim().toLocaleLowerCase('he-IL');
@@ -30,7 +43,7 @@ const UsersPermissionsTab = ({ data, onRefresh }) => {
                 .toLocaleLowerCase('he-IL');
 
             const matchesQuery = (
-                !normalizedQuery
+                personalQuery ? api.loadedSearch === personalQuery && api.status === 'ready' : !normalizedQuery
                 || searchable.includes(normalizedQuery)
             );
             const matchesRole = (
@@ -44,7 +57,7 @@ const UsersPermissionsTab = ({ data, onRefresh }) => {
 
             return matchesQuery && matchesRole && matchesStatus;
         });
-    }, [api.users, query, roleFilter, statusFilter]);
+    }, [api.users, api.loadedSearch, api.status, personalQuery, query, roleFilter, statusFilter]);
 
     const pageCount = Math.max(
         1,
@@ -87,7 +100,7 @@ const UsersPermissionsTab = ({ data, onRefresh }) => {
         updatePrimary: (...args) => refreshAfter(api.updatePrimary(...args)),
         addAssignment: (...args) => refreshAfter(api.addAssignment(...args)),
         removeAssignment: (...args) => refreshAfter(api.removeAssignment(...args)),
-        setUserActive: (...args) => refreshAfter(api.setUserActive(...args))
+        deleteUser: (...args) => refreshAfter(api.deleteUser(...args))
     };
 
     return (
@@ -106,10 +119,10 @@ const UsersPermissionsTab = ({ data, onRefresh }) => {
             <SuperAdminCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] p-3">
                     <div className="flex flex-wrap gap-2">
-                        <input
+                        <PersonalNumberSearchInput mixed
                             value={query}
-                            onChange={(event) => {
-                                setQuery(event.target.value);
+                            onValueChange={(value) => {
+                                setQuery(value);
                                 setPage(0);
                             }}
                             className="inquiry-input-surface h-9 w-52 rounded-lg px-3 text-[12px] font-bold outline-none"
@@ -150,7 +163,7 @@ const UsersPermissionsTab = ({ data, onRefresh }) => {
                         <button
                             type="button"
                             onClick={() => setDrawerItem({ mode: 'create' })}
-                            className="h-9 rounded-lg bg-[var(--color-primary)] px-3 text-[12px] font-black text-white"
+                            className="h-9 rounded-lg bg-[var(--color-primary)] px-3 text-[12px] font-black text-[var(--color-on-primary)]"
                         >
                             הוספת משתמש +
                         </button>
@@ -240,13 +253,14 @@ const UsersPermissionsTab = ({ data, onRefresh }) => {
                         : 'עריכת פרטי המשתמש והשיוך בהתאם לסמכות המנהל המחובר.'
                 }
                 item={drawerItem}
-                onClose={() => setDrawerItem(null)}
+                onClose={() => { if (!drawerBusy) setDrawerItem(null); }}
                 widthClassName="max-w-[760px]"
             >
                 {drawerItem?.mode === 'create' ? (
                     <CreateUserPanel
                         initialId={query}
                         managementApi={managementApi}
+                        onSubmittingChange={setDrawerBusy}
                         onCancel={() => setDrawerItem(null)}
                         onCreated={(user) => setDrawerItem({
                             mode: 'manage',
@@ -258,6 +272,8 @@ const UsersPermissionsTab = ({ data, onRefresh }) => {
                     <UserDetailPanel
                         user={managedUser}
                         api={managementApi}
+                        onBusyChange={setDrawerBusy}
+                        onDeleted={() => setDrawerItem(null)}
                         roleOptions={capabilities.allowedRoles}
                         compact
                     />

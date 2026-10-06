@@ -1,113 +1,43 @@
 import React from 'react';
 import Icon from '../../../components/common/TamarIcon.jsx';
-import {
-    DashboardDateInput,
-    DashboardSegmentedButton,
-    DashboardSelectPill
-} from './DashboardPrimitives.jsx';
+import { SlaFilter } from '../../sla/SlaControls.jsx';
+import './dashboardFilterToolbar.css';
 
-const DashboardFilterToolbar = ({
-    isExpanded,
-    filters,
-    setFilters,
-    categoryOptions,
-    sortOptions,
-    onExport
-}) => (
-    <div
-        className="dashboard-filter-toolbar-v4a"
-        data-expanded={isExpanded ? 'true' : 'false'}
-    >
-        <div className="dashboard-filter-toolbar-v4a__row">
-            <span className="dashboard-filter-toolbar-v4a__label">
-                <Icon name="filter" className="h-3.5 w-3.5" />
-                מסננים
-            </span>
+const DateControl = ({ label, value, onChange }) => (
+    <label className="tamar-period-toolbar-v1__control tamar-period-toolbar-v1__date">
+        <span>{label}</span>
+        <input type="date" aria-label={label} value={value || ''}
+            onChange={(event) => onChange(event.target.value)} />
+    </label>
+);
+const SelectControl = ({ label, value, onChange, options }) => (
+    <label className="tamar-period-toolbar-v1__control">
+        <span>{label}</span>
+        <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+            {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+    </label>
+);
 
+const DashboardFilterToolbar = ({ isExpanded, filters, setFilters, categoryOptions, sortOptions, onExport }) => (
+    <div className="dashboard-filter-toolbar-v4a tamar-period-toolbar-v1" data-expanded={isExpanded ? 'true' : 'false'} dir="rtl">
+        <div className="tamar-period-toolbar-v1__heading"><Icon name="filter" className="h-3.5 w-3.5" /><span>מסננים</span></div>
+        <div className="tamar-period-toolbar-v1__row">
             {filters.category === 'period' ? (
-                <div className="dashboard-segmented-v4a">
-                    <DashboardSegmentedButton
-                        label="יומי"
-                        isActive={filters.grouping === 'daily'}
-                        onClick={() => setFilters((current) => ({
-                            ...current,
-                            grouping: 'daily'
-                        }))}
-                    />
-                    <DashboardSegmentedButton
-                        label="שבועי"
-                        isActive={filters.grouping === 'weekly'}
-                        onClick={() => setFilters((current) => ({
-                            ...current,
-                            grouping: 'weekly'
-                        }))}
-                    />
-                    <DashboardSegmentedButton
-                        label="חודשי"
-                        isActive={filters.grouping === 'monthly'}
-                        onClick={() => setFilters((current) => ({
-                            ...current,
-                            grouping: 'monthly'
-                        }))}
-                    />
+                <div className="tamar-period-toolbar-v1__grouping" role="group" aria-label="קיבוץ לפי תקופה">
+                    {[['daily', 'יומי'], ['weekly', 'שבועי'], ['monthly', 'חודשי']].map(([value, label]) => (
+                        <button key={value} type="button" aria-pressed={filters.grouping === value}
+                            onClick={() => setFilters((current) => ({ ...current, grouping: value }))}>{label}</button>
+                    ))}
                 </div>
-            ) : (
-                <div className="dashboard-filter-context-v4a">
-                    <Icon name="chartBar" className="h-3.5 w-3.5" />
-                    <span>מקובץ לפי ערכי השדה</span>
-                </div>
-            )}
-
-            <DashboardDateInput
-                label="מתאריך"
-                value={filters.dateFrom}
-                onChange={(value) => setFilters((current) => ({
-                    ...current,
-                    dateFrom: value
-                }))}
-            />
-
-            <DashboardDateInput
-                label="עד"
-                value={filters.dateTo}
-                onChange={(value) => setFilters((current) => ({
-                    ...current,
-                    dateTo: value
-                }))}
-            />
-
-            <DashboardSelectPill
-                label="קטגוריה"
-                icon="filter"
-                value={filters.category}
-                onChange={(value) => setFilters((current) => ({
-                    ...current,
-                    category: value
-                }))}
-                options={categoryOptions}
-            />
-
-            <DashboardSelectPill
-                label="מיון"
-                icon="arrowDownUp"
-                value={filters.sortOrder}
-                onChange={(value) => setFilters((current) => ({
-                    ...current,
-                    sortOrder: value
-                }))}
-                options={sortOptions}
-            />
-
-            <button
-                type="button"
-                onClick={onExport}
-                className="dashboard-export-v4a"
-            >
-                <Icon name="arrowDownStraight" className="h-3.5 w-3.5" />
-                Excel
-            </button>
+            ) : <div className="tamar-period-toolbar-v1__context"><Icon name="chartBar" className="h-3.5 w-3.5" /><span>מקובץ לפי ערכי השדה</span></div>}
+            <DateControl label="מתאריך" value={filters.dateFrom} onChange={(value) => setFilters((current) => ({ ...current, dateFrom: value }))} />
+            <DateControl label="עד" value={filters.dateTo} onChange={(value) => setFilters((current) => ({ ...current, dateTo: value }))} />
+            <SelectControl label="קטגוריה" value={filters.category} options={categoryOptions} onChange={(value) => setFilters((current) => ({ ...current, category: value }))} />
+            <SlaFilter label="SLA" value={filters.slaStatus} onChange={(value) => setFilters((current) => ({ ...current, slaStatus: value }))} />
+            <SelectControl label="מיון" value={filters.sortOrder} options={sortOptions} onChange={(value) => setFilters((current) => ({ ...current, sortOrder: value }))} />
+            <button type="button" onClick={onExport} className="tamar-period-toolbar-v1__export" aria-label="ייצוא ל־Excel"><Icon name="arrowDownStraight" className="h-3.5 w-3.5" /><span>Excel</span></button>
         </div>
     </div>
 );
-
 export default DashboardFilterToolbar;

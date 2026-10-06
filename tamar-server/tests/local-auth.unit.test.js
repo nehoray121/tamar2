@@ -8,9 +8,10 @@ const { createDevelopmentSubject, normalizeDevelopmentPersonalNumber } = require
 const { loadLocalAuthConfig } = require('../scripts/local-auth/config.js');
 
 const localSource = (overrides = {}) => ({
+    LOCALAPPDATA: require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'tamar-isolated-local-auth-')),
     NODE_ENV: 'development',
     TAMAR_AUTH_MODE: 'local-personal-number',
-    MONGODB_DATABASE: 'tamar_dev',
+    MONGODB_DATABASE: 'tamar_management',
     LOCAL_AUTH_HOST: '127.0.0.1',
     LOCAL_AUTH_PORT: '4100',
     LOCAL_AUTH_ISSUER: 'http://127.0.0.1:4100/',
@@ -27,7 +28,7 @@ const backendSource = (overrides = {}) => ({
     PORT: '4000',
     CLIENT_ORIGINS: 'http://127.0.0.1:5174',
     MONGODB_URI: 'mongodb://127.0.0.1:27017/?replicaSet=rs0',
-    MONGODB_DATABASE: 'tamar_dev',
+    MONGODB_DATABASE: 'tamar_management',
     LOG_LEVEL: 'info',
     AUTH_MODE: 'access_token',
     TAMAR_AUTH_MODE: AUTH_RUNTIME_MODES.LOCAL_PERSONAL_NUMBER,
@@ -41,7 +42,7 @@ const backendSource = (overrides = {}) => ({
     SSO_DISPLAY_NAME_CLAIM: 'name',
     SSO_EMAIL_CLAIM: '',
     SSO_PERSONAL_NUMBER_PATTERN: '^(?:[0-9]{7}|[0-9]{9})$',
-    IDENTITY_LOOKUP_HMAC_KEY: 'local-auth-test-hmac-key-with-at-least-32-bytes',
+    IDENTITY_SIGNING_KEY: 'local-auth-test-hmac-key-with-at-least-32-bytes',
     ...overrides
 });
 
@@ -55,18 +56,19 @@ test('local identity normalization accepts approved seven- and nine-digit synthe
     assert.notEqual(createDevelopmentSubject('1234567'), createDevelopmentSubject('990000001'));
 });
 
-test('local identity provider refuses production, non-development databases and external binding', () => {
+test('local identity provider refuses production, legacy databases and external binding', () => {
     assert.throws(() => loadLocalAuthConfig(localSource({ NODE_ENV: 'production' })), /NODE_ENV=development/);
-    assert.throws(() => loadLocalAuthConfig(localSource({ MONGODB_DATABASE: 'tamar' })), /tamar_dev/);
-    assert.throws(() => loadLocalAuthConfig(localSource({ MONGODB_DATABASE: 'admin' })), /tamar_dev/);
+    for (const database of ['tamar_dev', 'tamar', 'admin', 'tamar_users']) {
+        assert.throws(() => loadLocalAuthConfig(localSource({ MONGODB_DATABASE: database })), /tamar_management/);
+    }
     assert.throws(() => loadLocalAuthConfig(localSource({ LOCAL_AUTH_HOST: '0.0.0.0' })), /loopback/);
     assert.throws(() => loadLocalAuthConfig(localSource({ TAMAR_AUTH_MODE: 'organizational-sso' })), /local-personal-number/);
 });
 
-test('backend database and issuer guards hard-separate development, test and production', () => {
-    assert.equal(loadEnvironment({ source: backendSource(), loadDotenv: false }).mongodbDatabase, 'tamar_dev');
-    assert.throws(() => loadEnvironment({ source: backendSource({ MONGODB_DATABASE: 'tamar' }), loadDotenv: false }), /tamar_dev/);
-    assert.throws(() => loadEnvironment({ source: backendSource({ NODE_ENV: 'test', MONGODB_DATABASE: 'tamar_dev', TAMAR_AUTH_MODE: 'organizational-sso' }), loadDotenv: false }), /tamar_test/);
+test('backend requires the multi-database entry point and preserves issuer mode guards', () => {
+    assert.equal(loadEnvironment({ source: backendSource(), loadDotenv: false }).mongodbDatabase, 'tamar_management');
+    assert.throws(() => loadEnvironment({ source: backendSource({ MONGODB_DATABASE: 'tamar' }), loadDotenv: false }), /tamar_management/);
+    assert.throws(() => loadEnvironment({ source: backendSource({ NODE_ENV: 'test', MONGODB_DATABASE: 'tamar_dev', TAMAR_AUTH_MODE: 'organizational-sso' }), loadDotenv: false }), /tamar_management/);
     assert.throws(() => loadEnvironment({ source: backendSource({ NODE_ENV: 'production', MONGODB_DATABASE: 'tamar', TAMAR_AUTH_MODE: 'local-personal-number', SSO_ISSUER: 'https://identity.example.invalid/', SSO_JWKS_URI: 'https://identity.example.invalid/jwks' }), loadDotenv: false }), /allowed only/);
     assert.throws(() => loadEnvironment({ source: backendSource({ SSO_ISSUER: 'https://identity.example.invalid/', SSO_JWKS_URI: 'https://identity.example.invalid/jwks' }), loadDotenv: false }), /loopback/);
 });
@@ -175,6 +177,8 @@ test('persistent local session has no expiry and can refresh after provider rest
     assert.equal(refresh.status, 200);
     assert.equal(typeof refreshBody.accessToken, 'string');
     assert.equal(refreshBody.sessionExpiresAt, null);
+    const { decodeJwt } = await import('jose');
+    assert.equal(decodeJwt(refreshBody.accessToken).auth_time, Math.floor(new Date(second.sessions.get(loginBody.sessionToken).createdAt).getTime() / 1000));
 
     const logout = await fetch(secondOrigin + '/session/logout', {
         method: 'POST',

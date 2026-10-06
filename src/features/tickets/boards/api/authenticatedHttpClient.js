@@ -25,7 +25,7 @@ export const createAuthenticatedHttpClient = ({
     baseUrl = defaultBaseUrl,
     fetchImpl = globalThis.fetch,
     tokenProvider = getAccessToken
-} = {}) => async (path, { method = 'GET', body, headers = {}, signal } = {}) => {
+} = {}) => async (path, { method = 'GET', body, headers = {}, signal, errorAdapter = toBoardApiError } = {}) => {
     if (typeof fetchImpl !== 'function') throw new TypeError('fetch implementation is required');
     const token = await tokenProvider();
     if (typeof token !== 'string' || !token.trim()) {
@@ -46,7 +46,7 @@ export const createAuthenticatedHttpClient = ({
         });
     } catch (cause) {
         if (cause?.name === 'AbortError') throw cause;
-        const error = toBoardApiError({ cause });
+        const error = errorAdapter({ cause });
         notifyError(error?.message || 'לא ניתן להשלים את הבקשה');
         throw error;
     }
@@ -58,7 +58,7 @@ export const createAuthenticatedHttpClient = ({
         catch { payload = null; }
     }
     if (!response.ok || payload?.success === false) {
-        const error = toBoardApiError({ response, body: payload });
+        const error = errorAdapter({ response, body: payload });
         notifyError(error?.message || 'לא ניתן להשלים את הבקשה');
         throw error;
     }

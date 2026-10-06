@@ -1,9 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import PersonalNumberSearchInput from '../../components/ui/PersonalNumberSearchInput.jsx';
+import './userManagementContrast.css';
 import Icon from '../../components/common/Icon.jsx';
 import { useUserManagement } from '../../features/users/hooks/useUserManagement.js';
 import { useUserManagementCapabilities } from '../../features/users/hooks/useUserManagementCapabilities.js';
 import { ROLE_KEYS, roleLabels } from '../../features/users/constants/userRoles.js';
 import { useSessionStore } from '../../store/session.store.js';
+import { personalNumberHint, validateUserCreation } from '../../features/users/services/userCreationValidation.js';
+import { notifySuccess } from '../../features/notifications/notificationBus.js';
+import DeleteUserDialog from './DeleteUserDialog.jsx';
 
 const SYSTEM_ROLE_GUIDE = [
     {
@@ -60,7 +65,7 @@ const SYSTEM_ROLE_GUIDE = [
     }
 ];
 
-const scopeLabel = (scope = {}) => scope.scopeLabel || 'לא הוגדר תחום';
+const scopeLabel = (scope = {}) => scope?.scopeLabel || 'לא הוגדר תחום';
 
 const scopeTypeLabel = (scope = {}) => ({
     SYSTEM: 'מערכת',
@@ -133,10 +138,10 @@ const RoleScopeForm = ({
 
     const selectClass = compact
         ? 'inquiry-input-surface h-10 w-full rounded-xl px-3 text-[12px] font-black disabled:cursor-not-allowed disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-text-muted)] disabled:opacity-80'
-        : 'h-10 w-full rounded-xl border border-blue-100 bg-white px-3 text-[12px] font-black disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500';
+        : 'h-10 w-full rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] px-3 text-[12px] font-black disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-[var(--color-text-secondary)]';
     const fieldLabelClass = compact
         ? 'mb-1.5 flex items-center justify-between gap-2 text-[11px] font-black text-[var(--color-text-muted)]'
-        : 'mb-1.5 flex items-center justify-between gap-2 text-[11px] font-black text-slate-500';
+        : 'mb-1.5 flex items-center justify-between gap-2 text-[11px] font-black text-[var(--color-text-secondary)]';
 
     const selectedRoleLabel = roleOptions.find(
         (item) => item.id === role
@@ -167,10 +172,10 @@ const RoleScopeForm = ({
         <div>
             <div className={`mb-3 rounded-xl border px-3 py-2 ${compact
                 ? 'border-[var(--color-border)] bg-[var(--color-surface-muted)]/45'
-                : 'border-blue-100 bg-blue-50/45'}`}>
+                : 'border-[var(--color-border-strong)] bg-[var(--color-surface-muted)]'}`}>
                 <p className={`${compact
                     ? 'text-[var(--color-text-secondary)]'
-                    : 'text-slate-600'} text-[11px] font-bold leading-5`}>
+                    : 'text-[var(--color-text-secondary)]'} text-[11px] font-bold leading-5`}>
                     <span className="font-black">רמת הרשאה:</span>{' '}
                     {selectedRoleLabel}
                     <span className="mx-2 text-[var(--color-text-muted)]">
@@ -181,7 +186,7 @@ const RoleScopeForm = ({
                 </p>
                 <p className={`${compact
                     ? 'text-[var(--color-text-muted)]'
-                    : 'text-slate-500'} mt-0.5 text-[10px] font-bold`}>
+                    : 'text-[var(--color-text-secondary)]'} mt-0.5 text-[10px] font-bold`}>
                     האפשרויות מגיעות מהשרת ומוגבלות לתחום הסמכות של המנהל המחובר. שדות עם אפשרות חוקית אחת בלבד נעולים ומציגים את הערך המותר.
                 </p>
             </div>
@@ -329,10 +334,10 @@ const PermissionsExplanationCard = ({ compact = false, expanded = false }) => {
 
     const sectionTitleClass = compact
         ? 'text-[11px] text-[var(--color-text-muted)]'
-        : 'text-[11px] text-slate-500';
+        : 'text-[11px] text-[var(--color-text-secondary)]';
     const bodyTextClass = compact
         ? 'text-[12px] leading-5 text-[var(--color-text-secondary)]'
-        : 'text-xs leading-[1.45rem] text-slate-600';
+        : 'text-xs leading-[1.45rem] text-[var(--color-text-secondary)]';
 
     const activeRole = visibleRoles[activeRoleIndex] || visibleRoles[0];
     const totalRoles = visibleRoles.length;
@@ -365,14 +370,14 @@ const PermissionsExplanationCard = ({ compact = false, expanded = false }) => {
         <section
             className={compact
                 ? 'rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-4 shadow-none'
-                : 'rounded-2xl border border-blue-100 bg-white p-4 shadow-sm'}
+                : 'rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-4 shadow-sm'}
             onKeyDown={handleKeyDown}
         >
             <div className="mb-3 flex items-center justify-between gap-3">
                 <h2
                     className={`${compact
                         ? 'text-[16px] text-[var(--color-text-primary)]'
-                        : 'text-base text-slate-950'} font-black`}
+                        : 'text-base text-[var(--color-text-primary)]'} font-black`}
                 >
                     הסבר הרשאות מערכת
                 </h2>
@@ -418,7 +423,7 @@ const PermissionsExplanationCard = ({ compact = false, expanded = false }) => {
                             <h3
                                 className={`${compact
                                     ? 'text-[13px] text-[var(--color-text-primary)]'
-                                    : 'text-sm text-slate-900'} font-black`}
+                                    : 'text-sm text-[var(--color-text-primary)]'} font-black`}
                             >
                                 {activeRole.label}
                             </h3>
@@ -486,14 +491,13 @@ const PermissionsExplanationCard = ({ compact = false, expanded = false }) => {
     );
 };
 
-export const CreateUserPanel = ({
+const CreateUserForm = ({
     initialId = '',
     onCancel,
     onCreated,
-    managementApi = null
+    managementApi: api,
+    onSubmittingChange
 }) => {
-    const fallbackApi = useUserManagement();
-    const api = managementApi || fallbackApi;
     const capabilities = useUserManagementCapabilities(api.options);
     const roleOptions = capabilities.allowedRoles;
     const [personalNumber, setPersonalNumber] = useState(initialId || '');
@@ -503,61 +507,83 @@ export const CreateUserPanel = ({
     const [scope, setScope] = useState({});
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
+    const [fieldErrors, setFieldErrors] = useState({});
+    const submissionPending = useRef(false);
 
-    useEffect(() => { setPersonalNumber(initialId || ''); }, [initialId]);
     useEffect(() => { if (!role && roleOptions[0]?.id) setRole(roleOptions[0].id); }, [role, roleOptions]);
 
-    const handleCreate = async () => {
+    const handleCreate = async (event) => {
+        event?.preventDefault();
+        if (submissionPending.current) return;
         const canonicalScope = buildScope(role, scope, api.options);
-        if (!personalNumber.trim() || !displayName.trim() || !role || !canonicalScope) {
-            setError('יש למלא שם, מספר אישי ותחום הרשאה תקין.');
+        const errors = validateUserCreation({ personalNumber, displayName, email, role, scope: canonicalScope }, api.options.identity);
+        setFieldErrors(errors);
+        setError('');
+        if (Object.keys(errors).length) {
             return;
         }
+        submissionPending.current = true;
         setSubmitting(true);
-        setError('');
+        onSubmittingChange?.(true);
         try {
-            const user = await api.createUser({ personalNumber: personalNumber.trim(), displayName: displayName.trim(), email: email.trim() || undefined, role, scope: canonicalScope });
+            const user = await api.createUser({ personalNumber, displayName: displayName.trim(), email: email.trim() || undefined, role, scope: canonicalScope });
             onCreated?.(user);
         } catch (createError) {
             setError(createError?.message || 'לא ניתן ליצור את המשתמש.');
+            setFieldErrors(createError?.fieldErrors || {});
         } finally {
+            submissionPending.current = false;
             setSubmitting(false);
+            onSubmittingChange?.(false);
         }
     };
 
+    const clearFieldError = (field) => setFieldErrors((current) => ({ ...current, [field]: '' }));
+    const scopeError = fieldErrors.scope || fieldErrors.role || Object.entries(fieldErrors).find(([key]) => key.startsWith('scope.'))?.[1];
+
     return (
-        <div className="flex min-h-0 flex-1 flex-col">
-            <div className="space-y-4 px-1 py-1">
+        <form noValidate onSubmit={handleCreate} className="user-management-surface flex min-h-0 flex-1 flex-col" aria-label="יצירת משתמש חדש" aria-busy={submitting}>
+            <fieldset disabled={submitting} className="space-y-4 px-1 py-1">
                 <div className="grid gap-3 md:grid-cols-2">
-                    <label className="block text-xs font-black text-[var(--color-text-primary)]">שם מלא<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} className="inquiry-input-surface mt-1 h-11 w-full rounded-xl px-3 text-sm font-bold" /></label>
-                    <label className="block text-xs font-black text-[var(--color-text-primary)]">מספר אישי<input value={personalNumber} onChange={(event) => setPersonalNumber(event.target.value)} className="inquiry-input-surface mt-1 h-11 w-full rounded-xl px-3 text-sm font-bold" /></label>
+                    <label className="block text-xs font-black text-[var(--color-text-primary)]">שם מלא<input value={displayName} onChange={(event) => { setDisplayName(event.target.value); clearFieldError('displayName'); }} aria-invalid={Boolean(fieldErrors.displayName)} aria-describedby={fieldErrors.displayName ? 'create-name-error' : undefined} className="inquiry-input-surface mt-1 h-11 w-full rounded-xl px-3 text-sm font-bold" />{fieldErrors.displayName && <span id="create-name-error" role="alert" className="mt-1 block text-red-700 dark:text-red-300">{fieldErrors.displayName}</span>}</label>
+                    <label className="block text-xs font-black text-[var(--color-text-primary)]">מספר אישי<input type="text" dir="ltr" autoComplete="off" value={personalNumber} onChange={(event) => { setPersonalNumber(event.target.value); clearFieldError('personalNumber'); }} aria-invalid={Boolean(fieldErrors.personalNumber)} aria-describedby="create-personal-hint create-personal-error" className="inquiry-input-surface mt-1 h-11 w-full rounded-xl px-3 text-sm font-bold" /><span id="create-personal-hint" className="mt-1 block text-[var(--color-text-muted)]">{personalNumberHint(api.options.identity)}</span>{fieldErrors.personalNumber && <span id="create-personal-error" role="alert" className="mt-1 block text-red-700 dark:text-red-300">{fieldErrors.personalNumber}</span>}</label>
                 </div>
-                <label className="block text-xs font-black text-[var(--color-text-primary)]">דואר אלקטרוני (אופציונלי)<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="inquiry-input-surface mt-1 h-11 w-full rounded-xl px-3 text-sm font-bold" /></label>
+                <label className="block text-xs font-black text-[var(--color-text-primary)]">דואר אלקטרוני (אופציונלי)<input type="email" value={email} onChange={(event) => { setEmail(event.target.value); clearFieldError('email'); }} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? 'create-email-error' : undefined} className="inquiry-input-surface mt-1 h-11 w-full rounded-xl px-3 text-sm font-bold" />{fieldErrors.email && <span id="create-email-error" role="alert" className="mt-1 block text-red-700 dark:text-red-300">{fieldErrors.email}</span>}</label>
                 <RoleScopeForm role={role} setRole={setRole} scope={scope} setScope={setScope} roleOptions={roleOptions} organizationOptions={api.options} compact />
-                {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 dark:border-red-400/25 dark:bg-red-500/10 dark:text-red-300">{error}</div>}
-            </div>
+                {scopeError && <p role="alert" className="text-xs font-bold text-red-700 dark:text-red-300">{scopeError}</p>}
+                {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 dark:border-red-400/25 dark:bg-red-500/10 dark:text-red-300">{error}</div>}
+            </fieldset>
             <div className="mt-auto flex items-center justify-between gap-3 border-t border-[var(--color-border)] px-1 pt-4">
-                <button type="button" onClick={onCancel} className="inquiry-control inline-flex h-11 items-center justify-center rounded-xl px-5 text-[13px] font-black">ביטול</button>
-                <button type="button" onClick={handleCreate} disabled={!personalNumber.trim() || !displayName.trim() || !role || submitting} className="inline-flex h-11 items-center justify-center rounded-xl bg-[var(--color-primary)] px-5 text-[13px] font-black text-white disabled:cursor-not-allowed disabled:opacity-60">{submitting ? 'שומר...' : 'צור משתמש'}</button>
+                <button type="button" disabled={submitting} onClick={onCancel} className="inquiry-control inline-flex h-11 items-center justify-center rounded-xl px-5 text-[13px] font-black disabled:opacity-60">ביטול</button>
+                <button type="submit" disabled={submitting || !capabilities.canCreateUsers || !api.options.identity?.personalNumberPattern} className="inline-flex h-11 items-center justify-center rounded-xl bg-[var(--color-primary)] px-5 text-[13px] font-black text-[var(--user-action-text)] disabled:cursor-not-allowed disabled:opacity-60">{submitting ? 'שומר...' : 'צור משתמש'}</button>
             </div>
-        </div>
+        </form>
     );
 };
+
+const StandaloneCreateUserPanel = (props) => {
+    const api = useUserManagement();
+    return <CreateUserForm {...props} managementApi={api} />;
+};
+
+export const CreateUserPanel = (props) => props.managementApi
+    ? <CreateUserForm {...props} />
+    : <StandaloneCreateUserPanel {...props} />;
 const UserCard = ({ user, onOpen }) => (
-    <article className="rounded-2xl border border-blue-100 bg-white p-3 text-center shadow-sm">
+    <article className="rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-3 text-center shadow-sm">
         <span className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-blue-500"><Icon name="user" className="h-5 w-5" /></span>
-        <h3 className="text-base font-black text-slate-950">{user.name}</h3>
-        <p className="text-xs font-bold text-slate-500">מזהה: {user.personalNumberMasked || user.id}</p>
+        <h3 className="text-base font-black text-[var(--color-text-primary)]">{user.name}</h3>
+        <p className="text-xs font-bold text-[var(--color-text-secondary)]">מזהה: <bdi>{user.personalNumber || user.id}</bdi></p>
         <div className="mt-2 flex justify-center gap-1.5">
-            <span className={`rounded-lg px-2 py-1 text-xs font-black ${user.status === 'active' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}`}>{user.status === 'active' ? 'פעיל' : 'מושבת'}</span>
+            <span className={`rounded-lg px-2 py-1 text-xs font-black ${user.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>{user.status === 'active' ? 'פעיל' : 'מושבת'}</span>
             <span className="rounded-lg bg-blue-50 px-2 py-1 text-xs font-black text-blue-700">{roleLabels[user.primaryRole] || user.primaryScope?.roleLabel || 'ללא תפקיד'}</span>
         </div>
-        <p className="mt-2 min-h-[24px] text-xs font-bold text-slate-500">{scopeLabel(user.primaryScope)}</p>
-        <button type="button" onClick={() => onOpen(user.id)} className="mt-3 h-9 w-full rounded-lg bg-blue-600 px-3 text-xs font-black text-white">ניהול משתמש</button>
+        <p className="mt-2 min-h-[24px] text-xs font-bold text-[var(--color-text-secondary)]">{scopeLabel(user.primaryScope)}</p>
+        <button type="button" onClick={() => onOpen(user.id)} className="mt-3 h-9 w-full rounded-lg bg-[var(--color-primary)] px-3 text-xs font-black text-[var(--user-action-text)]">ניהול משתמש</button>
     </article>
 );
 
-export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = false }) => {
+export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onBusyChange, compact = false }) => {
     const initialRole = user.primaryRole || roleOptions[0]?.id || '';
     const [assignmentRole, setAssignmentRole] = useState(initialRole);
     const [assignmentScope, setAssignmentScope] = useState(user.primaryScope || {});
@@ -566,6 +592,10 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
     const [busyAction, setBusyAction] = useState('');
     const [operationError, setOperationError] = useState('');
     const [operationSuccess, setOperationSuccess] = useState('');
+    const [deletionPreview, setDeletionPreview] = useState(null);
+    const [deletionError, setDeletionError] = useState('');
+    const [deleteNeedsRefresh, setDeleteNeedsRefresh] = useState(false);
+    const actionPending = useRef(false);
 
     useEffect(() => {
         setDisplayName(user.name || '');
@@ -579,10 +609,10 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
 
     const sectionClass = compact
         ? 'rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-4 shadow-none'
-        : 'rounded-2xl border border-blue-100 bg-white p-4 shadow-sm';
+        : 'rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-4 shadow-sm';
     const assignmentCardClass = compact
         ? 'rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-muted)]/45 p-3'
-        : 'rounded-xl border border-blue-100 bg-blue-50/35 p-3';
+        : 'rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] p-3';
 
     const memberships = Array.isArray(user.memberships) && user.memberships.length
         ? user.memberships
@@ -593,14 +623,16 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
 
     const managementPermissions = api.options?.permissions || {};
     const canEditProfile = managementPermissions.canEditUserProfile !== false;
-    const canSetUserActive = managementPermissions.canSetUserActive !== false;
+    const canDeleteUsers = Boolean(managementPermissions.canDeleteUsers);
     const canManageMemberships = managementPermissions.canManageMemberships !== false;
     const roomManagerOnly = Boolean(managementPermissions.roomManagerOnly);
 
     const runAction = async (actionName, successMessage, operation) => {
-        if (busyAction) return null;
+        if (actionPending.current) return null;
 
+        actionPending.current = true;
         setBusyAction(actionName);
+        onBusyChange?.(true);
         setOperationError('');
         setOperationSuccess('');
 
@@ -615,7 +647,9 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
             );
             return null;
         } finally {
+            actionPending.current = false;
             setBusyAction('');
+            onBusyChange?.(false);
         }
     };
 
@@ -736,43 +770,61 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
         );
     };
 
-    const handleToggleActive = () => {
-        if (!canSetUserActive) {
+    const handleDeletionPreview = async () => {
+        if (!canDeleteUsers) {
             setOperationSuccess('');
-            setOperationError(
-                'הרשאה זו מאפשרת ניהול שיוכי חדר בלבד ואינה מאפשרת השבתה או הפעלה של משתמשים.'
-            );
+            setOperationError('אין לך הרשאה למחיקת משתמשים לצמיתות.');
             return;
         }
+        const preview = await runAction('delete-preview', '', async () => {
+            try {
+                const next = await api.deletionPreview(user.id);
+                if (next?.userId !== user.id || !next.confirmationToken) throw new Error('לא ניתן לקבל אישור מחיקה עדכני עבור המשתמש. יש לרענן ולנסות שוב.');
+                return next;
+            } catch (error) {
+                if (deletionPreview) setDeletionError(error.message);
+                throw error;
+            }
+        });
+        if (preview) {
+            setDeletionPreview(preview);
+            setDeletionError('');
+            setDeleteNeedsRefresh(false);
+        }
+    };
 
-        const nextActive = user.status !== 'active';
-
-        if (
-            !nextActive
-            && typeof window !== 'undefined'
-            && !window.confirm(
-                'להשבית את המשתמש? ההשבתה מסירה ממנו גישה למערכת אך שומרת את הרשומה לצורכי ביקורת.'
-            )
-        ) return;
-
-        runAction(
-            'active',
-            nextActive
-                ? 'המשתמש הופעל בהצלחה.'
-                : 'המשתמש הושבת בהצלחה.',
-            () => api.setUserActive(user.id, nextActive)
-        );
+    const handlePermanentDelete = async () => {
+        if (actionPending.current || !deletionPreview || deleteNeedsRefresh) return;
+        actionPending.current = true;
+        setBusyAction('delete');
+        onBusyChange?.(true);
+        setDeletionError('');
+        try {
+            const result = await api.deleteUser(deletionPreview.userId, deletionPreview.confirmationToken);
+            setDeletionPreview(null);
+            notifySuccess(`המשתמש נמחק לצמיתות. הוסרו ${result.counts?.activeAssignments ?? 0} שיוכי משימות; הפניות וההיסטוריה נשמרו.`);
+            (onDeleted || onBack)?.(result);
+        } catch (error) {
+            setDeletionError(error?.message || 'המחיקה לא אושרה. יש לבדוק את החיבור ולנסות שוב.');
+            if (error?.code === 'USER_DELETE_STALE_CONFIRMATION' || error?.status === 428 || error?.status === 403) setDeleteNeedsRefresh(true);
+        } finally {
+            actionPending.current = false;
+            setBusyAction('');
+            onBusyChange?.(false);
+        }
     };
 
     return (
-        <div className={`h-full overflow-y-auto ${compact ? '' : 'p-3'}`} dir="rtl">
+        <div className={`user-management-surface h-full overflow-y-auto ${compact ? '' : 'p-3'}`} dir="rtl">
+            {deletionPreview && <DeleteUserDialog preview={deletionPreview} pending={Boolean(busyAction)} error={deletionError} needsRefresh={deleteNeedsRefresh} onCancel={() => { if (!actionPending.current) setDeletionPreview(null); }} onRefresh={handleDeletionPreview} onConfirm={handlePermanentDelete} />}
             <div className={`mx-auto flex w-full flex-col gap-3 ${compact ? '' : 'max-w-[1160px]'}`}>
                 {onBack && (
                     <button type="button"
+                        disabled={Boolean(busyAction)}
                         onClick={onBack}
                         className={`${compact
                             ? 'inquiry-control h-10 rounded-xl px-4 text-[12px] font-black text-[var(--color-text-secondary)]'
-                            : 'w-fit rounded-lg border border-blue-100 bg-white px-2.5 py-1.5 text-[11px] font-black text-slate-700'}`}
+                            : 'w-fit rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] px-2.5 py-1.5 text-[11px] font-black text-[var(--color-text-secondary)]'}`}
                     >
                         חזרה לניהול משתמשים
                     </button>
@@ -790,7 +842,7 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
 
                 {roomManagerOnly && (
                     <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-800 dark:border-blue-400/25 dark:bg-blue-500/10 dark:text-blue-200">
-                        מנהל חדר יכול להוסיף או להסיר משתמשי חדר רק בחדרים שבתחום סמכותו. פרטי המשתמש, סטטוס המשתמש ושדות שמחוץ לתחום נעולים.
+                        מנהל חדר יכול לנהל שיוכים רק בחדרים שבתחום סמכותו. מחיקה לצמיתות דורשת בדיקת כל תחומי החשבון בשרת; פרטי המשתמש ושדות שמחוץ לתחום נעולים.
                     </div>
                 )}
 
@@ -801,11 +853,11 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
                                 <Icon name="user" className="h-5 w-5" />
                             </span>
                             <div>
-                                <h1 className={`${compact ? 'text-xl text-[var(--color-text-primary)]' : 'text-lg text-slate-950'} font-black`}>{user.name}</h1>
-                                <p className={`${compact ? 'text-[12px] text-[var(--color-text-muted)]' : 'text-xs text-slate-500'} font-bold`}>
-                                    מזהה: {user.personalNumberMasked || user.id}
+                                <h1 className={`${compact ? 'text-xl text-[var(--color-text-primary)]' : 'text-lg text-[var(--color-text-primary)]'} font-black`}>{user.name}</h1>
+                                <p className={`${compact ? 'text-[12px] text-[var(--color-text-muted)]' : 'text-xs text-[var(--color-text-secondary)]'} font-bold`}>
+                                    מזהה: <bdi>{user.personalNumber || user.id}</bdi>
                                 </p>
-                                <p className={`${compact ? 'text-[12px] text-[var(--color-text-muted)]' : 'text-xs text-slate-500'} font-bold`}>
+                                <p className={`${compact ? 'text-[12px] text-[var(--color-text-muted)]' : 'text-xs text-[var(--color-text-secondary)]'} font-bold`}>
                                     {memberships.length} שיוכים פעילים
                                 </p>
                             </div>
@@ -813,20 +865,12 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
 
                         <button
                             type="button"
-                            disabled={Boolean(busyAction) || !canSetUserActive}
-                            onClick={handleToggleActive}
-                            title={!canSetUserActive ? 'אין הרשאה לשנות את סטטוס המשתמש' : undefined}
-                            className={`rounded-lg px-2.5 py-1.5 text-[11px] font-black disabled:cursor-not-allowed disabled:opacity-50 ${
-                                user.status === 'active'
-                                    ? 'bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-300'
-                                    : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300'
-                            }`}
+                            disabled={Boolean(busyAction) || !canDeleteUsers}
+                            onClick={handleDeletionPreview}
+                            title={!canDeleteUsers ? 'אין הרשאה למחיקת משתמשים לצמיתות' : undefined}
+                            className="rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] font-black text-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-red-500/10 dark:text-red-300"
                         >
-                            {busyAction === 'active'
-                                ? 'שומר...'
-                                : user.status === 'active'
-                                    ? 'השבת משתמש'
-                                    : 'הפעל משתמש'}
+                            {busyAction === 'delete-preview' ? 'בודק אפשרות מחיקה...' : 'מחק משתמש לצמיתות'}
                         </button>
                     </div>
 
@@ -857,7 +901,7 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
                         disabled={Boolean(busyAction) || !canEditProfile}
                         onClick={handleProfileSave}
                         title={!canEditProfile ? 'אין הרשאה לערוך פרטי משתמש' : undefined}
-                        className="mt-3 rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[12px] font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+                        className="mt-3 rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[12px] font-black text-[var(--user-action-text)] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         {busyAction === 'profile' ? 'שומר...' : 'שמור פרטי משתמש'}
                     </button>
@@ -867,8 +911,8 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
                     <div className="space-y-3">
                         <section className={sectionClass}>
                             <div className="mb-3">
-                                <h2 className={`${compact ? 'text-[16px] text-[var(--color-text-primary)]' : 'text-base text-slate-950'} font-black`}>שיוך משתמש</h2>
-                                <p className={`${compact ? 'text-[var(--color-text-muted)]' : 'text-slate-500'} mt-1 text-[11px] font-bold`}>
+                                <h2 className={`${compact ? 'text-[16px] text-[var(--color-text-primary)]' : 'text-base text-[var(--color-text-primary)]'} font-black`}>שיוך משתמש</h2>
+                                <p className={`${compact ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text-secondary)]'} mt-1 text-[11px] font-bold`}>
                                     כל שמירה מוסיפה שיוך נוסף ואינה מחליפה את השיוכים הקיימים. משתמש יכול להיות משויך למספר חדרים או תחומים, בכפוף להרשאות המנהל המחובר.
                                 </p>
                             </div>
@@ -887,7 +931,7 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
                                 type="button"
                                 disabled={Boolean(busyAction) || !roleOptions.length || !canManageMemberships}
                                 onClick={handleAddAssignment}
-                                className="mt-3 rounded-lg bg-blue-600 px-3 py-2 text-[12px] font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+                                className="mt-3 rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[12px] font-black text-[var(--user-action-text)] disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {busyAction === 'assignment'
                                     ? 'מוסיף...'
@@ -896,10 +940,10 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
 
                             <div className="mt-4 border-t border-[var(--color-border)] pt-4">
                                 <div className="mb-3 flex items-center justify-between gap-3">
-                                    <h3 className={`${compact ? 'text-[var(--color-text-primary)]' : 'text-slate-900'} text-[13px] font-black`}>
+                                    <h3 className={`${compact ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-primary)]'} text-[13px] font-black`}>
                                         שיוכים קיימים
                                     </h3>
-                                    <span className={`${compact ? 'text-[var(--color-text-muted)]' : 'text-slate-500'} text-[10px] font-bold`}>
+                                    <span className={`${compact ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text-secondary)]'} text-[10px] font-bold`}>
                                         {memberships.length} שיוכים פעילים
                                     </span>
                                 </div>
@@ -938,7 +982,7 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
                                                                 type="button"
                                                                 disabled={Boolean(busyAction)}
                                                                 onClick={() => handleRemoveAssignment(membership)}
-                                                                className="rounded-md bg-red-50 px-2 py-1 text-[10px] font-black text-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-red-500/10 dark:text-red-300"
+                                                                className="rounded-md bg-red-50 px-2 py-1 text-[10px] font-black text-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-red-500/10 dark:text-red-300"
                                                             >
                                                                 {busyAction === `remove-${membership.id}`
                                                                     ? 'מסיר...'
@@ -949,18 +993,18 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
 
                                                     <div className="grid gap-2 sm:grid-cols-2">
                                                         <div>
-                                                            <span className={`${compact ? 'text-[var(--color-text-muted)]' : 'text-slate-500'} block text-[10px] font-bold`}>
+                                                            <span className={`${compact ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text-secondary)]'} block text-[10px] font-bold`}>
                                                                 רמת הרשאה
                                                             </span>
-                                                            <strong className={`${compact ? 'text-[var(--color-text-primary)]' : 'text-slate-900'} mt-0.5 block text-[12px]`}>
+                                                            <strong className={`${compact ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-primary)]'} mt-0.5 block text-[12px]`}>
                                                                 {membership.roleLabel || roleLabels[membership.role] || membership.role}
                                                             </strong>
                                                         </div>
                                                         <div>
-                                                            <span className={`${compact ? 'text-[var(--color-text-muted)]' : 'text-slate-500'} block text-[10px] font-bold`}>
+                                                            <span className={`${compact ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text-secondary)]'} block text-[10px] font-bold`}>
                                                                 תחום הרשאה
                                                             </span>
-                                                            <strong className={`${compact ? 'text-[var(--color-text-primary)]' : 'text-slate-900'} mt-0.5 block text-[12px]`}>
+                                                            <strong className={`${compact ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-primary)]'} mt-0.5 block text-[12px]`}>
                                                                 {scopeLabel(membership)}
                                                             </strong>
                                                         </div>
@@ -972,7 +1016,7 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
                                 ) : (
                                     <div className={`${compact
                                         ? 'border-[var(--color-border)] bg-[var(--color-surface-muted)]/30 text-[var(--color-text-muted)]'
-                                        : 'border-blue-100 bg-blue-50/30 text-slate-500'} rounded-xl border border-dashed px-3 py-4 text-center text-[11px] font-bold`}>
+                                        : 'border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] text-[var(--color-text-secondary)]'} rounded-xl border border-dashed px-3 py-4 text-center text-[11px] font-bold`}>
                                         אין למשתמש שיוכים פעילים.
                                     </div>
                                 )}
@@ -990,10 +1034,12 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, compact = fals
 };
 
 const UserManagementPage = () => {
+    const canReviewRequests = useSessionStore((state) => Boolean(state.capabilities.reviewAccessRequests));
     const navigate = useSessionStore((state) => state.navigate);
     const api = useUserManagement();
     const capabilities = useUserManagementCapabilities(api.options);
     const [creating, setCreating] = useState(false);
+    const [creationPending, setCreationPending] = useState(false);
     const [selectedUserId, setSelectedUserId] = useState(null);
     const selectedUser = api.users.find((user) => user.id === selectedUserId);
 
@@ -1002,8 +1048,9 @@ const UserManagementPage = () => {
     }
 
     return (
-        <div className="flex h-full min-h-0 flex-col p-6 wave-bg" dir="rtl">
-            <div className="mb-3 flex shrink-0 items-center justify-start">
+        <div className="user-management-surface flex h-full min-h-0 flex-col p-6 wave-bg" dir="rtl">
+            <div className="mb-3 flex shrink-0 flex-wrap items-center justify-start gap-2">
+                {canReviewRequests && <button type="button" onClick={() => navigate('access_requests')} className="inquiry-control h-10 rounded-xl px-4 text-xs font-black">ניהול בקשות גישה</button>}
                 <button
                     type="button"
                     onClick={() => navigate('hierarchy')}
@@ -1014,14 +1061,14 @@ const UserManagementPage = () => {
                 </button>
             </div>
 
-            <header className="mb-4 flex shrink-0 items-end justify-between border-b border-gray-200 pb-4">
+            <header className="mb-4 flex shrink-0 items-end justify-between border-b border-[var(--color-border-strong)] pb-4">
                 <div>
                     <h1 className="mb-1 text-[26px] font-black tracking-tight text-[#1E3A8A]">ניהול משתמשי הסביבה</h1>
                     <p className="text-sm font-bold text-[#1E4DB7]">יצירת מנהלי מערכת ושיוך הרשאות לפי היררכיית הסביבה.</p>
                 </div>
                 <div className="flex w-[460px] gap-2">
-                    <input value={api.query} onChange={(event) => api.setQuery(event.target.value)} className="h-10 flex-1 rounded-full border border-gray-200 bg-white px-4 text-sm font-bold shadow-sm outline-none" placeholder="חיפוש לפי שם או מספר אישי" />
-                    <button type="button" onClick={api.search} className="rounded-full bg-blue-600 px-5 text-sm font-black text-white">חפש</button>
+                    <PersonalNumberSearchInput mixed value={api.query} onValueChange={api.setQuery} className="h-10 flex-1 rounded-full border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] px-4 text-sm font-bold shadow-sm outline-none" placeholder="חיפוש לפי שם או מספר אישי" aria-label="חיפוש לפי שם או מספר אישי" />
+                    <button type="button" onClick={api.search} className="rounded-full bg-[var(--color-primary)] px-5 text-sm font-black text-[var(--user-action-text)]">חפש</button>
                 </div>
             </header>
             {api.searched && api.query && !api.filteredUsers.length && (
@@ -1034,35 +1081,36 @@ const UserManagementPage = () => {
                     <button type="button" onClick={api.retry} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs">ניסיון נוסף</button>
                 </div>
             )}
-            {api.status === 'loading' && <div className="mb-4 text-sm font-bold text-slate-500">טוען משתמשים ממסד הנתונים…</div>}
+            {api.status === 'loading' && <div className="mb-4 text-sm font-bold text-[var(--color-text-secondary)]">טוען משתמשים ממסד הנתונים…</div>}
             <div className="min-h-0 flex-1 overflow-y-auto pb-4">
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                     {capabilities.canCreateUsers && (
-                        <button type="button" onClick={() => setCreating(true)} className="flex min-h-[154px] flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#CBD5E1] bg-transparent p-4 text-center transition hover:border-[#1E4DB7] hover:bg-white">
-                            <span className="mb-2 flex h-10 w-10 items-center justify-center rounded-full border bg-white"><Icon name="plus" className="h-5 w-5 text-blue-600" /></span>
-                            <span className="text-base font-black text-slate-800">צור משתמש חדש</span>
+                        <button type="button" onClick={() => setCreating(true)} className="flex min-h-[154px] flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#CBD5E1] bg-transparent p-4 text-center transition hover:border-[#1E4DB7] hover:bg-[var(--color-surface-raised)]">
+                            <span className="mb-2 flex h-10 w-10 items-center justify-center rounded-full border bg-[var(--color-surface-raised)]"><Icon name="plus" className="h-5 w-5 text-blue-600" /></span>
+                            <span className="text-base font-black text-[var(--color-text-primary)]">צור משתמש חדש</span>
                         </button>
                     )}
                     {api.filteredUsers.map((user) => <UserCard key={user.id} user={user} onOpen={setSelectedUserId} />)}
                 </div>
                 {api.pagination.totalPages > 1 && (
                     <nav className="mt-4 flex items-center justify-center gap-3" aria-label="עימוד משתמשים">
-                        <button type="button" disabled={!api.pagination.hasPrevious || api.status === 'loading'} onClick={() => api.goToPage(api.page - 1)} className="h-9 rounded-xl border border-blue-100 bg-white px-4 text-xs font-black text-slate-700 disabled:opacity-40">הקודם</button>
-                        <span className="text-xs font-black text-slate-600">עמוד {api.pagination.page} מתוך {api.pagination.totalPages}</span>
-                        <button type="button" disabled={!api.pagination.hasNext || api.status === 'loading'} onClick={() => api.goToPage(api.page + 1)} className="h-9 rounded-xl border border-blue-100 bg-white px-4 text-xs font-black text-slate-700 disabled:opacity-40">הבא</button>
+                        <button type="button" disabled={!api.pagination.hasPrevious || api.status === 'loading'} onClick={() => api.goToPage(api.page - 1)} className="h-9 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] px-4 text-xs font-black text-[var(--color-text-secondary)] disabled:opacity-40">הקודם</button>
+                        <span className="text-xs font-black text-[var(--color-text-secondary)]">עמוד {api.pagination.page} מתוך {api.pagination.totalPages}</span>
+                        <button type="button" disabled={!api.pagination.hasNext || api.status === 'loading'} onClick={() => api.goToPage(api.page + 1)} className="h-9 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] px-4 text-xs font-black text-[var(--color-text-secondary)] disabled:opacity-40">הבא</button>
                     </nav>
                 )}
             </div>
             {creating && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 p-4" dir="rtl">
-                    <div className="w-full max-w-2xl rounded-3xl bg-white p-5 shadow-2xl">
+                    <div className="w-full max-w-2xl rounded-3xl bg-[var(--color-surface-raised)] p-5 shadow-2xl">
                         <div className="mb-4 flex items-center justify-between">
-                            <button type="button" onClick={() => setCreating(false)} className="flex h-8 w-8 items-center justify-center rounded-xl border border-blue-100 text-slate-400"><Icon name="close" className="h-4 w-4" /></button>
-                            <h2 className="text-lg font-black text-slate-950">צור משתמש חדש</h2>
+                            <button type="button" disabled={creationPending} aria-label="סגירת טופס יצירה" onClick={() => setCreating(false)} className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--color-border-strong)] text-[var(--color-text-secondary)] disabled:opacity-50"><Icon name="close" className="h-4 w-4" /></button>
+                            <h2 className="text-lg font-black text-[var(--color-text-primary)]">צור משתמש חדש</h2>
                         </div>
                         <CreateUserPanel
                             initialId={api.query}
                             managementApi={api}
+                            onSubmittingChange={setCreationPending}
                             onCancel={() => setCreating(false)}
                             onCreated={(user) => {
                                 setCreating(false);
@@ -1077,5 +1125,3 @@ const UserManagementPage = () => {
 };
 
 export default UserManagementPage;
-
-

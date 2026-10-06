@@ -1,11 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import Icon from '../../../components/common/Icon.jsx';
 import { Drawer, MetricCard, StatusBadge, SuperAdminCard } from './SuperAdminPrimitives.jsx';
 
 const severityLabel = { critical: 'קריטי', warning: 'אזהרה', info: 'מידע', success: 'תקין' };
 
 const SystemControlTab = ({ data }) => {
-    const [lastScan, setLastScan] = useState('היום, 08:30');
     const [severity, setSeverity] = useState('all');
     const [category, setCategory] = useState('all');
     const [drawerItem, setDrawerItem] = useState(null);
@@ -24,8 +22,7 @@ const SystemControlTab = ({ data }) => {
 
     return (
         <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
-            <div className="grid shrink-0 gap-3 md:grid-cols-5">
-                <MetricCard title="זמן סריקה אחרונה" value={lastScan.split(',')[1]?.trim() || '08:30'} subtitle={lastScan.split(',')[0]} icon="shield" tone="primary" />
+            <div className="grid shrink-0 gap-3 md:grid-cols-4">
                 <MetricCard title="תקלות קריטיות" value={critical} subtitle="דורש טיפול" icon="alertTriangle" tone="danger" />
                 <MetricCard title="אזהרות" value={warning} subtitle="למעקב" icon="info" tone="warning" />
                 <MetricCard title="בדיקות מידע" value={info} subtitle="מידע" icon="database" tone="primary" />
@@ -34,7 +31,7 @@ const SystemControlTab = ({ data }) => {
 
             <SuperAdminCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] p-3">
-                    <button type="button" onClick={() => setLastScan('היום, 08:31')} className="inquiry-control h-9 rounded-lg px-3 text-[12px] font-black"><Icon name="refresh" className="h-4 w-4" /> הרץ בדיקות</button>
+                    <p className="text-[12px] font-bold text-[var(--color-text-secondary)]">תמונת מצב לקריאה בלבד — הממצאים משקפים את הנתונים בהיקף הנבחר.</p>
                     <div className="flex flex-wrap gap-2">
                         <select value={severity} onChange={(event) => setSeverity(event.target.value)} className="inquiry-input-surface h-9 rounded-lg px-3 text-[12px] font-bold"><option value="all">כל החומרות</option><option value="critical">קריטי</option><option value="warning">אזהרה</option><option value="info">מידע</option><option value="success">תקין</option></select>
                         <select value={category} onChange={(event) => setCategory(event.target.value)} className="inquiry-input-surface h-9 rounded-lg px-3 text-[12px] font-bold">{categories.map((item) => <option key={item} value={item}>{item === 'all' ? 'כל הקטגוריות' : item}</option>)}</select>
@@ -61,7 +58,7 @@ const SystemControlTab = ({ data }) => {
                     <div className="rounded-xl bg-[var(--color-surface-muted)] p-3"><b>ישות מושפעת:</b> {drawerItem?.entity}</div>
                     <div className="rounded-xl bg-[var(--color-surface-muted)] p-3"><b>ערך צפוי:</b> שיוך מנהל/מטפל תקין</div>
                     <div className="rounded-xl bg-[var(--color-surface-muted)] p-3"><b>ערך מזוהה:</b> {drawerItem?.title}</div>
-                    <button type="button" className="h-9 rounded-lg bg-[var(--color-primary)] px-4 text-[12px] font-black text-white">{drawerItem?.action}</button>
+                    <p className="rounded-xl bg-[var(--color-surface-muted)] p-3">ממצא לידיעה. אין פעולת תיקון מתוך מסך זה.</p>
                 </div>
             </Drawer>
         </div>

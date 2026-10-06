@@ -1,17 +1,60 @@
 const { spawn } = require('node:child_process');
 const { createServer: createHttpServer } = require('node:http');
 const { createServer: createNetServer } = require('node:net');
+const { readFileSync } = require('node:fs');
 const path = require('node:path');
+const { MongoClient } = require('mongoose').mongo;
 const { exportJWK, generateKeyPair, SignJWT } = require('jose');
 const { io: createSocketClient } = require('socket.io-client');
 
 const projectRoot = path.resolve(__dirname, '..');
 const approvedOrigin = 'http://localhost:5173';
 const deniedOrigin = 'https://denied.example.invalid';
-const mongodbUri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/?replicaSet=rs0';
+const mongodbUri = process.env.TEST_MONGODB_URI;
 
 const assert = (condition, message) => {
     if (!condition) throw new Error(message);
+};
+
+// Do not import the testDatabase fixture: its module initialization establishes
+// fixture ALS/model registrations. This standalone smoke process only needs the
+// same explicit fresh-replica ownership contract, before any service can write.
+const assertOwnedSmokeDatabase = () => {
+    assert(process.env.NODE_ENV === 'test' && mongodbUri && process.env.TAMAR_TEST_OWNERSHIP,
+        'Smoke requires NODE_ENV=test, explicit TEST_MONGODB_URI and TAMAR_TEST_OWNERSHIP; no database fallback is allowed');
+    const owner = JSON.parse(readFileSync(process.env.TAMAR_TEST_OWNERSHIP, 'utf8'));
+    const uri = new URL(mongodbUri);
+    assert(uri.protocol === 'mongodb:' && uri.hostname === '127.0.0.1'
+        && Number(uri.port) > 0 && Number(uri.port) !== 27017
+        && owner.uri === mongodbUri && Number(uri.port) === owner.port
+        && uri.searchParams.get('replicaSet') === owner.replicaSet
+        && typeof owner.replicaSet === 'string' && owner.replicaSet.startsWith('migration_')
+        && owner.emptyApplicationDatabases === true && typeof owner.dbPath === 'string' && owner.dbPath.length > 0
+        && Number.isInteger(owner.mongoPid) && owner.mongoPid > 0
+        && Number.isInteger(owner.ownerPid) && owner.ownerPid > 0,
+    'Refusing smoke without matching ownership of a freshly created isolated replica');
+    return owner;
+};
+
+const verifyOwnedSmokeReplica = async (owner) => {
+    const client = new MongoClient(mongodbUri, { serverSelectionTimeoutMS: 8000, maxPoolSize: 1 });
+    try {
+        await client.connect();
+        const admin = client.db('admin');
+        const hello = await admin.command({ hello: 1 });
+        assert(hello.setName === owner.replicaSet && hello.isWritablePrimary,
+            'Owned smoke replica identity mismatch');
+        const options = await admin.command({ getCmdLineOpts: 1 });
+        const configuredReplicaSets = [options.parsed?.replication?.replSetName, options.parsed?.replication?.replSet]
+            .filter(value => value !== undefined);
+        assert(options.parsed?.net?.port === owner.port
+            && configuredReplicaSets.length > 0 && configuredReplicaSets.every(value => value === owner.replicaSet)
+            && typeof options.parsed?.storage?.dbPath === 'string'
+            && path.resolve(options.parsed.storage.dbPath) === path.resolve(owner.dbPath),
+        'Owned smoke replica process configuration mismatch');
+    } finally {
+        await client.close();
+    }
 };
 
 const getAvailablePort = () => new Promise((resolve, reject) => {
@@ -174,6 +217,8 @@ const waitForExit = (child, timeoutMs = 12_000) => new Promise((resolve, reject)
 });
 
 const main = async () => {
+    const owner = assertOwnedSmokeDatabase();
+    await verifyOwnedSmokeReplica(owner);
     const identityProvider = await createLocalIdentityProvider();
     const accessToken = await identityProvider.signAccessToken();
     const port = await getAvailablePort();
@@ -184,7 +229,7 @@ const main = async () => {
         PORT: String(port),
         CLIENT_ORIGINS: approvedOrigin,
         MONGODB_URI: mongodbUri,
-        MONGODB_DATABASE: 'tamar_test',
+        MONGODB_DATABASE: 'tamar_management',
         LOG_LEVEL: 'info',
         AUTH_MODE: 'access_token',
         SSO_ISSUER: identityProvider.issuer,
@@ -199,7 +244,7 @@ const main = async () => {
         SSO_PERSONAL_NUMBER_PATTERN: '^[0-9]{9}$',
         AUTH_CLOCK_TOLERANCE_SECONDS: '0',
         AUTH_TOKEN_MAX_LENGTH: '16384',
-        IDENTITY_LOOKUP_HMAC_KEY: 'phase2b-smoke-only-hmac-key-with-32-bytes-minimum'
+        IDENTITY_SIGNING_KEY: 'phase2b-smoke-only-hmac-key-with-32-bytes-minimum'
     };
 
     Object.assign(process.env, smokeEnvironment);
@@ -212,6 +257,7 @@ const main = async () => {
     const child = spawn(process.execPath, ['src/server.js'], {
         cwd: projectRoot,
         env: smokeEnvironment,
+        windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe', 'ipc']
     });
     let stdout = '';

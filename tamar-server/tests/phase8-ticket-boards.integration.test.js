@@ -28,7 +28,7 @@ after(dropAndDisconnectTestDatabase);
 test('category model is shared, scoped, normalized and protected by focused indexes', async () => {
     const data = await createPhase7aFixture(services, 'category-model');
     const category = await services.tickets.boardCategoryService.create(
-        data.users.sourceUser._id, data.rooms.a._id, 'OPEN',
+        data.users.sourceManager._id, data.rooms.a._id, 'OPEN',
         { name: '  דחוף   מאוד ', normalizedName: 'ignored', description: 'לטיפול', color: '#1A2B3C' }
     );
     assert.equal(category.name, 'דחוף מאוד');
@@ -36,7 +36,7 @@ test('category model is shared, scoped, normalized and protected by focused inde
     const stored = await TicketBoardCategory.findById(category.id).lean();
     assert.equal(stored.normalizedName, 'דחוף מאוד');
     assert.equal(stored.isActive, true);
-    assert.equal(stored.createdBy.toString(), data.users.sourceUser._id.toString());
+    assert.equal(stored.createdBy.toString(), data.users.sourceManager._id.toString());
     assert.equal(stored.userId, undefined);
     const names = TicketBoardCategory.schema.indexes().map(([, options]) => options.name);
     assert.ok(names.includes('uniq_active_board_category_name'));
@@ -47,7 +47,7 @@ test('category model is shared, scoped, normalized and protected by focused inde
         (error) => error.code === 'BOARD_CATEGORY_DUPLICATE'
     );
     const otherBoard = await services.tickets.boardCategoryService.create(
-        data.users.sourceUser._id, data.rooms.a._id, 'CLOSED',
+        data.users.sourceManager._id, data.rooms.a._id, 'CLOSED',
         { name: 'דחוף מאוד', normalizedName: 'ignored', description: null, color: null }
     );
     assert.equal(otherBoard.boardType, 'CLOSED');
@@ -57,7 +57,7 @@ test('category lifecycle uses optimistic concurrency and remains visible to Room
     const data = await createPhase7aFixture(services, 'category-lifecycle');
     const events = [];
     services.tickets.boardRealtimePublisher.io = { to: (rooms) => ({ emit: (event, payload) => events.push({ rooms, event, payload }) }) };
-    const created = await services.tickets.boardCategoryService.create(data.users.sourceUser._id, data.rooms.a._id, 'OPEN', {
+    const created = await services.tickets.boardCategoryService.create(data.users.sourceManager._id, data.rooms.a._id, 'OPEN', {
         name: 'בדיקות', normalizedName: 'ignored', description: null, color: '#3366FF'
     });
     const managerList = await services.tickets.boardCategoryService.list(
@@ -65,11 +65,11 @@ test('category lifecycle uses optimistic concurrency and remains visible to Room
     );
     assert.equal(managerList.items[0].id, created.id);
     await assert.rejects(
-        services.tickets.boardCategoryService.update(data.users.sourceUser._id, data.rooms.a._id, 'OPEN', created.id, 9, { description: 'חדש' }),
+        services.tickets.boardCategoryService.update(data.users.sourceManager._id, data.rooms.a._id, 'OPEN', created.id, 9, { description: 'חדש' }),
         (error) => error.code === 'BOARD_CATEGORY_VERSION_CONFLICT'
     );
     const updated = await services.tickets.boardCategoryService.update(
-        data.users.sourceUser._id, data.rooms.a._id, 'OPEN', created.id, 1, { description: 'חדש' }
+        data.users.sourceManager._id, data.rooms.a._id, 'OPEN', created.id, 1, { description: 'חדש' }
     );
     assert.equal(updated.version, 2);
     const archived = await services.tickets.boardCategoryService.archive(
@@ -93,7 +93,7 @@ test('virtual state persists only on effective mutation and pin/category state i
     const ticketBefore = await Ticket.findById(data.ticket.id).lean();
     const historyBefore = await TicketHistory.countDocuments({ ticketId: data.ticket.id });
     const category = await services.tickets.boardCategoryService.create(
-        data.users.sourceUser._id, data.rooms.a._id, 'OPEN',
+        data.users.sourceManager._id, data.rooms.a._id, 'OPEN',
         { name: 'חשוב', normalizedName: 'ignored', description: null, color: '#AA5500' }
     );
     const virtual = await services.tickets.boardItemStateService.get(
@@ -138,7 +138,7 @@ test('OPEN list filters and sorts shared state in MongoDB before pagination', as
         roomId: String(data.rooms.a._id), subject: 'Second board ticket', description: 'search-safe', priority: 'HIGH'
     });
     const category = await services.tickets.boardCategoryService.create(
-        data.users.sourceUser._id, data.rooms.a._id, 'OPEN',
+        data.users.sourceManager._id, data.rooms.a._id, 'OPEN',
         { name: 'מסווג', normalizedName: 'ignored', description: null, color: null }
     );
     await services.tickets.boardItemStateService.mutate(
@@ -226,11 +226,11 @@ test('one Transfer has independent EXTERNAL_SENT and EXTERNAL_RECEIVED shared st
     );
     const transferId = initiated.transfer.id;
     const sentCategory = await services.tickets.boardCategoryService.create(
-        data.users.sourceUser._id, data.rooms.a._id, 'EXTERNAL_SENT',
+        data.users.sourceManager._id, data.rooms.a._id, 'EXTERNAL_SENT',
         { name: 'נשלח', normalizedName: 'ignored', description: null, color: null }
     );
     const receivedCategory = await services.tickets.boardCategoryService.create(
-        data.users.destinationUser._id, data.rooms.b._id, 'EXTERNAL_RECEIVED',
+        data.users.destinationManager._id, data.rooms.b._id, 'EXTERNAL_RECEIVED',
         { name: 'התקבל', normalizedName: 'ignored', description: null, color: null }
     );
     await services.tickets.boardItemStateService.mutate(

@@ -1,7 +1,9 @@
+import { runSettingsGuardedTransition } from '../features/settings/services/settingsNavigationGuard.js';
 import { create } from 'zustand';
 import { getRuntimeAuthentication } from '../features/auth/runtimeAuthentication.js';
 import { loadRuntimeOrganizationContext } from '../features/rooms/services/runtimeOrganizationApi.js';
 import { closeBoardSocket } from '../features/tickets/boards/realtime/boardSocket.js';
+import { findValidatedSelection, resolveSingleChoiceEntry } from '../features/rooms/services/hierarchyAutoEntry.js';
 
 const isBrowser = typeof window !== 'undefined';
 const selectionStorageKey = 'tamar:canonical-room-context:v1';
@@ -38,34 +40,49 @@ const emptyHierarchy = Object.freeze({
 });
 
 const readStoredSelection = () => {
-    if (!isBrowser || !window.sessionStorage) return null;
+    if (!isBrowser) return null;
     try {
-        const value = JSON.parse(window.sessionStorage.getItem(selectionStorageKey) || 'null');
+        const value = JSON.parse(window.sessionStorage?.getItem(selectionStorageKey) || 'null');
         return value && typeof value === 'object' ? value : null;
     } catch {
         return null;
     }
 };
 
-const persistSelection = (environment, room) => {
-    if (!isBrowser || !window.sessionStorage) return;
-    if (!environment && !room) {
-        window.sessionStorage.removeItem(selectionStorageKey);
-        return;
+const persistSelection = (environment, room, subEnvironmentId = null) => {
+    if (!isBrowser) return;
+    try {
+        if (!environment && !room) {
+            window.sessionStorage?.removeItem(selectionStorageKey);
+            return;
+        }
+        window.sessionStorage?.setItem(selectionStorageKey, JSON.stringify({
+            environmentId: environment?.id || null,
+            roomId: room?.id || null,
+            subEnvironmentId: room?.subEnvironmentId || subEnvironmentId || null
+        }));
+    } catch {
+        // Browser storage may be disabled. It must not turn valid login into failure.
     }
-    window.sessionStorage.setItem(selectionStorageKey, JSON.stringify({
-        environmentId: environment?.id || null,
-        roomId: room?.id || null
-    }));
 };
 
-const findValidatedSelection = (hierarchy, selection) => {
-    const room = hierarchy.rooms.find((item) => item.id === selection?.roomId) || null;
-    const environmentId = room?.environmentId || selection?.environmentId;
-    const environment = hierarchy.environments.find((item) => item.id === environmentId) || null;
-    if (room && (!environment || room.environmentId !== environment.id)) return { environment: null, room: null };
-    return { environment, room };
-};
+const roomViews = new Set([
+    'dashboard', 'new_complaint', 'my_tasks', 'open_complaints',
+    'history', 'external', 'settings'
+]);
+const entryState = (selection) => ({
+    selectedEnvironment: selection.environment,
+    selectedRoom: selection.room,
+    hierarchySubEnvironmentId: selection.subEnvironment?.id || null,
+    hasSelectedEnv: Boolean(selection.environment),
+    hasSelectedRoom: Boolean(selection.room)
+});
+const clearedEntryState = () => ({
+    ...entryState({ environment: null, subEnvironment: null, room: null }),
+    hierarchyAutoEntryPaused: false
+});
+const mayChooseHierarchy = (state) => state.authStatus === 'authenticated'
+    && state.hierarchyStatus === 'ready' && !state.hierarchyError;
 
 const localLoginError = (error) => {
     if (error?.code === 'LOCAL_PERSONAL_NUMBER_INVALID') return 'המספר האישי המקומי אינו בפורמט תקין.';
@@ -111,6 +128,8 @@ export const useSessionStore = create((set, get) => ({
     hasSelectedRoom: initialView === 'super_admin',
     selectedEnvironment: null,
     selectedRoom: null,
+    hierarchySubEnvironmentId: null,
+    hierarchyAutoEntryPaused: false,
     organizationHierarchy: emptyHierarchy,
     authRuntimeMode: 'unknown',
     authStatus: 'initializing',
@@ -140,6 +159,7 @@ export const useSessionStore = create((set, get) => ({
             set({ authRuntimeMode: runtime.mode });
             if (runtime.mode === 'local-personal-number' && !runtime.hasAccessToken()) {
                 set({
+                    ...clearedEntryState(),
                     authStatus: 'local-login-required',
                     hierarchyStatus: 'idle',
                     organizationHierarchy: emptyHierarchy
@@ -165,10 +185,7 @@ export const useSessionStore = create((set, get) => ({
                         memberships: [],
                         capabilities: {},
                         isAdmin: false,
-                        selectedEnvironment: null,
-                        selectedRoom: null,
-                        hasSelectedEnv: false,
-                        hasSelectedRoom: false,
+                        ...clearedEntryState(),
                         currentView: 'access_requests',
                         showEnvModal: false
                     });
@@ -177,8 +194,9 @@ export const useSessionStore = create((set, get) => ({
                 if (runtime.mode === 'local-personal-number' && authState.reason === 'USER_NOT_PROVISIONED') {
                     runtime.clear();
                     set({
+                        ...clearedEntryState(),
                         authStatus: 'local-login-required',
-                        authError: 'לא נמצא משתמש פיתוח תואם ב־tamar_dev.',
+                        authError: 'לא נמצא משתמש מקומי תואם בתמר.',
                         hierarchyStatus: 'idle',
                         organizationHierarchy: emptyHierarchy,
                         currentUser: null,
@@ -190,6 +208,7 @@ export const useSessionStore = create((set, get) => ({
                 }
                 const message = 'למשתמש המחובר אין הרשאה פעילה במערכת תמר.';
                 set({
+                    ...clearedEntryState(),
                     authStatus: 'forbidden',
                     authError: message,
                     hierarchyStatus: 'ready',
@@ -203,17 +222,45 @@ export const useSessionStore = create((set, get) => ({
             }
 
             const current = get();
+            const isSuperAdminView = current.currentView === 'super_admin';
+            const enteringFromAccessGate = current.currentView === 'access_requests' && current.memberships.length === 0;
+            const preserveBrowsing = !enteringFromAccessGate && (preserveView || current.hierarchyAutoEntryPaused || isSuperAdminView);
             const currentSelection = {
                 environmentId: current.selectedEnvironment?.id,
-                roomId: current.selectedRoom?.id
+                roomId: current.selectedRoom?.id,
+                subEnvironmentId: current.selectedRoom?.subEnvironmentId || current.hierarchySubEnvironmentId
             };
-            const selection = findValidatedSelection(
-                hierarchy,
-                currentSelection.roomId ? currentSelection : readStoredSelection()
-            );
-            persistSelection(selection.environment, selection.room);
+            const hasCurrentSelection = currentSelection.environmentId || currentSelection.roomId;
+            const requested = hasCurrentSelection || preserveView || current.hierarchyAutoEntryPaused
+                ? currentSelection : readStoredSelection();
+            // Only a completed authenticated load may start the automatic chain.
+            // Background refreshes and explicit back/switch actions do not navigate.
+            const selection = preserveBrowsing
+                ? findValidatedSelection(hierarchy, requested)
+                : resolveSingleChoiceEntry(hierarchy, requested);
+            const browsingSelection = preserveBrowsing
+                ? findValidatedSelection(hierarchy, {
+                    environmentId: selection.environment?.id,
+                    subEnvironmentId: current.hierarchySubEnvironmentId
+                })
+                : selection;
+            let nextView = current.currentView;
+            if (!isSuperAdminView) {
+                if (!preserveBrowsing && ['hierarchy', 'access_requests'].includes(nextView)) {
+                    nextView = selection.room ? 'dashboard' : 'hierarchy';
+                } else if (roomViews.has(nextView) && !selection.room) {
+                    nextView = 'hierarchy';
+                }
+            }
+            const hierarchySubEnvironmentId = browsingSelection.subEnvironment?.id || null;
+            persistSelection(selection.environment, selection.room, hierarchySubEnvironmentId);
             const memberships = authState.memberships || [];
             const capabilities = authState.capabilities || {};
+            const hierarchyAuthority = capabilities.organizationHierarchy || {};
+            const canCreateFirstRoom = hierarchyAuthority.canCreateRoom || hierarchyAuthority.canCreateSubEnvironment || hierarchyAuthority.canCreateEnvironment;
+            const needsRoomAccess = hierarchy.rooms.length === 0 && !canCreateFirstRoom;
+            if (needsRoomAccess) nextView = 'access_requests';
+            else if (current.currentView === 'access_requests' && current.organizationHierarchy.rooms.length === 0 && hierarchy.rooms.length > 0) nextView = selection.room ? 'dashboard' : 'hierarchy';
             set({
                 authStatus: 'authenticated',
                 authError: '',
@@ -224,20 +271,25 @@ export const useSessionStore = create((set, get) => ({
                 memberships,
                 capabilities,
                 isAdmin: Boolean(capabilities.manageSystem),
-                selectedEnvironment: selection.environment,
-                selectedRoom: selection.room,
-                hasSelectedEnv: Boolean(selection.environment) || initialView === 'super_admin',
-                hasSelectedRoom: Boolean(selection.room) || initialView === 'super_admin',
-                showEnvModal: initialView !== 'super_admin' && !selection.environment
+                ...entryState(selection),
+                hierarchySubEnvironmentId,
+                currentView: nextView,
+                hasSelectedEnv: Boolean(selection.environment) || isSuperAdminView,
+                hasSelectedRoom: Boolean(selection.room) || isSuperAdminView,
+                showEnvModal: !needsRoomAccess && !isSuperAdminView && (preserveBrowsing
+                    ? current.showEnvModal || (nextView === 'hierarchy' && !selection.environment)
+                    : !selection.environment)
             });
         }).catch(async (error) => {
             if (sequence !== initializationSequence || error?.name === 'AbortError') return;
             const runtime = await getRuntimeAuthentication();
+            if (sequence !== initializationSequence) return;
             const failure = classifyAuthenticationFailure(error, runtime.mode);
             if (runtime.mode === 'local-personal-number' && ['expired', 'local-login-required'].includes(failure.status)) {
                 runtime.clear();
             }
             set({
+                ...clearedEntryState(),
                 authRuntimeMode: runtime.mode,
                 authStatus: failure.status,
                 authError: failure.message,
@@ -256,7 +308,7 @@ export const useSessionStore = create((set, get) => ({
         return initializationPromise;
     },
     loginLocally: async (personalNumber) => {
-        set({ authStatus: 'obtaining-token', authError: '', hierarchyError: '' });
+        set({ authStatus: 'obtaining-token', authError: '', hierarchyError: '', hierarchyAutoEntryPaused: false });
         try {
             const runtime = await getRuntimeAuthentication();
             if (runtime.mode !== 'local-personal-number') throw Object.assign(new Error('Local mode is disabled'), { code: 'LOCAL_IDP_UNAVAILABLE' });
@@ -274,7 +326,7 @@ export const useSessionStore = create((set, get) => ({
             return false;
         }
     },
-    resetLocalSession: async () => {
+    resetLocalSession: () => runSettingsGuardedTransition(async () => {
         const runtime = await getRuntimeAuthentication();
         if (runtime.mode !== 'local-personal-number') return;
         initializationSequence += 1;
@@ -298,64 +350,96 @@ export const useSessionStore = create((set, get) => ({
             memberships: [],
             capabilities: {},
             isAdmin: false,
-            selectedEnvironment: null,
-            selectedRoom: null,
-            hasSelectedEnv: false,
-            hasSelectedRoom: false,
+            ...clearedEntryState(),
             showEnvModal: false,
             currentView: 'hierarchy'
         });
-    },
-    confirmEnvironment: (environment) => set((state) => {
-        const canonicalEnvironment = state.organizationHierarchy.environments.find((item) => item.id === environment?.id);
-        if (!canonicalEnvironment) return {};
-        const roomBelongsToEnvironment = state.selectedRoom?.environmentId === canonicalEnvironment.id;
-        const selectedRoom = roomBelongsToEnvironment ? state.selectedRoom : null;
-        persistSelection(canonicalEnvironment, selectedRoom);
+    }),
+    confirmEnvironment: (environment) => runSettingsGuardedTransition(() => set((state) => {
+        if (!mayChooseHierarchy(state)) return {};
+        const canonical = findValidatedSelection(state.organizationHierarchy, { environmentId: environment?.id });
+        if (!canonical.environment) return {};
+        const selection = resolveSingleChoiceEntry(state.organizationHierarchy, { environmentId: canonical.environment.id });
+        persistSelection(selection.environment, selection.room, selection.subEnvironment?.id);
+        syncViewUrl(selection.room ? 'dashboard' : 'hierarchy');
         return {
-            hasSelectedEnv: true,
+            ...entryState(selection),
+            hierarchyAutoEntryPaused: false,
             showEnvModal: false,
-            currentView: 'hierarchy',
-            hasSelectedRoom: Boolean(selectedRoom),
-            selectedEnvironment: canonicalEnvironment,
-            selectedRoom
+            currentView: selection.room ? 'dashboard' : 'hierarchy'
         };
-    }),
-    selectRoom: (room) => set((state) => {
-        const canonicalRoom = state.organizationHierarchy.rooms.find((item) => item.id === room?.id);
-        if (!canonicalRoom) return {};
-        const environment = state.organizationHierarchy.environments.find((item) => item.id === canonicalRoom.environmentId) || null;
-        persistSelection(environment, canonicalRoom);
+    })),
+    openSubEnvironment: (subEnvironment) => runSettingsGuardedTransition(() => set((state) => {
+        if (!mayChooseHierarchy(state) || state.showEnvModal) return {};
+        const requested = { environmentId: state.selectedEnvironment?.id, subEnvironmentId: subEnvironment?.id };
+        const canonical = findValidatedSelection(state.organizationHierarchy, requested);
+        if (!canonical.subEnvironment) return {};
+        const selection = resolveSingleChoiceEntry(state.organizationHierarchy, requested);
+        persistSelection(selection.environment, selection.room, selection.subEnvironment?.id);
         return {
-            hasSelectedEnv: Boolean(environment),
-            hasSelectedRoom: true,
-            currentView: 'dashboard',
-            selectedEnvironment: environment,
-            selectedRoom: canonicalRoom
+            ...entryState(selection),
+            hierarchyAutoEntryPaused: false,
+            currentView: selection.room ? 'dashboard' : 'hierarchy'
         };
+    })),
+    browseSubEnvironments: () => set({
+        hierarchySubEnvironmentId: null,
+        hierarchyAutoEntryPaused: true
     }),
-    navigate: (id) => set((state) => {
+    selectRoom: (room) => runSettingsGuardedTransition(() => set((state) => {
+        if (!mayChooseHierarchy(state) || state.showEnvModal) return {};
+        const selection = findValidatedSelection(state.organizationHierarchy, { roomId: room?.id });
+        if (!selection.room) return {};
+        persistSelection(selection.environment, selection.room, selection.subEnvironment?.id);
+        return {
+            ...entryState(selection),
+            hierarchyAutoEntryPaused: false,
+            showEnvModal: false,
+            currentView: 'dashboard'
+        };
+    })),
+    navigate: (id) => runSettingsGuardedTransition(() => set((state) => {
         syncViewUrl(id);
         const shouldStoreReturnView = id === 'super_admin' && safeReturnViews.has(state.currentView);
         return {
             currentView: id,
+            ...(id === 'hierarchy' ? {
+                hierarchyAutoEntryPaused: true,
+                hierarchySubEnvironmentId: state.selectedRoom?.subEnvironmentId || state.hierarchySubEnvironmentId
+            } : {}),
             superAdminReturnView: shouldStoreReturnView ? state.currentView : state.superAdminReturnView,
-            hasSelectedRoom: id === 'super_admin' ? true : state.hasSelectedRoom,
+            hasSelectedRoom: id === 'super_admin' ? true : (id === 'hierarchy' ? Boolean(state.selectedRoom) : state.hasSelectedRoom),
             selectedRoom: state.selectedRoom,
-            hasSelectedEnv: id === 'super_admin' ? true : state.hasSelectedEnv,
-            showEnvModal: id === 'super_admin' ? false : state.showEnvModal
+            hasSelectedEnv: id === 'super_admin' ? true : (id === 'hierarchy' ? Boolean(state.selectedEnvironment) : state.hasSelectedEnv),
+            showEnvModal: id === 'super_admin' ? false : (id === 'hierarchy' ? !state.selectedEnvironment : state.showEnvModal)
         };
-    }),
+    })),
     returnFromSuperAdmin: () => set((state) => {
-        const fallbackView = state.hasSelectedRoom ? 'dashboard' : 'hierarchy';
-        const nextView = safeReturnViews.has(state.superAdminReturnView) ? state.superAdminReturnView : fallbackView;
+        const requested = {
+            environmentId: state.selectedEnvironment?.id,
+            roomId: state.selectedRoom?.id,
+            subEnvironmentId: state.selectedRoom?.subEnvironmentId || state.hierarchySubEnvironmentId
+        };
+        const selection = state.hierarchyAutoEntryPaused || !mayChooseHierarchy(state)
+            ? findValidatedSelection(state.organizationHierarchy, requested)
+            : resolveSingleChoiceEntry(state.organizationHierarchy, requested);
+        let nextView = safeReturnViews.has(state.superAdminReturnView)
+            ? state.superAdminReturnView : (selection.room ? 'dashboard' : 'hierarchy');
+        if (roomViews.has(nextView) && !selection.room) nextView = 'hierarchy';
         syncViewUrl(nextView);
+        persistSelection(selection.environment, selection.room, selection.subEnvironment?.id);
         return {
+            ...entryState(selection),
+            hierarchySubEnvironmentId: state.hierarchyAutoEntryPaused
+                ? findValidatedSelection(state.organizationHierarchy, {
+                    environmentId: selection.environment?.id,
+                    subEnvironmentId: state.hierarchySubEnvironmentId
+                }).subEnvironment?.id || null
+                : selection.subEnvironment?.id || null,
             currentView: nextView,
-            showEnvModal: nextView === 'hierarchy' && !state.hasSelectedEnv,
-            hasSelectedRoom: state.hasSelectedRoom
+            showEnvModal: nextView === 'hierarchy' && !selection.environment
         };
     }),
-    openEnvironmentModal: () => set({ showEnvModal: true }),
+    openEnvironmentModal: () => runSettingsGuardedTransition(() => set({ showEnvModal: true, hierarchyAutoEntryPaused: true })),
     closeEnvironmentModal: () => set((state) => state.hasSelectedEnv ? { showEnvModal: false } : {})
 }));

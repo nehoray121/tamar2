@@ -7,6 +7,13 @@ const {
 } = require('../domain/organization/validators.js');
 
 const environmentSchema = new mongoose.Schema({
+    databaseName: { type: String, required: true, immutable: true },
+    connectionKey: { type: String, enum: ['primary'], default: 'primary', required: true, immutable: true },
+    provisioningState: { type: String, enum: ['PREPARING', 'READY', 'FAILED'], required: true },
+    schemaVersion: { type: Number, default: 1, required: true },
+    requestedActive: { type: Boolean, default: true },
+    provisioningError: String,
+    provisioningFingerprint: { type: String, immutable: true },
     systemId: { type: mongoose.Schema.Types.ObjectId, ref: 'System', required: true },
     key: { type: String, required: true, set: normalizeOrganizationKey },
     name: { type: String, required: true, set: normalizeOrganizationName },
@@ -27,8 +34,11 @@ environmentSchema.pre('validate', function validateEnvironment() {
 });
 
 environmentSchema.index({ systemId: 1, key: 1 }, { name: 'uniq_environment_key_per_system', unique: true });
+environmentSchema.index({ databaseName: 1 }, { name: 'uniq_environment_database_name', unique: true });
 environmentSchema.index({ systemId: 1, isActive: 1, archivedAt: 1 }, { name: 'environment_system_lifecycle_lookup' });
 
-const Environment = mongoose.models.Environment || mongoose.model('Environment', environmentSchema);
+const Environment = require('../persistence/modelFactory.js').registerModel('Environment', environmentSchema, {
+    database: 'management', collection: 'organizationRegistry', recordKind: 'ENVIRONMENT'
+});
 
 module.exports = Environment;

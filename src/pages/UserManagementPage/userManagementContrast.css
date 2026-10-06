@@ -1,0 +1,17 @@
+/* Scope semantic text/surface corrections to User Management, including its compact editor. */
+.user-management-surface {
+    --color-text-muted: var(--color-text-secondary);
+    --user-action-text: #fff;
+    color: var(--color-text-primary);
+}
+:root[data-theme="dark"] .user-management-surface { --user-action-text: #0f172a; }
+.user-management-surface :is(button, input, select):disabled {
+    opacity: 1;
+    color: var(--color-text-secondary);
+    background-color: var(--color-surface-muted);
+    border-style: dashed;
+}
+.user-management-surface :is(button, input, select):focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
+}

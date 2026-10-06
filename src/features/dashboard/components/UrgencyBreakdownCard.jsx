@@ -1,3 +1,4 @@
+import { SlaFilter } from '../../sla/SlaControls.jsx';
 import React, { useMemo } from 'react';
 import Icon from '../../../components/common/TamarIcon.jsx';
 import {
@@ -176,6 +177,7 @@ const UrgencyBreakdownCard = ({
                 </div>
 
                 <div className="tamar-claude-card-header__actions tamar-claude-urgency-header-actions">
+                    <SlaFilter value={filters?.slaStatus} onChange={value => setFilters(current => ({ ...current, slaStatus: value }))} />
                     <DashboardDateInput
                         label="מתאריך"
                         value={filters?.dateFrom || ''}

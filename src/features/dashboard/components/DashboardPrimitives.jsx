@@ -36,6 +36,7 @@ const DashboardSelectPill = ({ label, icon, value, onChange, options }) => (
         <span className="tamar-claude-toolbar-pill__label">{label}</span>
         <div className="tamar-claude-select-wrap">
             <select
+                aria-label={label}
                 value={value}
                 onChange={(event) => onChange(event.target.value)}
                 className="tamar-claude-select-input"
@@ -57,6 +58,7 @@ const DashboardDateInput = ({ label, value, onChange }) => (
         <span className="tamar-claude-toolbar-pill__label">{label}</span>
         <input
             type="date"
+            aria-label={label}
             value={value}
             onInput={(event) => onChange(event.target.value)}
             onChange={(event) => onChange(event.target.value)}

@@ -14,7 +14,7 @@ Phase 2B uses verified bearer Access Tokens only. Tamar does not provide local p
 - npm.
 - MongoDB running as a Replica Set.
 - Approved organizational identity-provider metadata: issuer, audience, JWKS URI, claim names and asymmetric signing algorithms.
-- A secret-manager value for IDENTITY_LOOKUP_HMAC_KEY.
+- A secret-manager value for IDENTITY_SIGNING_KEY.
 - A separately controlled initial SUPER_ADMIN bootstrap process.
 
 ## Environment setup

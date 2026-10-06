@@ -32,7 +32,9 @@ class TicketBoardCategoryRepository {
             return await TicketBoardCategory.findOneAndUpdate(
                 { _id: id, roomId, boardType, isActive: true, version: expectedVersion },
                 { $set: updates, $inc: { version: 1 } },
-                { returnDocument: 'after', runValidators: true }
+                // MongoDB may truncate a Unicode duplicate-key message mid-codepoint.
+                // Decode this write response so code 11000 still reaches the conflict translator.
+                { returnDocument: 'after', runValidators: true, enableUtf8Validation: false }
             ).lean().exec();
         } catch (error) { return translateDuplicate(error); }
     }

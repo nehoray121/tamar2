@@ -1,0 +1,22 @@
+const { test, expect, audit, runtime, login, api, dbRead, scope, record, shot, openUsers, ObjectId } = require('./helpers.cjs');
+test('BEFORE-01 invalid target identity 401 is distinct from actor session and protected account 403', async ({ page }) => {
+  if (!audit.runId.endsWith('-before')) throw Error('Requires baseline runtime');
+  await login(page); await openUsers(page);
+  const body = { personalNumber: '0001234567', displayName: 'Synthetic invalid creation', email: 'synthetic@example.invalid', role: 'ROOM_USER', scope: scope() };
+  const before = await dbRead('users', { displayName: body.displayName }, { _id: 1 });
+  const invalid = await api(page, '/api/users', 'POST', body); expect(invalid.status).toBe(401); expect(invalid.code).toBe('IDENTITY_CLAIMS_INVALID');
+  const me = await api(page, '/api/auth/me'); expect(me.ok).toBe(true); expect(me.data.user.id).toBe(runtime.ids.users.superAdmin);
+  const target = await api(page, `/api/users/${runtime.ids.users.superAdmin}`); expect(target.ok).toBe(true);
+  const denied = await api(page, `/api/users/${target.data.id}`, 'PATCH', { isActive: false }, target.data.version);
+  expect(denied.status).toBe(403); expect(denied.code).toBe('PROTECTED_SUPER_ADMIN_DEACTIVATION');
+  const after = await dbRead('users', { displayName: body.displayName }, { _id: 1 }); expect(after).toEqual(before);
+  const active = await dbRead('users', { _id: new ObjectId(target.data.id) }, { isActive: 1 }); expect(active[0].isActive).toBe(true);
+  const missing = await page.request.get(`${runtime.origin}/api/users`); expect(missing.status()).toBe(401);
+  record('baseline-reproduction', { actor: { role: 'SUPER_ADMIN', scope: 'SYSTEM', authenticatedBeforeAndAfter: true }, cases: [{ method: 'POST', path: '/api/users', payloadShape: { personalNumber: 'string, ten digits with leading zero', displayName: 'string', email: 'string', role: 'ROOM_USER', scope: 'ROOM within actor system' }, result: invalid }, { method: 'PATCH', path: '/api/users/:canonicalSyntheticId', payloadShape: { isActive: false }, targetRole: 'SUPER_ADMIN', result: denied }, { method: 'GET', path: '/api/users', authentication: 'missing', status: missing.status(), result: await missing.json() }], persistence: { invalidBeforeCount: before.length, invalidAfterCount: after.length, protectedStillActive: active[0].isActive }, screenshotInference: 'No screenshot method, actor or historical cause assumed; these are independently reproduced synthetic cases.' });
+  await page.getByRole('button', { name: 'צור משתמש חדש', exact: true }).click();
+  await page.getByRole('textbox', { name: 'שם מלא', exact: true }).fill(body.displayName); await page.getByRole('textbox', { name: 'מספר אישי', exact: true }).fill(body.personalNumber);
+  await page.getByRole('combobox', { name: 'רמת הרשאה', exact: true }).selectOption('ROOM_USER');
+  const room = page.getByRole('combobox', { name: /^חדר/ }); if (await room.count()) await room.selectOption({ label: 'Room A' });
+  await page.getByRole('button', { name: 'צור משתמש', exact: true }).click();
+  await expect(page.getByRole('main').getByText(/לוחות|התחברות/).first()).toBeVisible(); await shot(page, 'before-invalid-identity-error');
+});

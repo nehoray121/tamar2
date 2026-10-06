@@ -1,3 +1,4 @@
+import { duplicateFieldInSections } from '../constants/settingsDefaults.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
@@ -261,3 +262,20 @@ test('shared Button is non-submit by default while explicit submit remains possi
     assert.match(controls, /<button type=\{type\}/u);
 });
 
+
+test('duplicating a room field preserves unrelated and protected section references', () => {
+    const sections = [
+        { id: 'critical', fields: [{ id: 'customerId', visible: true, width: 'חצי רוחב' }] },
+        { id: 'details', fields: [{ id: 'status', visible: false, width: 'שליש רוחב' }] },
+        { id: 'room', fields: [{ id: 'custom', visible: true, width: 'רוחב מלא' }] },
+        { id: 'empty', fields: [] }
+    ];
+    const original = structuredClone(sections);
+    const next = duplicateFieldInSections(sections, 'custom', { id: 'copy', width: 'רוחב מלא' });
+    assert.deepEqual(next[0], original[0]);
+    assert.deepEqual(next[1], original[1]);
+    assert.deepEqual(next[3], original[3]);
+    assert.deepEqual(next[2].fields.map(item => item.id), ['custom', 'copy']);
+    assert.deepEqual(sections, original);
+    assert.deepEqual(duplicateFieldInSections(sections, 'absent', { id: 'copy' }), original);
+});

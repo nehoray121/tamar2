@@ -6,6 +6,10 @@ const System = require('../../models/System.js');
 const Environment = require('../../models/Environment.js');
 const SubEnvironment = require('../../models/SubEnvironment.js');
 const Room = require('../../models/Room.js');
+const { withUserLifecycleTransaction } = require('./UserLifecycleService.js');
+const UserDeletionService = require('./UserDeletionService.js');
+const { normalizePersonalNumberSearch } = require('./personalNumberSearch.js');
+const { sessionReads } = require('../authorization/sessionReads.js');
 const {
     ROLES,
     ROLE_AUTHORITY,
@@ -32,8 +36,8 @@ class UserManagementService {
         Object.assign(this, dependencies);
     }
 
-    async actorAccess(actorUserId) {
-        const access = await this.scopeResolver.resolveEffectiveAccess(actorUserId);
+    async actorAccess(actorUserId, options = {}) {
+        const access = await this.scopeResolver.resolveEffectiveAccess(actorUserId, options);
         const managerRoles = [
             ROLES.ENVIRONMENT_ADMIN,
             ROLES.SYSTEM_ADMIN,
@@ -110,6 +114,7 @@ class UserManagementService {
             canManageMemberships: true,
             canEditUserProfile: elevatedManager,
             canSetUserActive: elevatedManager,
+            canDeleteUsers: true,
             roomManagerOnly: (
                 !access.global
                 && actorRoles.length > 0
@@ -125,27 +130,27 @@ class UserManagementService {
         };
     }
 
-    async contextForMemberships(memberships) {
+    async contextForMemberships(memberships, { session } = {}) {
         const unique = (values) => [
             ...new Set(values.filter(Boolean).map(String))
         ].map(objectId);
 
-        const [systems, environments, subEnvironments, rooms] = await Promise.all([
-            System.find({
+        const [systems, environments, subEnvironments, rooms] = await sessionReads([
+            () => System.find({
                 _id: { $in: unique(memberships.map((item) => item.systemId)) }
-            }).select('_id name').lean().exec(),
-            Environment.find({
+            }).select('_id name').session(session || null).lean().exec(),
+            () => Environment.find({
                 _id: { $in: unique(memberships.map((item) => item.environmentId)) }
-            }).select('_id name').lean().exec(),
-            SubEnvironment.find({
+            }).select('_id name').session(session || null).lean().exec(),
+            () => SubEnvironment.find({
                 _id: {
                     $in: unique(memberships.map((item) => item.subEnvironmentId))
                 }
-            }).select('_id name').lean().exec(),
-            Room.find({
+            }).select('_id name').session(session || null).lean().exec(),
+            () => Room.find({
                 _id: { $in: unique(memberships.map((item) => item.roomId)) }
-            }).select('_id name').lean().exec()
-        ]);
+            }).select('_id name').session(session || null).lean().exec()
+        ], { session });
 
         const map = (items) => new Map(
             items.map((item) => [String(item._id), item.name])
@@ -201,8 +206,9 @@ class UserManagementService {
             id: String(user._id),
             displayName: user.displayName,
             email: user.email || null,
+            personalNumber: user.personalNumber || null,
             personalNumberMasked: this.personalNumberService.mask(
-                user.personalNumberLast4
+                user.personalNumber
             ),
             isActive: Boolean(user.isActive),
             version: Number(user.__v) || 0,
@@ -221,7 +227,7 @@ class UserManagementService {
         };
     }
 
-    async loadUsersAndMemberships(userIds, access) {
+    async loadUsersAndMemberships(userIds, access, { session } = {}) {
         const membershipQuery = access
             ? this.visibleMembershipQuery(access, userIds)
             : {
@@ -229,18 +235,20 @@ class UserManagementService {
                 isActive: true
             };
 
-        const [users, memberships] = await Promise.all([
-            User.find({ _id: { $in: userIds } })
-                .select('+personalNumberLast4')
+        const [users, memberships] = await sessionReads([
+            () => User.find({ _id: { $in: userIds } })
+                .select('+personalNumber')
+                .session(session || null)
                 .lean()
                 .exec(),
-            OrganizationMembership.find(membershipQuery)
+            () => OrganizationMembership.find(membershipQuery)
                 .sort({ createdAt: 1 })
+                .session(session || null)
                 .lean()
                 .exec()
-        ]);
+        ], { session });
 
-        const context = await this.contextForMemberships(memberships);
+        const context = await this.contextForMemberships(memberships, { session });
         const byUser = new Map();
         memberships.forEach((membership) => {
             const key = String(membership.userId);
@@ -254,8 +262,9 @@ class UserManagementService {
         ));
     }
 
-    publishPermissions(user) {
+    async publishPermissions(user, { refreshAccess = true } = {}) {
         try {
+            if (refreshAccess) await this.realtimePublisher?.refreshUserAccess?.(user.id);
             this.realtimePublisher?.userPermissionsUpdated?.(user);
         } catch {
             // Realtime must never roll back a successful authorization mutation.
@@ -282,13 +291,15 @@ class UserManagementService {
             userQuery.$or = [
                 { displayName: regex },
                 { email: regex },
-                { personalNumberLast4: regex }
+                // Search normalization is independent from creation/auth format.
+                // Matching never rewrites the stored canonical identifier.
+                { personalNumber: normalizePersonalNumberSearch(search) }
             ];
         }
 
         const [users, totalItems] = await Promise.all([
             User.find(userQuery)
-                .select('+personalNumberLast4')
+                .select('+personalNumber')
                 .sort({ displayName: 1, _id: 1 })
                 .skip((page - 1) * limit)
                 .limit(limit)
@@ -326,10 +337,11 @@ class UserManagementService {
         };
     }
 
-    async get(actorUserId, targetUserId) {
-        const access = await this.actorAccess(actorUserId);
+    async get(actorUserId, targetUserId, { session } = {}) {
+        const access = await this.actorAccess(actorUserId, { session });
         const visibleIds = await OrganizationMembership
             .distinct('userId', this.membershipVisibility(access))
+            .session(session || null)
             .exec();
 
         if (!visibleIds.some((id) => sameId(id, targetUserId))) {
@@ -342,7 +354,8 @@ class UserManagementService {
 
         const [result] = await this.loadUsersAndMemberships(
             [objectId(targetUserId)],
-            access
+            access,
+            { session }
         );
         if (!result) {
             throw new AppError({
@@ -356,54 +369,71 @@ class UserManagementService {
 
     async create(actorUserId, input) {
         await this.actorAccess(actorUserId);
-        const protection = this.personalNumberService.protect(
-            input.personalNumber
-        );
-
-        if (await this.userRepository.findByPersonalNumberLookupHash(
-            protection.lookupHash
-        )) {
-            throw new AppError({
-                statusCode: 409,
-                code: 'USER_ALREADY_EXISTS',
-                message: 'A Tamar user already exists for this verified identifier'
-            });
+        let personalNumber;
+        const invalidTargetNumber = () => new AppError({ statusCode: 422, code: 'USER_PERSONAL_NUMBER_INVALID',
+            message: 'המספר האישי אינו תואם לפורמט המותר.',
+            fieldErrors: { personalNumber: 'יש להזין מספר אישי בפורמט המותר, ללא שינוי במספר הספרות.' } });
+        if (typeof input.personalNumber !== 'string') throw invalidTargetNumber();
+        this.personalNumberService.pattern.lastIndex = 0;
+        if (!this.personalNumberService.pattern.test(input.personalNumber)
+            || input.personalNumber !== input.personalNumber.normalize('NFKC').trim()) {
+            throw invalidTargetNumber();
         }
-
-        const user = await this.userRepository.create({
-            personalNumberLookupHash: protection.lookupHash,
-            personalNumberLast4: protection.last4,
-            displayName: input.displayName,
-            email: input.email || undefined,
-            isActive: true
-        });
-
         try {
-            if (input.role === ROLES.SUPER_ADMIN) {
-                await this.protectedRoleAssignmentService.assignSuperAdmin({
-                    actorUserId,
-                    targetUserId: user._id,
-                    systemId: input.scope.systemId
-                });
-            } else {
-                await this.membershipService.assignRole({
-                    actorUserId,
-                    targetUserId: user._id,
-                    role: input.role,
-                    scope: input.scope
-                });
-            }
+            // This is target input, not a verified claim from the actor's session.
+            // Preserve the authoritative format separately from search normalization.
+            personalNumber = this.personalNumberService.normalize(input.personalNumber);
         } catch (error) {
-            await User.deleteOne({ _id: user._id }).exec();
+            if (error?.code !== 'IDENTITY_CLAIMS_INVALID') throw error;
+            throw invalidTargetNumber();
+        }
+        let result;
+        try {
+            result = await withUserLifecycleTransaction(async (session) => {
+                await this.actorAccess(actorUserId, { session });
+                if (await this.userRepository.findByPersonalNumber(personalNumber, { session })) {
+                    throw new AppError({ statusCode: 409, code: 'USER_ALREADY_EXISTS',
+                        message: 'A Tamar user already exists for this verified identifier' });
+                }
+                const user = await this.userRepository.create({
+                    personalNumber,
+                    displayName: input.displayName,
+                    email: input.email || undefined,
+                    isActive: true
+                }, { session });
+                if (input.role === ROLES.SUPER_ADMIN) {
+                    await this.protectedRoleAssignmentService.assignSuperAdmin({
+                        actorUserId, targetUserId: user._id, systemId: input.scope.systemId
+                    }, { session });
+                } else {
+                    await this.membershipService.assignRole({
+                        actorUserId, targetUserId: user._id, role: input.role, scope: input.scope
+                    }, { session });
+                }
+                await this.centralAudit?.({ ...input.scope, action: 'USER_CREATED', actorUserId,
+                    targetType: 'USER', targetId: user._id }, { session });
+                return this.get(actorUserId, user._id, { session });
+            });
+        } catch (error) {
+            if (error?.code === 11000) throw new AppError({ statusCode: 409,
+                code: 'USER_ALREADY_EXISTS', message: 'A Tamar user already exists for this verified identifier' });
             throw error;
         }
+        return this.publishPermissions(result);
+    }
 
-        return this.publishPermissions(await this.get(actorUserId, user._id));
+    deletionPreview(actorUserId, targetUserId) {
+        return new UserDeletionService(this).preview(actorUserId, targetUserId);
+    }
+
+    delete(actorUserId, targetUserId, confirmationToken) {
+        return new UserDeletionService(this).delete(actorUserId, targetUserId, confirmationToken);
     }
 
     async update(actorUserId, targetUserId, expectedVersion, updates) {
-        const access = await this.actorAccess(actorUserId);
-        await this.get(actorUserId, targetUserId);
+        const result = await withUserLifecycleTransaction(async (session) => {
+        const access = await this.actorAccess(actorUserId, { session });
+        await this.get(actorUserId, targetUserId, { session });
 
         const policy = this.actorManagementPolicy(access);
         if (!policy.canEditUserProfile) {
@@ -419,7 +449,7 @@ class UserManagementService {
                 userId: targetUserId,
                 role: ROLES.SUPER_ADMIN,
                 isActive: true
-            });
+            }).session(session);
             if (protectedMembership) {
                 throw new AppError({
                     statusCode: 403,
@@ -427,6 +457,10 @@ class UserManagementService {
                     message: 'SUPER_ADMIN deactivation requires the protected administrative flow'
                 });
             }
+            const target = await User.findById(targetUserId).session(session).lean().exec();
+            const memberships = await OrganizationMembership.find({ userId: targetUserId })
+                .session(session).lean().exec();
+            await new UserDeletionService(this).assertLastAdministrators(target, memberships, session);
         }
 
         const updated = await User.findOneAndUpdate(
@@ -434,7 +468,8 @@ class UserManagementService {
             { $set: updates, $inc: { __v: 1 } },
             {
                 returnDocument: 'after',
-                runValidators: true
+                runValidators: true,
+                session
             }
         ).exec();
 
@@ -446,9 +481,9 @@ class UserManagementService {
             });
         }
 
-        return this.publishPermissions(
-            await this.get(actorUserId, targetUserId)
-        );
+        return this.get(actorUserId, targetUserId, { session });
+        });
+        return this.publishPermissions(result);
     }
 
     async addMembership(actorUserId, targetUserId, input) {
@@ -502,9 +537,11 @@ class UserManagementService {
             reason
         });
 
+        // Fence existing sockets before loading the management response DTO.
+        await this.realtimePublisher?.refreshUserAccess?.(targetUserId);
         try {
             return this.publishPermissions(
-                await this.get(actorUserId, targetUserId)
+                await this.get(actorUserId, targetUserId), { refreshAccess: false }
             );
         } catch (error) {
             if (error?.code !== 'USER_NOT_FOUND') throw error;
@@ -514,7 +551,7 @@ class UserManagementService {
                 removedMembershipId: String(membershipId),
                 removed: true,
                 noLongerVisible: true
-            });
+            }, { refreshAccess: false });
         }
     }
 
@@ -587,6 +624,13 @@ class UserManagementService {
         const policy = this.actorManagementPolicy(access);
 
         return {
+            identity: {
+                personalNumberPattern: this.personalNumberService.pattern.source,
+                personalNumberFlags: this.personalNumberService.pattern.flags,
+                personalNumberHint: this.personalNumberService.pattern.source === '^(?:\\d{7}|\\d{9})$'
+                    ? 'יש להזין מספר אישי בן 7 או 9 ספרות. אפסים מובילים נשמרים.'
+                    : 'יש להזין מספר אישי בפורמט המוגדר במערכת.'
+            },
             roles: assignable.map((role) => ({
                 key: role,
                 label: ROLE_LABELS[role],

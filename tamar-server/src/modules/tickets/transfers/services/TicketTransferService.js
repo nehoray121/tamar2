@@ -5,6 +5,7 @@ const { toTicketDto } = require('../../services/ticketDto.js');
 const { TRANSFER_STATUSES } = require('../domain/transfer.constants.js');
 const { toTransferDto } = require('../domain/transfer.dto.js');
 const { transferError, transferNotFound } = require('../domain/transfer.errors.js');
+const { withTicketReferences, isForeignTransferRoom } = require('../../services/ticketReferenceContext.js');
 
 const sameId = (left, right) => String(left ?? '') === String(right ?? '');
 const uniqueIds = (values) => [...new Map(values.filter(Boolean).map((value) => [String(value), value])).values()];
@@ -15,12 +16,17 @@ class TicketTransferService {
 
     async operationalLineage(roomId, { systemId, session, target = false } = {}) {
         try {
-            return await this.organization.integrityService.resolveRoom(roomId, {
+            return await withTicketReferences({ systemId }, [roomId], () => this.organization.integrityService.resolveRoom(roomId, {
                 systemId, requireOperational: true, session
-            });
+            }), session);
         } catch (error) {
             if (target) {
-                if (error?.code === 'ROOM_NOT_FOUND') throw transferError(404, 'TRANSFER_TARGET_NOT_FOUND', 'Transfer target was not found');
+                if (error?.code === 'ROOM_NOT_FOUND') {
+                    if (await isForeignTransferRoom(roomId, systemId, { session })) {
+                        throw transferError(409, 'TRANSFER_CROSS_SYSTEM_FORBIDDEN', 'Transfers across Systems are forbidden');
+                    }
+                    throw transferError(404, 'TRANSFER_TARGET_NOT_FOUND', 'Transfer target was not found');
+                }
                 if (error?.code === 'INCONSISTENT_ORGANIZATION_LINEAGE') {
                     throw transferError(409, 'TRANSFER_CROSS_SYSTEM_FORBIDDEN', 'Transfers across Systems are forbidden');
                 }
@@ -190,61 +196,85 @@ class TicketTransferService {
                     }
                 ), { session });
             }
-            return { ticket: updated, transfer: transfer.toObject(), access, endedAssigneeCount: endedAssigneeIds.length };
+            const pendingTransfer = transfer.toObject();
+            const canAutoAccept = this.transferAuthorizationService.canAutoAcceptInitiated(access, pendingTransfer)
+                && this.capabilityService.forTicket(access, updated, pendingTransfer).canAcceptTransfer;
+            if (canAutoAccept) {
+                const accepted = await this.acceptInSession(userId, transfer._id, updated.version, {
+                    access, session, automatic: true
+                });
+                return { ...accepted, autoAccepted: true, endedAssigneeCount: endedAssigneeIds.length };
+            }
+            return { ticket: updated, transfer: pendingTransfer, access, autoAccepted: false, endedAssigneeCount: endedAssigneeIds.length };
         });
         this.realtimePublisher.publish('transfer:initiated', result.transfer, result.ticket, {
             endedAssigneeCount: result.endedAssigneeCount
         });
-        return this.mutationDto(result, result.transfer);
+        // Publish only after the outer transaction commits, using the final state.
+        // Keep initiation for assignment/realtime compatibility, then acceptance.
+        if (result.autoAccepted) {
+            this.realtimePublisher.publish('transfer:accepted', result.transfer, result.ticket);
+        }
+        return this.mutationDto(result, result.autoAccepted ? null : result.transfer);
+    }
+
+    // Shared by manual acceptance and initiation. Always uses the caller's
+    // existing transaction; never opens a nested or separately committed one.
+    async acceptInSession(userId, transferId, expectedVersion, { access, session, automatic = false }) {
+        const transfer = await this.transferRepository.findById(transferId, { session });
+        if (!transfer || !this.transferAuthorizationService.canViewDestination(access, transfer)) throw transferNotFound();
+        if (transfer.status !== TRANSFER_STATUSES.PENDING_ACCEPTANCE) {
+            throw transferError(409, 'TRANSFER_NOT_PENDING', 'Transfer is no longer pending');
+        }
+        const ticket = await this.ticketRepository.findById(transfer.ticketId, { session });
+        if (!ticket || ticket.status !== TICKET_STATUSES.OPEN) throw transferError(409, 'TRANSFER_TICKET_NOT_OPEN', 'Transfer Ticket is not open');
+        if (!sameId(ticket.activeTransferId, transfer._id) || !sameId(ticket.currentRoomId, transfer.destinationRoomId)) {
+            throw transferError(409, 'TRANSFER_STATE_CONFLICT', 'Ticket and Transfer state are inconsistent');
+        }
+        if (ticket.version !== expectedVersion) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket version is stale');
+        await this.operationalLineage(transfer.destinationRoomId, { systemId: transfer.systemId, session, target: true });
+        const capabilities = this.capabilityService.forTicket(access, ticket, transfer);
+        if (!capabilities.canAcceptTransfer) throw transferError(403, 'TRANSFER_ACCEPT_FORBIDDEN', 'You cannot accept this Transfer');
+        if (automatic && !this.transferAuthorizationService.canAutoAcceptInitiated(access, transfer)) {
+            throw transferError(403, 'TRANSFER_AUTO_ACCEPT_FORBIDDEN', 'Automatic acceptance requires management in both rooms');
+        }
+        const updatedTicket = await this.ticketRepository.resolveTransfer(
+            ticket._id, expectedVersion, transfer._id, transfer.destinationRoomId,
+            { activeTransferId: null, activeAssigneeIds: [] }, { session }
+        );
+        if (!updatedTicket) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket changed while Transfer was accepted');
+        const now = new Date();
+        const updatedTransfer = await this.transferRepository.acceptPending(transfer._id, {
+            acceptedBy: userId,
+            acceptedAt: now,
+            ticketVersionBeforeResolution: ticket.version,
+            ticketVersionAfterResolution: updatedTicket.version
+        }, { session });
+        if (!updatedTransfer) throw transferError(409, 'TRANSFER_NOT_PENDING', 'Transfer is no longer pending');
+        await this.historyRepository.append(this.historyPayload(
+            updatedTicket,
+            TICKET_HISTORY_EVENTS.TRANSFER_ACCEPTED,
+            userId,
+            this.authorizationService.actorRoleContext(access, ticket),
+            ticket.version,
+            ['activeTransferId'],
+            { activeTransferId: { before: String(transfer._id), after: null } },
+            {
+                transferId: String(transfer._id),
+                sourceRoomId: String(transfer.sourceRoomId),
+                destinationRoomId: String(transfer.destinationRoomId),
+                acceptedBy: String(userId),
+                acceptedAt: now,
+                ...(automatic ? { acceptanceMode: 'AUTOMATIC', acceptancePolicy: 'MANAGES_BOTH_ROOMS' } : {})
+            }
+        ), { session });
+        return { ticket: updatedTicket, transfer: updatedTransfer, access };
     }
 
     async accept(userId, transferId, expectedVersion) {
         const result = await this.transactionRunner.run(async (session) => {
             const access = await this.authorizationService.resolveAccess(userId, { session });
-            const transfer = await this.transferRepository.findById(transferId, { session });
-            if (!transfer || !this.transferAuthorizationService.canViewDestination(access, transfer)) throw transferNotFound();
-            if (transfer.status !== TRANSFER_STATUSES.PENDING_ACCEPTANCE) {
-                throw transferError(409, 'TRANSFER_NOT_PENDING', 'Transfer is no longer pending');
-            }
-            const ticket = await this.ticketRepository.findById(transfer.ticketId, { session });
-            if (!ticket || ticket.status !== TICKET_STATUSES.OPEN) throw transferError(409, 'TRANSFER_TICKET_NOT_OPEN', 'Transfer Ticket is not open');
-            if (!sameId(ticket.activeTransferId, transfer._id) || !sameId(ticket.currentRoomId, transfer.destinationRoomId)) {
-                throw transferError(409, 'TRANSFER_STATE_CONFLICT', 'Ticket and Transfer state are inconsistent');
-            }
-            if (ticket.version !== expectedVersion) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket version is stale');
-            await this.operationalLineage(transfer.destinationRoomId, { systemId: transfer.systemId, session, target: true });
-            const capabilities = this.capabilityService.forTicket(access, ticket, transfer);
-            if (!capabilities.canAcceptTransfer) throw transferError(403, 'TRANSFER_ACCEPT_FORBIDDEN', 'You cannot accept this Transfer');
-            const updatedTicket = await this.ticketRepository.resolveTransfer(
-                ticket._id, expectedVersion, transfer._id, transfer.destinationRoomId,
-                { activeTransferId: null, activeAssigneeIds: [] }, { session }
-            );
-            if (!updatedTicket) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket changed while Transfer was accepted');
-            const now = new Date();
-            const updatedTransfer = await this.transferRepository.acceptPending(transfer._id, {
-                acceptedBy: userId,
-                acceptedAt: now,
-                ticketVersionBeforeResolution: ticket.version,
-                ticketVersionAfterResolution: updatedTicket.version
-            }, { session });
-            if (!updatedTransfer) throw transferError(409, 'TRANSFER_NOT_PENDING', 'Transfer is no longer pending');
-            await this.historyRepository.append(this.historyPayload(
-                updatedTicket,
-                TICKET_HISTORY_EVENTS.TRANSFER_ACCEPTED,
-                userId,
-                this.authorizationService.actorRoleContext(access, ticket),
-                ticket.version,
-                ['activeTransferId'],
-                { activeTransferId: { before: String(transfer._id), after: null } },
-                {
-                    transferId: String(transfer._id),
-                    sourceRoomId: String(transfer.sourceRoomId),
-                    destinationRoomId: String(transfer.destinationRoomId),
-                    acceptedBy: String(userId),
-                    acceptedAt: now
-                }
-            ), { session });
-            return { ticket: updatedTicket, transfer: updatedTransfer, access };
+            return this.acceptInSession(userId, transferId, expectedVersion, { access, session });
         });
         this.realtimePublisher.publish('transfer:accepted', result.transfer, result.ticket);
         return this.mutationDto(result);

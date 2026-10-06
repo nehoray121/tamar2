@@ -13,6 +13,23 @@ class OrganizationIntegrityService {
         this.roomRepository = roomRepository;
     }
 
+    forReadBatch(entitiesByRepository = {}) {
+        const repositories = {};
+        for (const name of ['systemRepository', 'environmentRepository', 'subEnvironmentRepository', 'roomRepository']) {
+            const repository = this[name];
+            const reads = new Map((entitiesByRepository[name] || []).map(entity => [String(entity._id), Promise.resolve(entity)]));
+            repositories[name] = {
+                findById(id, options) {
+                    const key = String(id);
+                    if (!reads.has(key)) reads.set(key, Promise.resolve().then(() => repository.findById(id, options)));
+                    return reads.get(key);
+                }
+            };
+        }
+        // This instance belongs to one expansion only: subsequent requests must re-read revoked scopes.
+        return new OrganizationIntegrityService(repositories);
+    }
+
     assertValidId(id, label) {
         if (!mongoose.isValidObjectId(id)) {
             throw hierarchyError('INVALID_ORGANIZATION_ID', `${label} must be a valid ObjectId`);

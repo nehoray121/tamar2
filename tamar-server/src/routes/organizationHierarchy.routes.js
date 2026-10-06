@@ -73,6 +73,10 @@ function createOrganizationHierarchyRoutes({
         })
     );
 
+    router.get('/sub-environments/:subEnvironmentId/field-copy-sources', ...protectedRoute, asyncHandler(async (request, response) => {
+        const data = await mutationService.listFieldCopySources(request.user._id, requireObjectId(request.params.subEnvironmentId, 'subEnvironmentId'));
+        response.json({success:true,data});
+    }));
     router.post(
         '/sub-environments/:subEnvironmentId/rooms',
         ...protectedRoute,
@@ -81,7 +85,10 @@ function createOrganizationHierarchyRoutes({
                 request.params.subEnvironmentId,
                 'subEnvironmentId'
             );
-            const input = parseCreateInput(request.body);
+            assertExactKeys(request.body, ['name', 'description', 'requestId', 'fieldCopies']);
+            const input = {...parseCreateInput({name:request.body.name,description:request.body.description}),
+                requestId: request.body.requestId === undefined ? undefined : requireString(request.body.requestId, 'requestId', {maxLength:100}),
+                fieldCopies: request.body.fieldCopies === undefined ? [] : request.body.fieldCopies};
             const data = await mutationService.createRoom(
                 request.user._id,
                 subEnvironmentId,

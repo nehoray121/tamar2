@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import PortalMenu from '../../../components/common/PortalMenu.jsx';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import Icon from '../../../components/common/Icon.jsx';
 import InquiryCategoryDialog from './InquiryCategoryDialog.jsx';
 
@@ -14,15 +15,44 @@ const InquiryCategoriesDropdown = ({
     loading = false,
     boardLabel = ''
 }) => {
+    const anchorRef = useRef(null);
     const [open, setOpen] = useState(false);
     const [dialog, setDialog] = useState(null);
+    const [menuMaxHeight, setMenuMaxHeight] = useState(undefined);
+
+    useLayoutEffect(() => {
+        if (!open) return undefined;
+        const updateAvailableHeight = () => {
+            if (!anchorRef.current) return;
+            const anchor = anchorRef.current.getBoundingClientRect();
+            // Leave the portal's 8px anchor gap and 16px viewport margin,
+            // plus 1px so its strict above-anchor fit check can flip the menu.
+            setMenuMaxHeight(Math.max(0, Math.max(anchor.top, window.innerHeight - anchor.bottom) - 25));
+        };
+        updateAvailableHeight();
+        const observer = new ResizeObserver(updateAvailableHeight);
+        observer.observe(anchorRef.current);
+        window.addEventListener('resize', updateAvailableHeight);
+        window.addEventListener('scroll', updateAvailableHeight, true);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('resize', updateAvailableHeight);
+            window.removeEventListener('scroll', updateAvailableHeight, true);
+        };
+    }, [open]);
     const selected = categories.find((category) => category.id === selectedId) || categories[0];
     const selectedCount = counts[selectedId];
+    const openDialog = (nextDialog) => {
+        // The menu action is about to unmount; restore to its persistent opener.
+        anchorRef.current?.focus();
+        setOpen(false);
+        setDialog(nextDialog);
+    };
 
     return (
         <div className="relative">
             <button
-                data-testid="board-category-menu"
+                ref={anchorRef} data-testid="board-category-menu"
                 type="button"
                 onClick={() => setOpen((value) => !value)}
                 className={`inquiry-control flex h-9 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 text-[12px] font-black shadow-[0_4px_12px_rgba(37,99,235,0.08)] transition ${open ? 'inquiry-control--active ring-1 ring-blue-400/40' : ''}`}
@@ -34,8 +64,9 @@ const InquiryCategoriesDropdown = ({
             </button>
 
             {open && (
-                <div className="inquiry-menu-surface absolute right-0 top-full z-50 mt-1.5 w-[280px] overflow-hidden rounded-2xl p-2">
-                    {boardLabel && <div className="px-2 pb-1 text-[10px] font-bold inquiry-muted-text">קטגוריות משותפות: {boardLabel}</div>}
+                <PortalMenu anchorRef={anchorRef} open={open} onClose={() => setOpen(false)}><div dir="rtl" className="inquiry-menu-surface flex w-[280px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-2xl p-2" style={{ maxHeight: menuMaxHeight }}>
+                    {boardLabel && <div className="shrink-0 whitespace-normal px-2 pb-1 text-[10px] font-bold inquiry-muted-text">קטגוריות משותפות: {boardLabel}</div>}
+                    <div data-testid="board-category-list" className="min-h-0 overflow-y-auto overscroll-contain">
                     {categories.map((category) => {
                         const canEdit = canManage && !category.system && !category.archived;
                         const count = counts[category.id];
@@ -63,7 +94,7 @@ const InquiryCategoriesDropdown = ({
                                         type="button"
                                         onClick={(event) => {
                                             event.stopPropagation();
-                                            setDialog({ mode: 'edit', category });
+                                            openDialog({ mode: 'edit', category });
                                         }}
                                         title="עריכת קטגוריה"
                                         aria-label={`עריכת קטגוריה ${category.name}`}
@@ -75,18 +106,19 @@ const InquiryCategoriesDropdown = ({
                             </div>
                         );
                     })}
+                    </div>
                     {canManage && (
                         <button
                             data-testid="board-category-create"
                             type="button"
-                            onClick={() => setDialog({ mode: 'create' })}
-                            className="theme-add-card mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed px-3 py-2 text-xs font-black transition"
+                            onClick={() => openDialog({ mode: 'create' })}
+                            className="theme-add-card mt-2 flex w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-dashed px-3 py-2 text-xs font-black transition"
                         >
                             <Icon name="plus" className="h-3.5 w-3.5" />
                             קטגוריה חדשה
                         </button>
                     )}
-                </div>
+                </div></PortalMenu>
             )}
 
             <InquiryCategoryDialog

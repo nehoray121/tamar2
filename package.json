@@ -11,6 +11,7 @@
         "test:e2e:phase10": "playwright test --config=playwright.phase10.config.cjs",
         "preview": "vite preview",
         "dev:tamar": "node scripts/dev-tamar.cjs",
+        "initialize:tamar-local": "node scripts/dev-tamar.cjs --initialize",
         "seed:tamar-dev": "node scripts/dev-tamar.cjs --seed-only",
         "reset:tamar-dev": "node scripts/dev-tamar.cjs --seed-only --reset --confirm-reset=tamar_dev",
         "dev:tamar:reset-data": "node scripts/dev-tamar.cjs --seed-only --reset --confirm-reset=tamar_dev",

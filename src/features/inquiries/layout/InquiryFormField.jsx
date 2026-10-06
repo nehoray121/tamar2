@@ -1,3 +1,4 @@
+import CheckboxGroup from '../components/CheckboxGroup.jsx';
 import React from 'react';
 import Icon from '../../../components/common/Icon.jsx';
 
@@ -21,7 +22,7 @@ const InquiryFormField = ({
     const placeholder = field.placeholder || field.name;
     const update = (nextValue) => onChange?.(field.id, nextValue);
     const commonProps = editable
-        ? { defaultValue: displayValue, onChange: (event) => update(event.target.value) }
+        ? { value: displayValue, onChange: (event) => update(event.target.value) }
         : { value: displayValue, readOnly: true };
 
     const label = hideLabel ? null : (
@@ -31,6 +32,7 @@ const InquiryFormField = ({
         </label>
     );
 
+    if (field.type === 'checkboxes') return <CheckboxGroup field={field} value={value} onChange={update} readOnly={!editable} preview={preview} />;
     if (field.type === 'longtext') {
         return (
             <div className="min-w-0" data-inquiry-field-content={field.id}>
@@ -39,7 +41,7 @@ const InquiryFormField = ({
                     {...commonProps}
                     tabIndex={preview ? -1 : undefined}
                     aria-label={field.name}
-                    placeholder={placeholder}
+                    placeholder={field.type === 'date' || field.type === 'time' ? undefined : placeholder}
                     className="inquiry-input-surface min-h-[76px] w-full resize-none rounded-lg px-3 py-2 text-right text-[12px] font-semibold leading-5 outline-none"
                 />
             </div>
@@ -87,7 +89,7 @@ const InquiryFormField = ({
         );
     }
 
-    const inputType = field.type === 'date' ? 'date' : field.type === 'phone' ? 'tel' : 'text';
+    const inputType = field.type === 'time' ? 'time' : field.type === 'date' ? 'date' : field.type === 'phone' ? 'tel' : 'text';
     return (
         <div className="min-w-0" data-inquiry-field-content={field.id}>
             {label}
@@ -95,9 +97,11 @@ const InquiryFormField = ({
                 <input
                     {...commonProps}
                     type={inputType}
+                    step={field.type === 'time' ? 60 : undefined}
+                    dir={field.type === 'time' ? 'ltr' : undefined}
                     tabIndex={preview ? -1 : undefined}
                     aria-label={field.name}
-                    placeholder={placeholder}
+                    placeholder={field.type === 'date' || field.type === 'time' ? undefined : placeholder}
                     className={`${controlClass} pl-9`}
                 />
                 {(field.type === 'date' || field.type === 'phone') && (
@@ -109,4 +113,3 @@ const InquiryFormField = ({
 };
 
 export default InquiryFormField;
-

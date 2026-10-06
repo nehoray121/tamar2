@@ -27,6 +27,7 @@ export const useUserManagementCapabilities = (serverOptions = {}) => {
         canSetUserActive: Boolean(
             permissions.canSetUserActive
         ),
+        canDeleteUsers: Boolean(permissions.canDeleteUsers),
         roomManagerOnly: Boolean(
             permissions.roomManagerOnly
         ),

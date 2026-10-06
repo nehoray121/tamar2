@@ -1,3 +1,4 @@
+const syntheticPersonalNumber = require('./helpers/syntheticPersonalNumber.js');
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
 const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
@@ -22,7 +23,7 @@ const setup = async () => {
         systemId: system._id, environmentId: environment._id, subEnvironmentId: subEnvironment._id,
         key: `room-${suffix}`, name: 'Room'
     });
-    const user = await services.userRepository.create({ displayName: 'Resilience manager', isActive: true });
+    const user = await services.userRepository.create({ personalNumber: syntheticPersonalNumber(), displayName: 'Resilience manager', isActive: true });
     await services.membershipRepository.create({
         userId: user._id, role: ROLES.ROOM_MANAGER, scopeType: SCOPE_TYPES.ROOM, scopeId: room._id,
         systemId: system._id, environmentId: environment._id, subEnvironmentId: subEnvironment._id,

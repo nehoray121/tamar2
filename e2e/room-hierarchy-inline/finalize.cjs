@@ -1,0 +1,12 @@
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{spawnSync}=require('node:child_process');
+const run=JSON.parse(fs.readFileSync(path.join(__dirname,'active-run.json'))),css='src/features/inquiries/components/roomFieldsCard.css';
+const files=['src/styles.css',css,'src/features/inquiries/components/RoomFieldsCard.jsx','src/features/inquiries/components/RoomFieldSelect.jsx','src/features/inquiries/components/CheckboxGroup.jsx'];
+const hash=data=>crypto.createHash('sha256').update(data).digest('hex');
+const sources=files.map(file=>{const a=fs.readFileSync(path.join(run.output,'baseline',path.basename(file))),b=fs.readFileSync(file);return {file,before:hash(a),after:hash(b),unchanged:a.equals(b)};});
+fs.writeFileSync(path.join(run.output,'source-preservation.json'),JSON.stringify(sources,null,2));
+fs.writeFileSync(path.join(run.output,'THIS-TASK.diff'),spawnSync('git',['diff','--no-index','--',path.join(run.output,'baseline/roomFieldsCard.css'),css],{encoding:'utf8',windowsHide:true}).stdout);
+const before=JSON.parse(fs.readFileSync(path.join(run.output,'assertions/before-geometry.json'))).measurements;
+const after=JSON.parse(fs.readFileSync(path.join(run.output,'assertions/after-geometry.json'))).measurements;
+const comparison=after.map((m,i)=>({viewport:m.viewport,header:[before[i].header.height,m.header.height],hierarchy:[before[i].hierarchy.height,m.hierarchy.height],selectors:m.selectors.map((s,j)=>({label:s.label,control:[before[i].selectors[j].control.height,s.control.height],externalLabelSpace:[before[i].selectors[j].externalLabelHeight,s.externalLabelHeight],associated:s.associated})),columns:m.columns,fieldSizesUnchanged:m.fields.every((f,j)=>f.block.height===before[i].fields[j].block.height&&f.control.height===before[i].fields[j].control.height)}));
+fs.writeFileSync(path.join(run.output,'geometry-comparison.json'),JSON.stringify(comparison,null,2));
+console.log(JSON.stringify({sources,comparison},null,2));

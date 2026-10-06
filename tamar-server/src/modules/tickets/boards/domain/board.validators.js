@@ -10,6 +10,8 @@ const {
     EXTERNAL_TRANSFER_STATE_VALUES, TRANSFER_STATUS_VALUES
 } = require('../../transfers/domain/transfer.constants.js');
 
+const { parseSlaFilter } = require('../../../sla/slaCore.js');
+
 const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F]/u;
 const COLOR_PATTERN = /^#[0-9A-F]{6}$/u;
 const DIRECTIONS = ['asc', 'desc'];
@@ -185,7 +187,7 @@ const parseCategoryListQuery = (request, _response, next) => {
 
 const parseBoardListQuery = (request, _response, next) => {
     try {
-        const common = ['priority', 'page', 'limit', 'search', 'categoryId', 'categoryMode', 'pinMode', 'sortBy', 'sortDirection'];
+        const common = ['priority', 'page', 'limit', 'search', 'categoryId', 'categoryMode', 'pinMode', 'sortBy', 'sortDirection', 'slaStatus'];
         const ticket = ['createdBy', 'createdFrom', 'createdTo', 'updatedFrom', 'updatedTo', 'closedFrom', 'closedTo'];
         const external = ['transferStatus', 'externalState', 'initiatedFrom', 'initiatedTo', 'resolvedFrom', 'resolvedTo'];
         const ticketBoard = TICKET_BOARD_TYPES.includes(request.boardParams.boardType);
@@ -204,6 +206,7 @@ const parseBoardListQuery = (request, _response, next) => {
         if (query.categoryId && categoryMode === 'UNCATEGORIZED') {
             throw boardError(400, 'INVALID_BOARD_QUERY', 'categoryId cannot be combined with UNCATEGORIZED');
         }
+        if (request.query.slaStatus) query.slaStatus = parseSlaFilter(request.query.slaStatus);
         // Priority is a Ticket attribute shared by ticket and external boards.
         if (request.query.priority) query.priority = requireEnum(request.query.priority, 'priority', TICKET_PRIORITY_VALUES);
         if (ticketBoard) {

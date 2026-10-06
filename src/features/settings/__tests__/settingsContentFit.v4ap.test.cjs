@@ -2,94 +2,42 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const page = fs.readFileSync(path.join(__dirname, '../../../pages/SettingsPage/SettingsPage.jsx'), 'utf8');
-const css = fs.readFileSync(path.join(__dirname, '../styles/settingsFieldEditor.v4ao.css'), 'utf8');
-const clone = x => JSON.parse(JSON.stringify(x));
+const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+const page = read('../../../pages/SettingsPage/SettingsPage.jsx');
+const editor = read('../components/CentralFieldEditor.jsx');
+const css = read('../styles/centralFieldEditor.css');
 
-// Execute the unchanged state-update callbacks directly, without requiring React
-// or replacing network/authentication code. JSX rendering is tested separately.
-function callbacks(field, fields) {
-    const begin = page.indexOf('const DependencyEditor =');
-    const end = page.indexOf('    if (compact) {', begin);
-    assert.ok(begin >= 0 && end > begin);
-    let source = page.slice(begin, end);
-    const lines = source.split('\n');
-    const guard = lines.findIndex(line => line.includes('if (!selectorTypes.has(field.type)) return <div'));
-    assert.ok(guard >= 0, 'Non-select view guard must remain present.');
-    lines[guard] = 'if (!selectorTypes.has(field.type)) return null;';
-    source = lines.join('\n') + '\nreturn { setParent, toggleMapping, addPendingOption, selectedValues, availableValues };\n};\nDependencyEditor;';
-    const helperStart = page.indexOf('const createsCycle =');
-    const helperEnd = page.indexOf('const createRuntimeId', helperStart);
-    assert.ok(helperEnd > helperStart);
-    const factory = vm.runInNewContext(page.slice(helperStart, helperEnd) + source, {
-        selectorTypes: new Set(['select', 'multiselect']),
-        isValidParent: f => ['select', 'multiselect'].includes(f.type) && f.active !== false && f.visible !== false,
-        useState: initial => [initial, () => {}],
-        useEffect: () => {}
-    });
-    const changes = [];
-    return { actions: factory({ field, fields, onChange: f => changes.push(clone(f)), compact: true }), changes };
-}
-const parent = { id: 'city', name: 'City', type: 'select', options: ['A', 'B'] };
-const child = { id: 'district', name: 'District', type: 'select', parentId: 'city', options: ['a', 'b', 'c'], dependencyMap: { A: ['a'], B: ['b'] }, required: true, locked: false };
-
-test('adding a mapping preserves other parents and field attributes', () => {
-    const { actions, changes } = callbacks(child, [parent, child]);
-    actions.toggleMapping('A', 'c');
-    assert.deepEqual(changes[0], { ...child, dependencyMap: { A: ['a', 'c'], B: ['b'] } });
-    assert.deepEqual(child.dependencyMap.A, ['a']);
+// Former compact/fallback source slices were removed with the old editor.
+// Browser tests now exercise mapping and fit; retain integration boundaries here.
+test('central editor remains within the original three-column grid', () => {
+    assert.ok(page.includes('xl:grid-cols-[minmax(250px,0.82fr)_minmax(480px,1.85fr)_minmax(220px,0.68fr)]'));
+    assert.ok(page.includes('<ActiveFieldsPanel'));
+    assert.ok(page.includes('<TemplatePanel'));
+    assert.ok(page.includes('<CentralFieldEditor'));
+    assert.doesNotMatch(css, /\.tamar-settings-fields-grid|\.app-shell|\.dashboard|:root|@font-face|\bzoom\s*:|scale\(/);
 });
-test('removing a mapping keeps source field options', () => {
-    const { actions, changes } = callbacks(child, [parent, child]);
-    actions.toggleMapping('A', 'a');
-    assert.deepEqual(changes[0].dependencyMap, { A: [], B: ['b'] });
-    assert.deepEqual(changes[0].options, ['a', 'b', 'c']);
-});
-test('changing or clearing the parent resets only dependency mappings', () => {
-    const { actions, changes } = callbacks(child, [parent, child]);
-    actions.setParent('other'); actions.setParent('');
-    assert.deepEqual(changes[0], { ...child, parentId: 'other', dependencyMap: {} });
-    assert.equal(changes[1].parentId, undefined);
-    assert.deepEqual(changes[1].dependencyMap, {});
-    assert.deepEqual(changes[1].options, child.options);
-});
-test('cyclic dependencies still cannot be selected', () => {
-    const linkedParent = { ...parent, parentId: 'district' };
-    const { actions, changes } = callbacks(child, [linkedParent, child]);
-    actions.setParent('city');
-    assert.equal(changes.length, 0);
-});
-test('empty additions and missing active parent do not mutate mappings', () => {
-    const { actions, changes } = callbacks(child, [parent, child]);
-    actions.addPendingOption(''); actions.toggleMapping('', 'a');
-    assert.equal(changes.length, 0);
-    actions.addPendingOption('c');
-    assert.deepEqual(changes[0].dependencyMap.A, ['a', 'c']);
-});
-test('dependent choices use intrinsic height and render all mappings', () => {
-    const begin = page.indexOf('const DependencyEditor =');
-    const compact = page.slice(page.indexOf('    if (compact) {', begin), page.indexOf('const LinkSettings', begin));
-    assert.match(compact, /parentOptions\.map/);
-    assert.match(compact, /selectedValues\.map/);
-    assert.match(compact, /availableValues\.map/);
-    assert.ok(!compact.includes('tamar-settings-dependency-viewport-v4ao'));
-    const view = compact.slice(0, compact.indexOf('    return (\n        <div className="space-y-1.5">'));
-    assert.doesNotMatch(view, /overflow-y-auto|\.slice\(/);
-    assert.match(css, /\.tamar-dependency-map-v4ap\s*\{[^}]*height:\s*auto/s);
+test('editor body owns fallback scrolling and footer remains in normal flex flow', () => {
+    assert.ok(editor.indexOf('</fieldset>') < editor.indexOf('<footer'));
+    assert.match(css, /\.tfe-body\s*\{[^}]*overflow:\s*auto/s);
+    assert.match(css, /\.tfe-footer\s*\{[^}]*flex:\s*0 0 auto/s);
     assert.doesNotMatch(css, /(?:min-|max-)?height:\s*(116|132)px/);
 });
-test('compact presentation is conditional and the footer stays outside the body', () => {
-    assert.ok(page.includes("usesCompactSelectEditor && 'tamar-settings-choice-editor-v4ap'"));
-    assert.ok(page.includes('}</div><div className="tamar-settings-field-editor-footer-v4ao'));
-    assert.ok(page.includes('disabled={field.locked}'));
-    assert.ok(page.includes('autosave: true'));
-    assert.match(css, /\.tamar-settings-field-editor-footer-v4ao\s*\{[^}]*flex:\s*0 0 auto/s);
-    assert.match(css, /\.tamar-settings-field-editor-body-v4ao\s*\{[^}]*overflow-y:\s*auto/s);
+test('preview uses the real form control and independent mode removes dependent sections', () => {
+    assert.ok(editor.includes('DynamicField'));
+    assert.ok(editor.includes('prunePreviewValues'));
+    assert.match(editor, /canDepend\(field\) && dependent && <>[\s\S]*id="dependency"[\s\S]*id="preview"/);
+    assert.ok(editor.includes('current === id ? null : id'));
 });
-test('stylesheet does not affect dashboard, authentication, sidebar or scale the page', () => {
-    assert.doesNotMatch(css, /\.dashboard|\.tamar-claude|\.tamar-v22-sidebar|\bzoom\s*:|scale\(/);
-    assert.ok(page.includes('aria-label="בחירת אפשרויות שיוצגו"'));
-    assert.ok(page.includes('aria-label="שדה משפיע"'));
-    assert.ok(page.includes('aria-pressed={activeParentOption === parentOption}'));
+test('large mappings paginate explicitly and retain complete underlying mapping', () => {
+    assert.ok(editor.includes('options.length > 12'));
+    assert.ok(editor.includes('field.dependencyMap || {}'));
+    assert.ok(editor.includes('ArrowNavigation'));
+    assert.doesNotMatch(editor, /חיפוש ערכי שדה האב|tfe-parent-search/);
+    assert.ok(editor.includes('selected.length'));
+});
+test('protected controls and explicit save replace the old autosave editor footer', () => {
+    assert.ok(editor.includes('editor.saving || field.locked'));
+    assert.ok(editor.includes('!editor.canSave || editor.saving'));
+    assert.doesNotMatch(editor, /שדה פעיל|השינויים נשמרים אוטומטית/);
+    assert.ok(page.includes('autosave: true'));
 });

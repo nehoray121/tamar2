@@ -1,6 +1,7 @@
 const { Server: SocketServer } = require('socket.io');
 const { createSocketOptions } = require('../config/socket.js');
 const { ROLES } = require('../domain/access/constants.js');
+const SocketAuthorization = require('./SocketAuthorization.js');
 
 const dataRoomForMembership = (membership) => {
     if (!membership) return null;
@@ -123,6 +124,11 @@ const initializeSocket = ({ httpServer, config, logger, services }) => {
         createSocketOptions(config.clientOrigins)
     );
 
+    const socketAuthorization = new SocketAuthorization({
+        io, scopeResolver: services?.scopeResolver, organizationRoomsForAccess
+    });
+    io.refreshUserAccess = (userId) => socketAuthorization.refreshUserAccess(userId);
+
     if (services?.auth) {
         io.use(async (socket, next) => {
             try {
@@ -148,12 +154,7 @@ const initializeSocket = ({ httpServer, config, logger, services }) => {
                 if (user) {
                     await socket.join(`user:${user._id}`);
 
-                    const access = await services.scopeResolver
-                        .resolveEffectiveAccess(user._id);
-
-                    if (access.isActive && access.memberships.length > 0) {
-                        await joinOrganizationRooms(socket, access);
-                    }
+                    await socketAuthorization.joinCurrentAccess(socket, user._id);
 
                     socket.data.organizationAccessLoadedAt = (
                         new Date().toISOString()

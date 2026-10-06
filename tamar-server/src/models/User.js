@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
+const { registerModel } = require('../persistence/modelFactory.js');
 
-const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const externalIdentitySchema = new mongoose.Schema({
     provider: { type: String, trim: true, lowercase: true },
     subject: { type: String, trim: true }
@@ -8,8 +8,18 @@ const externalIdentitySchema = new mongoose.Schema({
 
 const userSchema = new mongoose.Schema({
     externalIdentity: { type: externalIdentitySchema, default: undefined },
-    personalNumberLookupHash: { type: String, select: false, match: HASH_PATTERN },
-    personalNumberLast4: { type: String, select: false, maxlength: 4 },
+    // Storage never casts numbers or applies search-input normalization.
+    personalNumber: {
+        type: String,
+        cast: [false, 'Personal number must be a string'],
+        select: false,
+        required: true,
+        validate: {
+            validator: (value) => value === undefined || (typeof value === 'string'
+                && value.length > 0 && value.length <= 128 && !/[\u0000-\u001F\u007F]/u.test(value)),
+            message: 'Personal number has an invalid storage format'
+        }
+    },
     displayName: { type: String, trim: true, required: true },
     email: { type: String, trim: true, lowercase: true },
     isActive: { type: Boolean, default: true, required: true },
@@ -21,22 +31,22 @@ const userSchema = new mongoose.Schema({
     optimisticConcurrency: true,
     toJSON: {
         transform: (_document, value) => {
-            delete value.personalNumberLookupHash;
-            delete value.personalNumberLast4;
+            delete value.personalNumber;
             return value;
         }
     }
 });
 
+
+userSchema.index(
+    { personalNumber: 1 },
+    { name: 'uniq_user_personal_number', unique: true, partialFilterExpression: { personalNumber: { $type: 'string' } } }
+);
 userSchema.index(
     { 'externalIdentity.provider': 1, 'externalIdentity.subject': 1 },
     { name: 'uniq_user_external_identity', unique: true, partialFilterExpression: { 'externalIdentity.provider': { $type: 'string' }, 'externalIdentity.subject': { $type: 'string' } } }
 );
-userSchema.index(
-    { personalNumberLookupHash: 1 },
-    { name: 'uniq_user_personal_number_lookup', unique: true, partialFilterExpression: { personalNumberLookupHash: { $type: 'string' } } }
-);
 
-const User = mongoose.models.User || mongoose.model('User', userSchema);
+const User = registerModel('User', userSchema, { database: 'users', collection: 'users' });
 
 module.exports = User;

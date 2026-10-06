@@ -76,10 +76,14 @@ export const useTicketBoard = ({ roomId, boardType, query, enabled }) => {
         return next;
     };
 
-    const loadBoard = ({ background = false } = {}) => {
+    const loadBoard = ({ background = false, invalidate = false } = {}) => {
         if (!enabled) return Promise.resolve();
         const requestKey = `${roomId}:${boardType}:${queryKey}`;
-        if (activeLoadRef.current?.key === requestKey) return activeLoadRef.current.promise;
+        if (activeLoadRef.current?.key === requestKey) {
+            // Do not lose a workflow event received while an older snapshot is loading.
+            if (invalidate) activeLoadRef.current.invalidated = true;
+            return activeLoadRef.current.promise;
+        }
 
         const sequence = ++requestSequenceRef.current;
         itemRequestRef.current?.abort();
@@ -124,7 +128,17 @@ export const useTicketBoard = ({ roomId, boardType, query, enabled }) => {
                     setLoading(false);
                     setRefreshing(false);
                 }
-                if (activeLoadRef.current?.promise === promise) activeLoadRef.current = null;
+                if (activeLoadRef.current?.promise === promise) {
+                    const invalidated = activeLoadRef.current.invalidated;
+                    activeLoadRef.current = null;
+                    if (invalidated && !itemController.signal.aborted && sequence === requestSequenceRef.current) {
+                        queueMicrotask(() => {
+                            if (!itemController.signal.aborted && sequence === requestSequenceRef.current) {
+                                refreshRef.current?.({ background: true });
+                            }
+                        });
+                    }
+                }
             }
         })();
         activeLoadRef.current = { key: requestKey, promise };
@@ -173,7 +187,7 @@ export const useTicketBoard = ({ roomId, boardType, query, enabled }) => {
         return subscribeBoardRealtime({
             roomId,
             boardType,
-            onInvalidate: () => refreshRef.current?.({ background: true }),
+            onInvalidate: () => refreshRef.current?.({ background: true, invalidate: true }),
             onConnectionChange: setRealtimeConnected
         });
     }, [roomId, boardType, enabled]);

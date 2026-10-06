@@ -1,3 +1,4 @@
+const { toSlaDto } = require('../../../sla/slaCore.js');
 const id = (value) => value ? String(value) : null;
 
 const toCategorySummary = (category) => category ? ({
@@ -29,7 +30,7 @@ const toStateDto = (state, { category = null, capabilities } = {}) => ({
     }
 });
 
-const toTicketSummary = (ticket, capabilities = {}) => ({
+const toTicketSummary = (ticket, capabilities = {}, now = new Date()) => ({
     id: id(ticket._id),
     ticketNumber: ticket.ticketNumber,
     subject: ticket.subject,
@@ -38,10 +39,12 @@ const toTicketSummary = (ticket, capabilities = {}) => ({
     status: ticket.status,
     currentRoomId: id(ticket.currentRoomId),
     fieldValues: ticket.fieldValues || {},
+    sla: toSlaDto(ticket, now),
     version: ticket.version,
     createdAt: ticket.createdAt,
     updatedAt: ticket.updatedAt,
     closedAt: ticket.closedAt || null,
+    reopenedAt: ticket.status === 'OPEN' ? (ticket.reopenedAt || null) : null,
     capabilities: capabilities || {}
 });
 
@@ -52,12 +55,13 @@ const toTicketBoardItem = (
     state,
     category,
     capabilities,
-    ticketCapabilities = {}
+    ticketCapabilities = {},
+    now = new Date()
 ) => ({
     itemType: 'TICKET',
     boardType,
     roomId: id(roomId),
-    ticket: toTicketSummary(ticket, ticketCapabilities),
+    ticket: toTicketSummary(ticket, ticketCapabilities, now),
     transfer: null,
     boardState: toStateDto(state, { category, capabilities })
 });
@@ -71,12 +75,13 @@ const toTransferBoardItem = (
     category,
     capabilities,
     externalState,
-    ticketCapabilities = {}
+    ticketCapabilities = {},
+    now = new Date()
 ) => ({
     itemType: 'TRANSFER',
     boardType,
     roomId: id(roomId),
-    ticket: toTicketSummary(ticket, ticketCapabilities),
+    ticket: toTicketSummary(ticket, ticketCapabilities, now),
     transfer: {
         id: id(transfer._id),
         sequence: transfer.sequence,

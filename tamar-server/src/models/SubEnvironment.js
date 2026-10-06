@@ -33,7 +33,8 @@ subEnvironmentSchema.index(
     { name: 'sub_environment_lineage_lifecycle_lookup' }
 );
 
-const SubEnvironment = mongoose.models.SubEnvironment
-    || mongoose.model('SubEnvironment', subEnvironmentSchema);
+const SubEnvironment = require('../persistence/modelFactory.js').registerModel('SubEnvironment', subEnvironmentSchema, {
+    database: 'environment', collection: 'organizationNodes', recordKind: 'SUB_ENVIRONMENT', route: 'node'
+});
 
 module.exports = SubEnvironment;

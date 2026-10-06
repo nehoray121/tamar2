@@ -1,7 +1,9 @@
 const { Router } = require('express');
 const asyncHandler = require('../utils/asyncHandler.js');
 const AppError = require('../errors/AppError.js');
-const { assertExactKeys, optionalObjectId, requireString } = require('../validation/strictValidation.js');
+const { assertExactKeys, optionalObjectId, requireString, parsePositiveInteger } = require('../validation/strictValidation.js');
+
+const { parseSlaFilter } = require('../modules/sla/slaCore.js');
 
 // tamar-dashboard-group-field-query:v1
 const parseGroupField = (value) => {
@@ -24,7 +26,7 @@ const parseDate = (value, field, endOfDay = false) => {
 };
 
 const parseQuery = (query) => {
-    assertExactKeys(query, ['systemId', 'environmentId', 'subEnvironmentId', 'roomId', 'assigneeId', 'groupField', 'dateFrom', 'dateTo', 'grouping'], 'query');
+    assertExactKeys(query, ['systemId', 'environmentId', 'subEnvironmentId', 'roomId', 'assigneeId', 'groupField', 'dateFrom', 'dateTo', 'grouping', 'slaStatus'], 'query');
     const grouping = query.grouping || 'monthly';
     if (!['daily', 'weekly', 'monthly'].includes(grouping)) {
         throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'grouping is invalid' });
@@ -38,7 +40,8 @@ const parseQuery = (query) => {
         groupField: parseGroupField(query.groupField),
         dateFrom: parseDate(query.dateFrom, 'dateFrom'),
         dateTo: parseDate(query.dateTo, 'dateTo', true),
-        grouping
+        grouping,
+        slaStatus: parseSlaFilter(query.slaStatus)
     };
     if (parsed.dateFrom && parsed.dateTo && parsed.dateFrom > parsed.dateTo) {
         throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'dateFrom cannot be later than dateTo' });
@@ -51,6 +54,13 @@ function createAnalyticsRoutes({ authenticateAccessToken, requireActiveUser, req
     const protectedRoute = [authenticateAccessToken, requireActiveUser, requireEffectiveMembership];
     router.get('/dashboard', ...protectedRoute, asyncHandler(async (request, response) => {
         const data = await analyticsService.aggregate(request.user._id, parseQuery(request.query));
+        response.setHeader('Cache-Control', 'no-store');
+        response.json({ success: true, data });
+    }));
+    router.get('/dashboard/sla-items', ...protectedRoute, asyncHandler(async (request, response) => {
+        const { selection, page, limit, ...scopeQuery } = request.query;
+        const data = await analyticsService.slaDrilldown(request.user._id, parseQuery(scopeQuery), selection,
+            parsePositiveInteger(page, 'page', 1, 100000), parsePositiveInteger(limit, 'limit', 25, 100));
         response.setHeader('Cache-Control', 'no-store');
         response.json({ success: true, data });
     }));

@@ -142,6 +142,8 @@ const styleDropdownOption = (option) => {
 
 const styleDropdownPanel = (panel) => {
     if (!(panel instanceof HTMLElement)) return;
+    // New Inquiry owns this accessible listbox's theme, geometry and focus styles.
+    if (panel.classList.contains('inquiry-room-listbox')) return;
     if (panel.dataset.hierarchyDropdownPolished === '1') return;
 
     panel.dataset.hierarchyDropdownPolished = '1';

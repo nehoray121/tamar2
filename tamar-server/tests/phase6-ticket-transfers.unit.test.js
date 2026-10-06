@@ -41,7 +41,8 @@ test('TicketTransfer is strict, version-key free and exposes all focused Phase 6
     ]) assert.ok(indexes.has(name), name);
     assert.equal(indexes.get('uniq_pending_transfer_per_ticket').options.unique, true);
     assert.deepEqual(indexes.get('uniq_pending_transfer_per_ticket').options.partialFilterExpression, {
-        status: TRANSFER_STATUSES.PENDING_ACCEPTANCE
+        status: TRANSFER_STATUSES.PENDING_ACCEPTANCE,
+        recordKind: 'TRANSFER'
     });
     assert.equal(indexes.get('uniq_transfer_sequence_per_ticket').options.unique, true);
 });
@@ -107,11 +108,13 @@ test('pending transfer capabilities isolate source, destination user and destina
     const source = capabilities.forTicket(access(ROLES.ROOM_MANAGER, sourceRoomId, true), ticket, transfer);
     assert.equal(source.canView, true);
     assert.equal(source.canEdit, false);
-    assert.equal(source.canCancelTransfer, false);
+    assert.equal(source.canCancelTransfer, true);
     assert.equal(source.readOnlyReason, 'TRANSFER_PENDING_ACCEPTANCE');
     const roomUser = capabilities.forTicket(access(ROLES.ROOM_USER, destinationRoomId), ticket, transfer);
     assert.equal(roomUser.canView, true);
-    assert.equal(roomUser.canAcceptTransfer, false);
+    assert.equal(roomUser.canAcceptTransfer, true);
+    assert.equal(roomUser.canCancelTransfer, true);
+    assert.equal(roomUser.canEdit, false);
     const manager = capabilities.forTicket(access(ROLES.ROOM_MANAGER, destinationRoomId, true), ticket, transfer);
     assert.equal(manager.canAcceptTransfer, true);
     assert.equal(manager.canCancelTransfer, true);
@@ -122,12 +125,12 @@ test('pending transfer capabilities isolate source, destination user and destina
 
 test('transfer realtime payload is bounded, routing-safe and reaches both organizational sides', () => {
     const emitted = [];
-    const io = { to: (room) => ({ emit: (event, payload) => emitted.push({ room, event, payload }) }) };
+    const io = { to: (rooms) => ({ emit: (event, payload) => emitted.push({ rooms, event, payload }) }) };
     const publisher = new TicketTransferRealtimePublisher({ logger: { warn() {} } });
     publisher.setIo(io);
     const transfer = baseTransfer({ _id: objectId() });
     publisher.publish('transfer:initiated', transfer, { status: 'OPEN', version: 2 }, { endedAssigneeCount: 2 });
-    const rooms = new Set(emitted.map((item) => item.room));
+    const rooms = new Set(emitted.flatMap((item) => Array.isArray(item.rooms) ? item.rooms : [item.rooms]));
     assert.ok(rooms.has(`room:${transfer.sourceRoomId}`));
     assert.ok(rooms.has(`room:${transfer.destinationRoomId}`));
     assert.ok(emitted.some((item) => item.event === 'transfer:initiated'));

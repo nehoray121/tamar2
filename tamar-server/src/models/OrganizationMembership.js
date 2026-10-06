@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { registerModel } = require('../persistence/modelFactory.js');
 const { ROLE_VALUES, SCOPE_TYPE_VALUES } = require('../domain/access/constants.js');
 const { assertHierarchyReferences } = require('../domain/access/validators.js');
 
@@ -17,7 +18,7 @@ const organizationMembershipSchema = new mongoose.Schema({
     revokedAt: Date,
     revocationReason: { type: String, trim: true, maxlength: 500 }
 }, {
-    collection: 'organizationMemberships',
+    collection: 'memberships',
     timestamps: true,
     optimisticConcurrency: true
 });
@@ -52,7 +53,8 @@ organizationMembershipSchema.index(
     { name: 'membership_scope_lookup' }
 );
 
-const OrganizationMembership = mongoose.models.OrganizationMembership
-    || mongoose.model('OrganizationMembership', organizationMembershipSchema);
+const OrganizationMembership = registerModel('OrganizationMembership', organizationMembershipSchema, {
+    database: 'users', collection: 'memberships'
+});
 
 module.exports = OrganizationMembership;

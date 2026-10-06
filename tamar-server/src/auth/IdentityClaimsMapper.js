@@ -23,21 +23,23 @@ class IdentityClaimsMapper {
         if (rawPersonalNumber === undefined || rawPersonalNumber === null || rawPersonalNumber === '') {
             throw identityError('PERSONAL_NUMBER_CLAIM_MISSING', 'The verified identity is missing the configured personal-number claim', 401);
         }
-        const protectedNumber = this.personalNumberService.protect(rawPersonalNumber);
+        const personalNumber = this.personalNumberService.normalize(rawPersonalNumber);
         const displayName = normalizeOptionalText(readClaim(claims, this.config.displayNameClaim), 200);
         if (!displayName) throw identityError('IDENTITY_CLAIMS_INVALID', 'The verified identity is missing the configured display-name claim', 401);
         const email = this.config.emailClaim ? normalizeOptionalText(readClaim(claims, this.config.emailClaim), 320)?.toLowerCase() : undefined;
         const issuedAt = Number(claims.iat);
         const expiresAt = Number(claims.exp);
+        const sessionStartedAt = this.config.runtimeMode === 'local-personal-number' && Number.isFinite(claims.auth_time)
+            ? new Date(claims.auth_time * 1000) : undefined;
         return Object.freeze({
             issuer: String(claims.iss),
             provider: this.config.providerKey,
             subject,
-            personalNumberLookupHash: protectedNumber.lookupHash,
-            personalNumberLast4: protectedNumber.last4,
+            personalNumber,
             displayName,
             email,
             tokenIssuedAt: Number.isFinite(issuedAt) ? new Date(issuedAt * 1000) : undefined,
+            sessionStartedAt,
             tokenExpiresAt: Number.isFinite(expiresAt) ? new Date(expiresAt * 1000) : undefined
         });
     }

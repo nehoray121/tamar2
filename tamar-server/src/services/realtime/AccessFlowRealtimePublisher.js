@@ -10,6 +10,10 @@ class AccessFlowRealtimePublisher {
         this.io = io;
     }
 
+    refreshUserAccess(userId) {
+        return this.io?.refreshUserAccess?.(userId);
+    }
+
     requesterRooms({ identity, userId } = {}) {
         const rooms = [];
         if (identity) {
@@ -136,7 +140,8 @@ class AccessFlowRealtimePublisher {
         );
     }
 
-    permissionsUpdated(request, target) {
+    async permissionsUpdated(request, target) {
+        if (target?.userId) await this.refreshUserAccess(target.userId);
         this.emitToRequester(
             'permissions:updated',
             {

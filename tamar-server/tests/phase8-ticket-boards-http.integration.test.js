@@ -52,42 +52,72 @@ const createFixture = async () => {
         key: 'p8-http-room-' + counter,
         name: 'Room'
     });
-    const subject = 'phase8-http-' + counter;
-    const personalNumber = '9' + String(counter).padStart(6, '0');
-    const protectedNumber = services.auth.personalNumberService.protect(personalNumber);
-    const user = await services.userRepository.create({
-        externalIdentity: { provider: config.auth.providerKey, subject },
-        personalNumberLookupHash: protectedNumber.lookupHash,
-        personalNumberLast4: protectedNumber.last4,
-        displayName: 'Phase 8 HTTP Room User',
-        email: subject + '@example.test',
-        isActive: true
-    });
-    await services.membershipRepository.create({
-        userId: user._id,
+    const createActor = async ({ suffix, role, displayName }) => {
+        const subject = 'phase8-http-' + suffix + '-' + counter;
+        const personalNumber = (
+            role === ROLES.ROOM_MANAGER ? '8' : '9'
+        ) + String(counter).padStart(6, '0');
+        const canonicalNumber = services.auth.personalNumberService.normalize(
+            personalNumber
+        );
+        const user = await services.userRepository.create({
+            externalIdentity: {
+                provider: config.auth.providerKey,
+                subject
+            },
+            personalNumber: canonicalNumber,
+            displayName,
+            email: subject + '@example.test',
+            isActive: true
+        });
+        await services.membershipRepository.create({
+            userId: user._id,
+            role,
+            scopeType: SCOPE_TYPES.ROOM,
+            scopeId: room._id,
+            systemId: system._id,
+            environmentId: environment._id,
+            subEnvironmentId: subEnvironment._id,
+            roomId: room._id,
+            isActive: true,
+            assignedBy: user._id
+        });
+        const token = await signToken({
+            subject,
+            personalNumber,
+            displayName: user.displayName,
+            email: user.email
+        });
+        return { user, token };
+    };
+
+    const roomUser = await createActor({
+        suffix: 'user',
         role: ROLES.ROOM_USER,
-        scopeType: SCOPE_TYPES.ROOM,
-        scopeId: room._id,
-        systemId: system._id,
-        environmentId: environment._id,
-        subEnvironmentId: subEnvironment._id,
-        roomId: room._id,
-        isActive: true,
-        assignedBy: user._id
+        displayName: 'Phase 8 HTTP Room User'
     });
-    const token = await signToken({
-        subject,
-        personalNumber,
-        displayName: user.displayName,
-        email: user.email
+    const roomManager = await createActor({
+        suffix: 'manager',
+        role: ROLES.ROOM_MANAGER,
+        displayName: 'Phase 8 HTTP Room Manager'
     });
-    const ticket = await services.tickets.ticketService.create(user._id, {
-        roomId: String(room._id),
-        subject: 'HTTP Board ticket',
-        description: 'HTTP Board endpoint coverage',
-        priority: 'MEDIUM'
-    });
-    return { room, token, ticket, user };
+    const ticket = await services.tickets.ticketService.create(
+        roomUser.user._id,
+        {
+            roomId: String(room._id),
+            subject: 'HTTP Board ticket',
+            description: 'HTTP Board endpoint coverage',
+            priority: 'MEDIUM'
+        }
+    );
+    return {
+        room,
+        token: roomUser.token,
+        managerToken: roomManager.token,
+        ticket,
+        user: roomUser.user,
+        manager: roomManager.user
+    };
 };
 
 before(async () => {
@@ -132,19 +162,30 @@ test('all seven Board endpoints reject missing and invalid access tokens with no
     }
 });
 
-test('ROOM_USER completes the category and shared-state lifecycle through the canonical HTTP API', async () => {
+test('ROOM_MANAGER manages categories while ROOM_USER shares item state through the canonical HTTP API', async () => {
     const data = await createFixture();
     const board = '/api/rooms/' + data.room._id + '/boards/OPEN';
 
-    const protectedField = await requestJson(board + '/categories', {
+    const roomUserDenied = await requestJson(board + '/categories', {
         token: data.token,
+        method: 'POST',
+        body: { name: 'Room user category' }
+    });
+    assert.equal(roomUserDenied.response.status, 403);
+    assert.equal(
+        roomUserDenied.body.error.code,
+        'BOARD_MANAGEMENT_FORBIDDEN'
+    );
+
+    const protectedField = await requestJson(board + '/categories', {
+        token: data.managerToken,
         method: 'POST',
         body: { name: 'Not allowed', normalizedName: 'client-value' }
     });
     assert.equal(protectedField.response.status, 400);
 
     const created = await requestJson(board + '/categories', {
-        token: data.token,
+        token: data.managerToken,
         method: 'POST',
         body: { name: '  Shared   category ', description: 'Room shared', color: '#2A6DEF' }
     });
@@ -194,7 +235,7 @@ test('ROOM_USER completes the category and shared-state lifecycle through the ca
     assert.equal(items.body.data.items[0].ticket.id, data.ticket.id);
 
     const updated = await requestJson(board + '/categories/' + categoryId, {
-        token: data.token,
+        token: data.managerToken,
         method: 'PATCH',
         headers: { 'If-Match': '1' },
         body: { description: 'Updated description' }
@@ -203,7 +244,7 @@ test('ROOM_USER completes the category and shared-state lifecycle through the ca
     assert.equal(updated.response.headers.get('etag'), '"2"');
 
     const archived = await requestJson(board + '/categories/' + categoryId + '/archive', {
-        token: data.token,
+        token: data.managerToken,
         method: 'POST',
         headers: { 'If-Match': '"2"' },
         body: {}

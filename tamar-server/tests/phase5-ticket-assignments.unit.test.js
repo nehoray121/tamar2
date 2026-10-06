@@ -62,19 +62,27 @@ test('bulk parser enforces operation cardinality, versions and unique Ticket IDs
 
 test('assignment realtime event is routing-safe and excludes names and Ticket body', () => {
     const emissions = [];
-    const io = { to: (room) => ({ emit: (event, payload) => emissions.push({ room, event, payload }) }) };
+    const io = { to: (rooms) => ({ emit: (event, payload) => emissions.push({ rooms, event, payload }) }) };
     const publisher = new TicketAssignmentRealtimePublisher({ logger: { warn() {} } });
     publisher.setIo(io);
+    const systemId = objectId();
+    const environmentId = objectId();
+    const subEnvironmentId = objectId();
+    const currentRoomId = objectId();
     publisher.publish({
         ticket: {
-            _id: objectId(), ticketNumber: 'SYS-00000001', systemId: objectId(), subEnvironmentId: objectId(),
-            currentRoomId: objectId(), version: 2, activeAssigneeIds: [objectId()], updatedAt: new Date(),
+            _id: objectId(), ticketNumber: 'SYS-00000001', systemId, environmentId, subEnvironmentId,
+            currentRoomId, version: 2, activeAssigneeIds: [objectId()], updatedAt: new Date(),
             subject: 'secret', description: 'secret', fieldValues: { secret: true }
         },
         addedIds: [String(objectId())], removedIds: []
     });
-    assert.equal(emissions.length, 3);
-    assert.ok(emissions.every((item) => item.event === 'assignment:updated'));
+    assert.equal(emissions.length, 1);
+    assert.equal(emissions[0].event, 'assignment:updated');
+    assert.deepEqual(new Set(emissions[0].rooms), new Set([
+        `system:${systemId}`, `environment:${environmentId}`,
+        `subEnvironment:${subEnvironmentId}`, `room:${currentRoomId}`
+    ]));
     const serialized = JSON.stringify(emissions);
     assert.doesNotMatch(serialized, /subject|description|fieldValues|displayName|email|personalNumber/i);
     assert.match(serialized, /activeAssigneeCount/);

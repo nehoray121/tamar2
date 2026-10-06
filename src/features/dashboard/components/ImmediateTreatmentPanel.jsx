@@ -1,10 +1,11 @@
+import { SlaBadge } from '../../sla/SlaControls.jsx';
 import React from 'react';
 import Icon from '../../../components/common/TamarIcon.jsx';
 import { DashboardCard } from './DashboardPrimitives.jsx';
 import SectionExpandButton from './SectionExpandButton.jsx';
 
 const ImmediateTreatmentPanel = ({
-    items = [],
+    items = [], total, onShowAll,
     expanded,
     onToggle,
     onInspect
@@ -31,14 +32,14 @@ const ImmediateTreatmentPanel = ({
                             דורש טיפול מיידי
                         </h2>
                         <p className="tamar-claude-card-subtitle">
-                            פניות בדחיפות גבוהה או בינונית שממתינות לטיפול
+                            דחיפות גבוהה או בינונית, חריגת SLA או עד שעתיים ליעד — כל הפתוחות
                         </p>
                     </div>
                 </div>
 
                 <div className="tamar-claude-card-header__actions">
                     <span className="tamar-claude-count-chip tamar-claude-count-chip--danger">
-                        {items.length}
+                        {total ?? items.length}
                     </span>
                     <SectionExpandButton
                         expanded={expanded}
@@ -48,6 +49,7 @@ const ImmediateTreatmentPanel = ({
                 </div>
             </div>
 
+            {total > items.length && <button type="button" className="tamar-ui-btn tamar-ui-btn--sm" onClick={onShowAll}>כל {total} הפניות לטיפול</button>}
             <div
                 className={`tamar-claude-attention-list ${
                     expanded ? 'tamar-claude-attention-list--expanded' : ''
@@ -77,6 +79,7 @@ const ImmediateTreatmentPanel = ({
                                     <strong title={`${item.id} · ${subject}`}>
                                         {item.id} · {subject}
                                     </strong>
+                                    <SlaBadge sla={item.sla} compact />
                                     <small>{assignee} · {item.durationLabel || '—'}</small>
                                 </span>
 

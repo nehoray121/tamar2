@@ -17,203 +17,19 @@ const defaultIncidentDescriptionTemplates = [
         id: 'incident-template-infrastructure-followup',
         title: 'המשך טיפול תשתיות',
         enabled: true,
-        content: 'נדרש טיפול המשך מול צוות תשתיות. יש לציין מיקום, גורם מטפל ולצרף פירוט מלא של התקלה.'
+        content: 'נדרש טיפול המשך מול צוות תשתיות. יש לציין מיקום ולצרף פירוט מלא של התקלה.'
     }
 ];
 
-const commonField = {
-    active: true,
-    visible: true,
-    showInNewInquiry: true,
-    showInRow: true,
-    showInDetails: true,
-    width: 'חצי רוחב',
-    scope: 'system'
-};
-
-const defaultInquiryFields = [
-    {
-        ...commonField,
-        id: 'priority',
-        group: 'system',
-        name: 'דחיפות',
-        type: 'select',
-        typeLabel: 'בחירה',
-        required: true,
-        locked: true,
-        placeholder: 'רמת דחיפות הפנייה',
-        options: ['גבוהה-1', 'בינונית-2', 'נמוכה-3']
-    },
-    {
-        ...commonField,
-        id: 'handler',
-        group: 'room',
-        name: 'גורם מטפל',
-        type: 'user',
-        typeLabel: 'משתמש',
-        required: true,
-        locked: true,
-        placeholder: 'בחר גורם מטפל'
-    },
-    {
-        ...commonField,
-        id: 'customerId',
-        group: 'system',
-        name: 'מ.א של הלקוח',
-        type: 'text',
-        typeLabel: 'טקסט קצר',
-        required: true,
-        locked: true,
-        placeholder: 'הכנס/י מספר לקוח'
-    },
-    {
-        ...commonField,
-        id: 'treatment',
-        group: 'room',
-        name: 'אופן טיפול בפנייה',
-        type: 'select',
-        typeLabel: 'בחירה',
-        required: true,
-        locked: true,
-        placeholder: 'אופן טיפול',
-        options: ['הפנייה בטיפול', 'טופל במקום', 'ממתין ללקוח']
-    },
-    {
-        ...commonField,
-        id: 'description',
-        key: 'incidentDescription',
-        role: 'incident-description',
-        group: 'system',
-        name: 'תיאור תקלה',
-        type: 'longtext',
-        typeLabel: 'טקסט חופשי',
-        required: true,
-        locked: true,
-        placeholder: 'תיאור מפורט',
-        width: 'רוחב מלא'
-    },
-    {
-        ...commonField,
-        id: 'location',
-        group: 'room',
-        name: 'מיקום',
-        type: 'text',
-        typeLabel: 'טקסט קצר',
-        required: false,
-        placeholder: 'מיקום'
-    },
-    {
-        ...commonField,
-        id: 'city',
-        group: 'room',
-        name: 'עיר',
-        type: 'select',
-        typeLabel: 'בחירה',
-        required: false,
-        placeholder: 'בחר עיר',
-        options: ['תל אביב', 'חיפה', 'ירושלים']
-    },
-    {
-        ...commonField,
-        id: 'neighborhood',
-        group: 'room',
-        name: 'שכונה',
-        type: 'select',
-        typeLabel: 'בחירה',
-        required: false,
-        placeholder: 'בחר שכונה',
-        options: [
-            'פלורנטין',
-            'יפו',
-            'רמת אביב',
-            'נווה צדק',
-            'הדר',
-            'רחביה',
-            'תלפיות',
-            'גילה',
-            'פסגת זאב'
-        ],
-        parentId: 'city',
-        dependencyMap: {
-            'תל אביב': ['פלורנטין', 'יפו', 'רמת אביב', 'נווה צדק'],
-            'חיפה': ['הדר'],
-            'ירושלים': ['רחביה', 'תלפיות', 'גילה', 'פסגת זאב']
-        }
-    },
-    {
-        ...commonField,
-        id: 'status',
-        group: 'system',
-        name: 'סטטוס',
-        type: 'select',
-        typeLabel: 'בחירה',
-        required: true,
-        locked: true,
-        placeholder: 'סטטוס',
-        options: ['פתוחה', 'בטיפול', 'סגורה']
-    },
-    {
-        ...commonField,
-        id: 'openDate',
-        group: 'system',
-        name: 'תאריך פתיחה',
-        type: 'date',
-        typeLabel: 'תאריך',
-        required: true,
-        locked: true,
-        placeholder: 'תאריך פתיחה'
-    },
-    {
-        ...commonField,
-        id: 'phone',
-        group: 'system',
-        name: 'טלפון',
-        type: 'phone',
-        typeLabel: 'טלפון',
-        required: false,
-        placeholder: 'טלפון ליצירת קשר'
-    },
-    {
-        ...commonField,
-        id: 'network',
-        group: 'room',
-        name: 'סוג רשת',
-        type: 'select',
-        typeLabel: 'בחירה',
-        required: false,
-        placeholder: 'בחר סוג רשת',
-        options: ['סודי', 'גלוי']
-    },
-    {
-        ...commonField,
-        id: 'closingDate',
-        group: 'system',
-        name: 'תאריך סגירה',
-        type: 'date',
-        typeLabel: 'תאריך',
-        required: false,
-        placeholder: 'טרם נסגר'
-    },
-    {
-        ...commonField,
-        id: 'extraNotes',
-        group: 'room',
-        name: 'שדות נוספים',
-        type: 'longtext',
-        typeLabel: 'טקסט חופשי',
-        required: false,
-        placeholder: 'ערך נוסף',
-        showInRow: false
-    }
-];
+// Configurable fields are opt-in. Fixed inquiry controls live outside this list.
+const defaultInquiryFields = [];
 
 const createDefaultSections = (fields) => {
     const activeFields = fields.filter((field) => field.visible !== false);
     const criticalIds = new Set([
         'priority',
         'customerId',
-        'phone',
-        'handler'
+        'phone'
     ]);
     const descriptionIds = new Set(
         activeFields
@@ -268,7 +84,9 @@ const createDefaultSections = (fields) => {
 };
 
 const createDefaultRoomSettings = (roomId = null) => {
-    const fields = clone(defaultInquiryFields);
+    // Fixed inquiry controls are implemented by the inquiry UI. A new room
+    // has no configurable definitions until an administrator selects/adds them.
+    const fields = [];
     return {
         schemaVersion: 4,
         roomId: roomId ? String(roomId) : null,

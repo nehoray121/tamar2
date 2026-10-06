@@ -11,7 +11,7 @@ let keyInitialization;
 const createAuthConfig = (overrides = {}) => ({
     mode: 'access_token', issuer: ISSUER, audience: AUDIENCE, jwksUri: 'https://sso.test.example/jwks', providerKey: 'test-sso',
     allowedAlgorithms: ['RS256'], subjectClaim: 'sub', personalNumberClaim: 'personal_number', displayNameClaim: 'name', emailClaim: 'email',
-    clockToleranceSeconds: 0, tokenMaxLength: 16384, personalNumberPattern: /^[0-9]{1,32}$/u, identityLookupHmacKey: HMAC_KEY,
+    clockToleranceSeconds: 0, tokenMaxLength: 16384, personalNumberPattern: /^[0-9]{1,32}$/u, identitySigningKey: HMAC_KEY,
     ...overrides
 });
 
@@ -48,9 +48,9 @@ const signToken = async ({
     return jwt.setExpirationTime(expiresIn).sign(privateKey);
 };
 const createTestConfig = (auth = createAuthConfig()) => ({
-    nodeEnv: 'test', port: 0, clientOrigins: ['http://localhost:5173'], mongodbUri: 'mongodb://127.0.0.1:27017/?replicaSet=rs0',
-    mongodbDatabase: 'tamar_test', logLevel: 'error', jsonBodyLimit: '256kb', shutdownTimeoutMs: 10000, auth
+    nodeEnv: 'test', port: 0, clientOrigins: ['http://localhost:5173'], mongodbUri: process.env.TEST_MONGODB_URI,
+    mongodbDatabase: 'tamar_management', logLevel: 'error', jsonBodyLimit: '256kb', shutdownTimeoutMs: 10000, auth
 });
-const createPersonalNumberService = (auth = createAuthConfig()) => new PersonalNumberService({ hmacKey: auth.identityLookupHmacKey, pattern: auth.personalNumberPattern });
+const createPersonalNumberService = (auth = createAuthConfig()) => new PersonalNumberService({ signingKey: auth.identitySigningKey, pattern: auth.personalNumberPattern });
 
 module.exports = { AUDIENCE, HMAC_KEY, ISSUER, createAuthConfig, createPersonalNumberService, createTestConfig, createVerifier, getAuthKeys, initializeAuthKeys, signToken };

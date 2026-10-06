@@ -1,15 +1,22 @@
 const AppError = require('../../errors/AppError.js');
 const { ROLES } = require('../../domain/access/constants.js');
+const { withUserLifecycleTransaction } = require('../users/UserLifecycleService.js');
+const { assertAdministratorsRemain } = require('../users/LastAdministratorGuard.js');
 
 class MembershipService {
-    constructor({ userRepository, membershipRepository, hierarchyIntegrityService, authorizationService }) {
+    constructor({ userRepository, membershipRepository, hierarchyIntegrityService, authorizationService, centralAudit }) {
         this.userRepository = userRepository;
         this.membershipRepository = membershipRepository;
         this.hierarchyIntegrityService = hierarchyIntegrityService;
         this.authorizationService = authorizationService;
+        this.centralAudit = centralAudit;
     }
 
-    async assignRole({ actorUserId, targetUserId, role, scope }) {
+    async assignRole(input, options = {}) {
+        return withUserLifecycleTransaction((session) => this.assignRoleInTransaction(input, { session }), options);
+    }
+
+    async assignRoleInTransaction({ actorUserId, targetUserId, role, scope }, options) {
         if (role === ROLES.SUPER_ADMIN) {
             throw new AppError({
                 statusCode: 403,
@@ -18,13 +25,13 @@ class MembershipService {
             });
         }
 
-        const targetUser = await this.userRepository.findActiveById(targetUserId);
+        const targetUser = await this.userRepository.findActiveById(targetUserId, options);
         if (!targetUser) {
             throw new AppError({ statusCode: 404, code: 'ACTIVE_USER_NOT_FOUND', message: 'Active user was not found' });
         }
 
-        const canonicalScope = await this.hierarchyIntegrityService.resolveScope({ role, ...scope });
-        const authorized = await this.authorizationService.canAssignRole(actorUserId, role, canonicalScope);
+        const canonicalScope = await this.hierarchyIntegrityService.resolveScope({ role, ...scope }, options);
+        const authorized = await this.authorizationService.canAssignRole(actorUserId, role, canonicalScope, options);
         if (!authorized) {
             throw new AppError({
                 statusCode: 403,
@@ -33,30 +40,48 @@ class MembershipService {
             });
         }
 
-        return this.membershipRepository.create({
+        const membership = await this.membershipRepository.create({
             userId: targetUserId,
             role,
             ...canonicalScope,
             isActive: true,
             assignedBy: actorUserId
-        });
+        }, options);
+        await this.centralAudit?.({ ...canonicalScope, action: 'MEMBERSHIP_GRANTED', actorUserId,
+            targetType: 'MEMBERSHIP', targetId: membership._id }, options);
+        return membership;
     }
 
-    async revokeMembership({ actorUserId, membershipId, reason }) {
-        const membership = await this.membershipRepository.findActiveById(membershipId);
+    async revokeMembership(input, options = {}) {
+        return withUserLifecycleTransaction((session) => this.revokeMembershipInTransaction(input, { session }), options);
+    }
+
+    async revokeMembershipInTransaction({ actorUserId, membershipId, reason }, options) {
+        const membership = await this.membershipRepository.findActiveById(membershipId, options);
         if (!membership) {
             throw new AppError({ statusCode: 404, code: 'ACTIVE_MEMBERSHIP_NOT_FOUND', message: 'Active membership was not found' });
         }
 
-        const authorized = await this.authorizationService.canManageMembership(actorUserId, membership);
+        const authorized = await this.authorizationService.canManageMembership(actorUserId, membership, options);
         if (!authorized) {
             throw new AppError({ statusCode: 403, code: 'MEMBERSHIP_REVOKE_FORBIDDEN', message: 'Actor cannot revoke this membership' });
         }
 
-        return this.membershipRepository.revoke(membershipId, {
+        await assertAdministratorsRemain({
+            user: await this.userRepository.findActiveById(membership.userId, options),
+            memberships: [membership], hierarchyIntegrityService: this.hierarchyIntegrityService,
+            session: options.session
+        });
+
+        const revoked = await this.membershipRepository.revoke(membershipId, {
             revokedBy: actorUserId,
             revocationReason: reason
-        });
+        }, options);
+        await this.centralAudit?.({ action: 'MEMBERSHIP_REVOKED', actorUserId,
+            targetType: 'MEMBERSHIP', targetId: membership._id, systemId: membership.systemId,
+            environmentId: membership.environmentId, subEnvironmentId: membership.subEnvironmentId,
+            roomId: membership.roomId }, options);
+        return revoked;
     }
 }
 

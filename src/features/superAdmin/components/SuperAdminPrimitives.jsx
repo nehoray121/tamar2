@@ -11,10 +11,10 @@ const toneMap = {
 };
 
 const severityMap = {
-    critical: 'border-red-400/35 bg-red-500/10 text-red-500 dark:text-red-300',
-    warning: 'border-amber-400/35 bg-amber-500/10 text-amber-500 dark:text-amber-300',
-    info: 'border-blue-400/35 bg-blue-500/10 text-blue-500 dark:text-blue-300',
-    success: 'border-emerald-400/35 bg-emerald-500/10 text-emerald-500 dark:text-emerald-300'
+    critical: 'border-red-400/35 bg-red-500/10 text-red-700 dark:text-red-300',
+    warning: 'border-amber-400/35 bg-amber-500/10 text-amber-800 dark:text-amber-300',
+    info: 'border-blue-400/35 bg-blue-500/10 text-blue-700 dark:text-blue-300',
+    success: 'border-emerald-400/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
 };
 
 export const SuperAdminCard = ({ children, className = '' }) => (
@@ -130,8 +130,8 @@ export const MiniLineChart = ({ data, title, subtitle, headerControls = null, em
                 <div className="flex max-w-full flex-col items-start gap-2">
                     {headerControls}
                     <div className="flex flex-wrap items-center gap-3 rounded-full px-3 py-1.5 text-[11px] font-black backdrop-blur-sm" style={{ border: `1px solid ${palette.legendBorder}`, background: palette.legendBg }}>
-                        <span className="inline-flex items-center gap-1.5 text-[#3B82F6]"><span className="h-2.5 w-2.5 rounded-full bg-[#3B82F6] shadow-[0_0_10px_rgba(59,130,246,0.45)]" />נסגרו</span>
-                        <span className="inline-flex items-center gap-1.5 text-[#F59E0B]"><span className="h-2.5 w-2.5 rounded-full bg-[#F59E0B] shadow-[0_0_10px_rgba(245,158,11,0.35)]" />נפתחו</span>
+                        <span className="inline-flex items-center gap-1.5 text-[var(--color-primary)]"><span className="h-2.5 w-2.5 rounded-full bg-[#3B82F6] shadow-[0_0_10px_rgba(59,130,246,0.45)]" />נסגרו</span>
+                        <span className="inline-flex items-center gap-1.5 text-[var(--color-warning-text)]"><span className="h-2.5 w-2.5 rounded-full bg-[#F59E0B] shadow-[0_0_10px_rgba(245,158,11,0.35)]" />נפתחו</span>
                     </div>
                 </div>
             </div>

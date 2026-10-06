@@ -57,12 +57,10 @@ class MongoHierarchyAdapter {
     }
 
     async filterOperationalRooms(rooms, options = {}) {
-        const resolved = await Promise.all(rooms.map(async (room) => (
-            (await this.safeResolve(ORGANIZATION_ENTITY_TYPES.ROOM, room._id, options))
-                ? room._id
-                : null
-        )));
-        return resolved.filter(Boolean);
+        const resolved = await this.hierarchyService.resolveDescendantLineages(
+            ORGANIZATION_ENTITY_TYPES.ROOM, rooms, { requireOperational: true, ...options }
+        );
+        return resolved.filter(Boolean).map(lineage => lineage.room._id);
     }
 
     async findActiveRoomIdsBySubEnvironmentIds(ids, options = {}) {
@@ -86,16 +84,10 @@ class MongoHierarchyAdapter {
             ...options,
             operationalOnly: true
         });
-        const resolved = await Promise.all(entities.map(async (entity) => (
-            (await this.safeResolve(
-                ORGANIZATION_ENTITY_TYPES.SUB_ENVIRONMENT,
-                entity._id,
-                options
-            ))
-                ? entity._id
-                : null
-        )));
-        return resolved.filter(Boolean);
+        const resolved = await this.hierarchyService.resolveDescendantLineages(
+            ORGANIZATION_ENTITY_TYPES.SUB_ENVIRONMENT, entities, { requireOperational: true, ...options }
+        );
+        return resolved.filter(Boolean).map(lineage => lineage.subEnvironment._id);
     }
 
     async findActiveRoomIdsBySystemIds(ids, options = {}) {

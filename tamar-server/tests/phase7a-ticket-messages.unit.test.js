@@ -91,9 +91,10 @@ test('realtime event is routing-safe, content-free and reaches the active visibl
     const io = { to: (rooms) => ({ emit: (event, payload) => emitted.push({ rooms, event, payload }) }) };
     const roomA = new mongoose.Types.ObjectId();
     const roomB = new mongoose.Types.ObjectId();
+    const environment = new mongoose.Types.ObjectId();
     const subEnvironment = new mongoose.Types.ObjectId();
     const organization = { integrityService: { resolveRoom: async (roomId) => ({
-        room: { _id: roomId }, subEnvironment: { _id: subEnvironment }
+        room: { _id: roomId }, environment: { _id: environment }, subEnvironment: { _id: subEnvironment }
     }) } };
     const publisher = new TicketMessageRealtimePublisher({ organization, logger: { warn() {} } });
     publisher.setIo(io);
@@ -107,8 +108,8 @@ test('realtime event is routing-safe, content-free and reaches the active visibl
     });
     assert.equal(emitted.length, 1);
     assert.deepEqual(new Set(emitted[0].rooms), new Set([
-        `system:${message.systemId}`, `subEnvironment:${subEnvironment}`,
-        `room:${roomA}`, `room:${roomB}`
+        `system:${message.systemId}`, `environment:${environment}`,
+        `subEnvironment:${subEnvironment}`, `room:${roomA}`, `room:${roomB}`
     ]));
     assert.doesNotMatch(JSON.stringify(emitted), /secret body|secret@example|secret ticket|content|email|description/);
 });

@@ -1,3 +1,7 @@
+import {firstTypedFieldError} from '../../features/inquiries/domain/typedFieldValues.js';
+import { historyLoadError } from '../../features/inquiries/domain/inquiryWorkflow.js';
+import SlaDetails from '../../features/sla/SlaDetails.jsx';
+import { useSlaRefresh } from '../../features/sla/useSlaRefresh.js';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { InquiryDetailCard, InquiryDetailHeading } from './InquiryDetailReadView.jsx';
@@ -11,11 +15,10 @@ import { useSessionStore } from '../../store/session.store.js';
 import { ticketsApi } from '../../features/tickets/api/ticketsApi.js';
 import { subscribeBoardRealtime } from '../../features/tickets/boards/realtime/boardSocket.js';
 import { useRoomSettings } from '../../features/settings/hooks/useRoomSettings.js';
-import { createDefaultSections, defaultInquiryFields } from '../../features/settings/constants/settingsDefaults.js';
+import { inquiryDetailLayout } from '../../features/inquiries/layout/inquiryDetailLayout.js';
 import InquiryFormCanvas from '../../features/inquiries/layout/InquiryFormCanvas.jsx';
 
 const destinationFieldDefinitions = [
-    { key: 'destinationHandler', type: 'text', aliases: ['handler'] },
     { key: 'urgency', type: 'select', sourceKey: 'priority' },
     { key: 'contactPhone', type: 'text', aliases: ['phone'] },
     { key: 'customerId', type: 'text', aliases: ['customerId'] },
@@ -120,7 +123,6 @@ const SendInquiryView = ({ ticket, onTransferred }) => {
             </div>
 
             <div className="inquiry-panel grid gap-3 rounded-xl p-4 shadow-sm md:grid-cols-2">
-                <InfoCard icon="users" label="גורם מטפל" value={mappedFields.destinationHandler.value} />
                 <InfoCard icon="target" label="דחיפות" value={mappedFields.urgency.value} />
                 <InfoCard icon="phone" label="טלפון ליצירת קשר" value={mappedFields.contactPhone.value} />
                 <InfoCard icon="search" label="מזהה לקוח" value={mappedFields.customerId.value} />
@@ -179,6 +181,10 @@ const currentUser = useSessionStore((state) => state.currentUser);
 
     const { settings: layoutSettings } = useRoomSettings();
     const canonicalTicketId = ticket.ticketId || ticket.ticket?.id || (viewType !== 'external' ? ticket.id : null);
+    useSlaRefresh(async () => {
+        try { const response = await ticketsApi.get(canonicalTicketId); setDetail(response.data); setDetailError(''); }
+        catch (error) { setDetailError(error.message || 'נתוני SLA אינם מעודכנים'); }
+    }, Boolean(canonicalTicketId) && !isEditing && detailStatus === 'ready');
 
     useEffect(() => {
         if (!canonicalTicketId) return undefined;
@@ -192,7 +198,8 @@ const currentUser = useSessionStore((state) => state.currentUser);
             })
             .catch((loadError) => {
                 if (loadError?.name === 'AbortError') return;
-                setDetailError(loadError?.message || 'לא ניתן לטעון את פרטי הפנייה.');
+                setDetail(null);
+                setDetailError(historyLoadError(loadError));
                 setDetailStatus('error');
             });
         return () => controller.abort();
@@ -270,10 +277,10 @@ const resolvedTicket = detail || ticket.ticket || ticket;
     const capabilities = {
         ...viewCapabilities,
         canEdit: Boolean(serverCapabilities.canEdit),
-        canClose: Boolean(serverCapabilities.canClose),
+        canClose: Boolean(serverCapabilities.canClose && onCloseInquiry),
         canReopen: Boolean(
             viewCapabilities.canReopen
-            && serverCapabilities.canReopen
+            && serverCapabilities.canReopen && onReopenInquiry
         ),
             canChat: Boolean(serverCapabilities.canWriteChat),
     canSend: Boolean(viewCapabilities.canSend && serverCapabilities.canTransfer),
@@ -295,15 +302,15 @@ ticketVersion: Number(resolvedTicket.version) || ticket.ticketVersion || 0,
         priority: ticket.priority || resolvedTicket.priority,
         phone: fieldValues.phone || '',
         customerId: fieldValues.customerId || '',
-        handler: (resolvedTicket.activeAssignees || []).map((item) => item.displayName).filter(Boolean).join(', ') || fieldValues.handler || '',
         treatment: fieldValues.treatment || '',
         network: fieldValues.network || '',
         createdAt: resolvedTicket.createdAt || ticket.createdAt,
-        closedAt: resolvedTicket.closure?.closedAt || ticket.closedAt
+        closedAt: resolvedTicket.status === 'CLOSED' ? (resolvedTicket.closure?.closedAt || ticket.closedAt) : null,
+        reopenedAt: resolvedTicket.reopenedAt || null
     };
-    const status = resolvedTicket.status === 'CLOSED' ? 'סגורה' : 'פתוחה';
-    const layoutFields = layoutSettings.fields?.length ? layoutSettings.fields : defaultInquiryFields;
-    const layoutSections = layoutSettings.sections?.length ? layoutSettings.sections : createDefaultSections(layoutFields);
+    const status = resolvedTicket.status === 'CLOSED' ? 'הפנייה נסגרה'
+        : resolvedTicket.reopenedAt ? 'הפנייה נפתחה מחדש' : 'פתוחה';
+    const { fields: layoutFields, sections: layoutSections } = inquiryDetailLayout(layoutSettings);
     const readOnlyLayoutFieldIds = new Set([
     'status',
     'openDate',
@@ -313,7 +320,6 @@ ticketVersion: Number(resolvedTicket.version) || ticket.ticketVersion || 0,
         ...fieldValues,
         ...(isEditing ? editDraft?.fieldValues : {}),
         priority: isEditing ? editDraft?.priority : displayTicket.priority,
-        handler: isEditing ? editDraft?.fieldValues?.handler : displayTicket.handler,
         description: isEditing ? editDraft?.description : displayTicket.description,
         phone: isEditing ? editDraft?.fieldValues?.phone : displayTicket.phone,
         customerId: isEditing ? editDraft?.fieldValues?.customerId : displayTicket.customerId,
@@ -340,6 +346,8 @@ ticketVersion: Number(resolvedTicket.version) || ticket.ticketVersion || 0,
     }));
     const saveChanges = async () => {
     if (!editDraft || !canonicalTicketId) return;
+    const typedError=firstTypedFieldError(layoutFields,editDraft.fieldValues,fieldValues);
+    if(typedError){setDetailError(typedError);return;}
     setDetailError('');
     setDetailStatus('saving');
     try {
@@ -439,7 +447,7 @@ return createPortal(
                     <div data-testid="ticket-details-scroll" className="tamar-ticket-view-scroll min-h-0 flex-1 overflow-y-auto px-6 py-4">
                         {detailError && <div className="mx-auto mb-3 max-w-[850px] rounded-xl border border-red-400/25 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-600 dark:text-red-300">{detailError}</div>}
                         {detailStatus === 'loading' && <div className="mx-auto mb-3 max-w-[850px] text-xs font-bold inquiry-muted-text">טוען את פרטי הפנייה…</div>}
-                        {activeTab === 'info' && (
+                        {activeTab === 'info' && detail && detailStatus !== 'loading' && (
                             <div className="mx-auto max-w-[850px] space-y-4">
                                 <div className="flex flex-wrap items-center gap-2">
                                     {capabilities.canEdit && !isEditing && <ModalActionButton icon="filePlus" onClick={startEditing}>עריכת פנייה</ModalActionButton>}
@@ -480,6 +488,7 @@ return createPortal(
                                     )}
                                 </div>
 
+                                {!isEditing && <SlaDetails key={canonicalTicketId} ticketId={canonicalTicketId} sla={detail?.sla || ticket.sla} />}
                                 <InquiryFormCanvas
                                     className={isEditing ? '' : 'tamar-ticket-readview'}
                                     renderSectionHeader={isEditing ? undefined : ({ section, sectionIndex }) => (
@@ -494,7 +503,10 @@ return createPortal(
                                     editableValues={isEditing}
                                     isFieldEditable={(field) => !readOnlyLayoutFieldIds.has(field.id)}
                                     onValueChange={(fieldId, value) => {
-                                        if (fieldId === 'description') {
+                                        if (fieldId === 'priority') {
+                                            const priority = { 'גבוהה-1': 'HIGH', 'בינונית-2': 'MEDIUM', 'נמוכה-3': 'LOW' }[value] || value;
+                                            setEditDraft((current) => ({ ...current, priority }));
+                                        } else if (fieldId === 'description') {
                                             setEditDraft((current) => ({ ...current, description: value }));
                                         } else {
                                             updateFieldValue(fieldId, value);
@@ -504,7 +516,7 @@ return createPortal(
                             </div>
                         )}
 
-                        {activeTab === 'history' && (
+                        {activeTab === 'history' && detail && detailStatus !== 'loading' && (
     <div className="mx-auto max-w-[850px] space-y-2">
         {historyState.status === 'loading' && (
             <div className="text-xs font-bold inquiry-muted-text">
@@ -530,8 +542,10 @@ return createPortal(
                     </time>
                 </div>
                 <div className="mt-1 text-[12px] font-bold inquiry-secondary-text">
-                    {ticketHistoryEventLabels[entry.eventType]
-                        || entry.eventType}
+                    {entry.eventType === 'TICKET_TRANSFER_ACCEPTED'
+                        && entry.metadata?.acceptanceMode === 'AUTOMATIC'
+                        ? 'העברת הפנייה התקבלה אוטומטית'
+                        : (ticketHistoryEventLabels[entry.eventType] || entry.eventType)}
                     {' · '}
                     {entry.changedFields?.join(', ')
                         || 'ללא שינויי שדות'}
@@ -548,7 +562,7 @@ return createPortal(
     </div>
 )}
 
-{activeTab === 'send' && capabilities.canSend && (
+{activeTab === 'send' && detail && detailStatus !== 'loading' && capabilities.canSend && (
     <div className="mx-auto max-w-[850px]">
         <SendInquiryView
             ticket={displayTicket}

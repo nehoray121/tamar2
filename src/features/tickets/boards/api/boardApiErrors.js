@@ -15,6 +15,10 @@ export class BoardApiError extends Error {
 }
 
 const safeMessages = Object.freeze({
+    ASSIGNMENT_RECOMMENDATION_STALE: 'ההמלצה השתנתה. הפנייה לא נוצרה. יש ללחוץ על פרסום ולקבל המלצה ואישור חדשים.',
+    ASSIGNMENT_RECOMMENDATION_DISABLED: 'המלצת השיוך אינה פעילה בחדר. ניתן לחזור לטיוטה או לפרסם ללא שיוך.',
+    ASSIGNMENT_RECOMMENDATION_FORBIDDEN: 'אין הרשאת ניהול ושיוך בחדר זה.',
+    TICKET_CREATION_RETRY_MISMATCH: 'מזהה הפרסום שייך לתוכן קודם. בדקו את הפנייה הקודמת לפני פרסום חדש.',
     BOARD_STATE_VERSION_CONFLICT: 'הפנייה עודכנה בינתיים על ידי משתמש אחר. הנתונים רועננו וניתן לנסות שוב.',
     BOARD_CATEGORY_VERSION_CONFLICT: 'הקטגוריה עודכנה בינתיים על ידי משתמש אחר. הנתונים רועננו וניתן לנסות שוב.',
     PRECONDITION_REQUIRED: 'גרסת הפריט חסרה. הנתונים ירועננו לפני ניסיון נוסף.',

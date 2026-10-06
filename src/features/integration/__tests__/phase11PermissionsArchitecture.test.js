@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getTicketWorkflowLabel } from '../../tickets/utils/ticketWorkflowStatus.js';
 
 const root = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
@@ -62,11 +63,14 @@ test('external statuses match the product language', () => {
         'src/features/tickets/components/InquiryListRow.jsx'
     );
 
-    assert.match(adapter, /PENDING:\s*'processing'/);
+    assert.match(adapter, /PENDING:\s*'pending'/);
     assert.match(adapter, /PROCESSING:\s*'processing'/);
     assert.match(adapter, /DONE:\s*'done'/);
     assert.match(adapter, /CANCELLED:\s*'cancelled'/);
-    assert.match(row, /label:\s*'בטיפול'/);
-    assert.match(row, /label:\s*'טופלה'/);
-    assert.match(row, /label:\s*'בוטלה'/);
+    assert.match(row, /getTicketWorkflowBadges\(ticket\)/);
+    assert.equal(getTicketWorkflowLabel({ status: 'OPEN', externalState: 'PENDING' }), 'מחכה לאישור');
+    assert.equal(getTicketWorkflowLabel({ status: 'OPEN', externalState: 'PROCESSING' }), 'מחכה לטיפול בחדר');
+    assert.equal(getTicketWorkflowLabel({ status: 'CLOSED', externalState: 'DONE' }), 'הפנייה נסגרה');
+    assert.equal(getTicketWorkflowLabel({ status: 'OPEN', externalState: 'CANCELLED' }), 'ההעברה בוטלה');
+    assert.equal(getTicketWorkflowLabel({ status: 'OPEN', reopenedAt: '2026-09-15T08:00:00Z' }), 'הפנייה נפתחה מחדש');
 });

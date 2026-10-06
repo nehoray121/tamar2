@@ -23,8 +23,13 @@ export const inquiryDraftRepository = {
     },
 
     async save(key, payload, updatedAt = Date.now()) {
+        this.saveSync(key, payload, updatedAt);
+    },
+
+    saveSync(key, payload, updatedAt = Date.now()) {
         if (!canUseStorage()) return;
-        const current = await this.load(key);
+        let current = null;
+        try { current = normalizeDraft(JSON.parse(window.localStorage.getItem(key) || 'null')); } catch { /* Replace malformed drafts. */ }
         if (current?.updatedAt && current.updatedAt > updatedAt) return;
 
         window.localStorage.setItem(key, JSON.stringify({

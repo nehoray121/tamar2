@@ -1,5 +1,6 @@
 const AppError = require('../errors/AppError.js');
 const { ROLES } = require('../domain/access/constants.js');
+const { sessionReads } = require('../services/authorization/sessionReads.js');
 
 const conflict = () => new AppError({
     statusCode: 403,
@@ -23,28 +24,26 @@ class AuthenticatedIdentityService {
     }
 
     async resolveUser(auth, { bindIfUnbound = true, session } = {}) {
-        const [byHash, byExternalIdentity] = await Promise.all([
-            this.userRepository.findByPersonalNumberLookupHash(
-                auth.personalNumberLookupHash,
+        await this.userRepository.assertIdentitySessionCurrent?.(auth, { session });
+        const [byNumber, byExternalIdentity] = await sessionReads([
+            () => this.userRepository.findByPersonalNumber(
+                auth.personalNumber,
                 { session, includeIdentityProtection: true }
             ),
-            this.userRepository.findByExternalIdentity(
+            () => this.userRepository.findByExternalIdentity(
                 auth.provider,
                 auth.subject,
                 { session, includeIdentityProtection: true }
             )
-        ]);
-        if (byHash && byExternalIdentity
-            && String(byHash._id) !== String(byExternalIdentity._id)) {
+        ], { session });
+        if (byNumber && byExternalIdentity
+            && String(byNumber._id) !== String(byExternalIdentity._id)) {
             throw conflict();
         }
 
-        const user = byHash || byExternalIdentity;
+        const user = byNumber || byExternalIdentity;
         if (!user) return null;
-        if (!this.personalNumberService.safeEqual(
-            user.personalNumberLookupHash,
-            auth.personalNumberLookupHash
-        )) {
+        if (user.personalNumber !== auth.personalNumber) {
             throw conflict();
         }
 
@@ -58,11 +57,13 @@ class AuthenticatedIdentityService {
 
         if (!bindIfUnbound) throw conflict();
         try {
-            return await this.userRepository.bindExternalIdentity(
+            const bound = await this.userRepository.bindExternalIdentity(
                 user._id,
                 auth,
                 { session }
             );
+            if (!bound) throw conflict();
+            return bound;
         } catch {
             throw conflict();
         }
@@ -73,7 +74,7 @@ class AuthenticatedIdentityService {
             displayName: auth.displayName,
             email: auth.email,
             personalNumberMasked: this.personalNumberService.mask(
-                auth.personalNumberLast4
+                auth.personalNumber
             )
         };
     }
@@ -210,7 +211,8 @@ class AuthenticatedIdentityService {
 
         const pending = await this.accessRequestRepository
             .findCurrentPendingForIdentity({
-                personalNumberLookupHash: auth.personalNumberLookupHash,
+                provider: auth.provider,
+                subject: auth.subject,
                 requesterUserId: user?._id
             });
         if (pending) {

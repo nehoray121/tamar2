@@ -1,6 +1,7 @@
+const { toSlaDto } = require('../../sla/slaCore.js');
 const id = (value) => value ? String(value) : null;
 
-const toTicketDto = (ticket, capabilities, activeAssignees = []) => ({
+const toTicketDto = (ticket, capabilities, activeAssignees = [], now = new Date()) => ({
     id: id(ticket._id),
     ticketNumber: ticket.ticketNumber,
     sequenceNumber: ticket.sequenceNumber,
@@ -15,6 +16,7 @@ const toTicketDto = (ticket, capabilities, activeAssignees = []) => ({
     description: ticket.description,
     priority: ticket.priority,
     fieldValues: ticket.fieldValues || {},
+    sla: toSlaDto(ticket, now),
     status: ticket.status,
     creator: { id: id(ticket.createdBy) },
     activeAssigneeIds: (ticket.activeAssigneeIds || []).map(id),
@@ -26,6 +28,7 @@ const toTicketDto = (ticket, capabilities, activeAssignees = []) => ({
             summary: ticket.closureSummary
         }
         : null,
+    reopenedAt: ticket.status === 'OPEN' ? (ticket.reopenedAt || null) : null,
     version: ticket.version,
     createdAt: ticket.createdAt,
     updatedAt: ticket.updatedAt,

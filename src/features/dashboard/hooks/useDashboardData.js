@@ -1,10 +1,11 @@
+import { useSlaRefresh } from '../../sla/useSlaRefresh.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSessionStore } from '../../../store/session.store.js';
 import { dashboardApi } from '../api/dashboardApi.js';
 import { subscribeBoardRealtime } from '../../tickets/boards/realtime/boardSocket.js';
 import { settingsRepository } from '../../settings/services/settingsRepository.js';
 
-const defaultFilters = Object.freeze({ dateFrom: '', dateTo: '', grouping: 'monthly', category: 'period', sortOrder: 'desc' });
+const defaultFilters = Object.freeze({ dateFrom: '', dateTo: '', grouping: 'monthly', category: 'period', sortOrder: 'desc', slaStatus: 'all' });
 const emptyData = Object.freeze({
     metrics: { total: 0, open: 0, closed: 0, overdue: 0, urgentOpen: 0, unassigned: 0, recentlyHandled: 0, openedToday: 0, averageHandlingHours: 0 },
     trend: [], categoryTrend: [], priorityData: [], workload: [], attention: [], inquiries: []
@@ -84,15 +85,22 @@ export function useDashboardData() {
                 dateFrom: filters.dateFrom,
                 dateTo: filters.dateTo,
                 grouping: filters.grouping,
+                slaStatus: filters.slaStatus,
                 groupField: filters.category === 'period' ? undefined : filters.category
             }, { signal });
             if (sequence !== requestSequence.current) return;
-            setState({ status: 'ready', data: response.data || emptyData, error: '' });
+            const payload = response.data || emptyData;
+            // The existing trend response already contains the complete authorized population.
+            // Reuse it by reference instead of transmitting a second, unbounded inquiries copy.
+            const inquiries = Array.isArray(payload.trend)
+                ? [...new Map(payload.trend.flatMap(group => group.items || []).map(item => [item.ticketId || item.id, item])).values()]
+                : payload.inquiries || [];
+            setState({ status: 'ready', data: { ...payload, inquiries }, error: '' });
         } catch (error) {
             if (error?.name === 'AbortError' || sequence !== requestSequence.current) return;
             setState((current) => ({ ...current, status: 'error', error: error?.message || 'לא ניתן לטעון את נתוני לוח הבקרה.' }));
         }
-    }, [authStatus, selectedRoom?.id, filters.dateFrom, filters.dateTo, filters.grouping, filters.category]);
+    }, [authStatus, selectedRoom?.id, filters.dateFrom, filters.dateTo, filters.grouping, filters.category, filters.slaStatus]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -109,6 +117,8 @@ export function useDashboardData() {
         }));
         return () => subscriptions.forEach((unsubscribe) => unsubscribe?.());
     }, [authStatus, selectedRoom?.id, load]);
+
+    useSlaRefresh(() => load(), authStatus === 'authenticated');
 
     const categoryFieldById = useMemo(() => new Map(categoryFields.map((field) => [field.id, field])), [categoryFields]);
     const selectedCategoryField = filters.category === 'period' ? null : categoryFieldById.get(filters.category) || null;
@@ -142,6 +152,6 @@ export function useDashboardData() {
         categoryOptions,
         sortOptions,
         selectedCategoryField,
-        hasActiveFilters: Boolean(filters.dateFrom || filters.dateTo)
+        hasActiveFilters: Boolean(filters.dateFrom || filters.dateTo || (filters.slaStatus && filters.slaStatus !== 'all'))
     };
 }

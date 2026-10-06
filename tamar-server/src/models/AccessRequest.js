@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { registerModel } = require('../persistence/modelFactory.js');
 const {
     ACCESS_REQUEST_STATUSES,
     ACCESS_REQUEST_STATUS_VALUES,
@@ -7,18 +8,24 @@ const {
     SCOPE_TYPE_VALUES
 } = require('../domain/access/constants.js');
 const { assertApprovedRoleNotHigher, assertHierarchyReferences, assertRequestRoleScopeCompatibility, normalizeExternalIdentity } = require('../domain/access/validators.js');
+const { identityKey } = require('../contracts/identity.js');
 
+const identityRequired = function () { return !this.ownerDocument().requesterDeletedAt; };
 const identitySnapshotSchema = new mongoose.Schema({
-    provider: { type: String, trim: true, lowercase: true, required: true },
-    subject: { type: String, trim: true, required: true },
-    personalNumberLookupHash: { type: String, select: false, match: /^[a-f0-9]{64}$/, required: true },
-    personalNumberLast4: { type: String, select: false, maxlength: 4 },
+    provider: { type: String, trim: true, lowercase: true, required: identityRequired },
+    subject: { type: String, trim: true, required: identityRequired },
+    // Kept only while a verified initial request needs to provision an account.
+    personalNumber: { type: String, cast: [false, 'Personal number must be a string'], select: false, maxlength: 128 },
     displayName: { type: String, trim: true },
     email: { type: String, trim: true, lowercase: true }
-}, { _id: false });
+}, { _id: false, toJSON: { transform: (_document, value) => {
+    delete value.personalNumber;
+    return value;
+} } });
 
 const accessRequestSchema = new mongoose.Schema({
     requesterUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    requesterDeletedAt: { type: Date, default: null },
     requesterIdentitySnapshot: { type: identitySnapshotSchema, required: true },
     requesterKey: { type: String, required: true, select: false, immutable: true },
     requestType: { type: String, enum: ACCESS_REQUEST_TYPE_VALUES, required: true },
@@ -52,10 +59,15 @@ accessRequestSchema.pre('validate', function validateAccessRequest() {
         subEnvironmentId: this.subEnvironmentId,
         roomId: this.roomId
     });
-    const identity = normalizeExternalIdentity(this.requesterIdentitySnapshot);
-    this.requesterIdentitySnapshot.provider = identity.provider;
-    this.requesterIdentitySnapshot.subject = identity.subject;
-    this.requesterKey = `identity:${this.requesterIdentitySnapshot.personalNumberLookupHash}`;
+    if (this.requesterDeletedAt) {
+        if (this.status === ACCESS_REQUEST_STATUSES.PENDING) throw new Error('Deleted requester cannot retain a pending access request');
+        this.requesterKey = `deleted:${this.requesterUserId}`;
+    } else {
+        const identity = normalizeExternalIdentity(this.requesterIdentitySnapshot);
+        this.requesterIdentitySnapshot.provider = identity.provider;
+        this.requesterIdentitySnapshot.subject = identity.subject;
+        this.requesterKey = identityKey(identity);
+    }
     const isApproved = [ACCESS_REQUEST_STATUSES.APPROVED, ACCESS_REQUEST_STATUSES.APPROVED_WITH_CHANGES].includes(this.status);
     if (isApproved) {
         assertApprovedRoleNotHigher(this.requestedRole, this.approvedRole);
@@ -71,6 +83,8 @@ accessRequestSchema.index(
 accessRequestSchema.index({ status: 1, createdAt: -1 }, { name: 'access_request_reviewer_queue' });
 accessRequestSchema.index({ requestedScopeType: 1, requestedScopeId: 1, status: 1 }, { name: 'access_request_scope_lookup' });
 
-const AccessRequest = mongoose.models.AccessRequest || mongoose.model('AccessRequest', accessRequestSchema);
+const AccessRequest = registerModel('AccessRequest', accessRequestSchema, {
+    database: 'users', collection: 'accessRequests'
+});
 
 module.exports = AccessRequest;

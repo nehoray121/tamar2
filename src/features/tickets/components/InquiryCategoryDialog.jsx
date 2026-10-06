@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from '../../../components/common/Icon.jsx';
 import CategoryColorPicker, { normalizeHexColor } from './CategoryColorPicker.jsx';
 
@@ -10,8 +10,31 @@ const InquiryCategoryDialog = ({ open, mode, category, onClose, onSubmit, onDele
     const [color, setColor] = useState(colors[0]);
     const [error, setError] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    const [toastClearance, setToastClearance] = useState(0);
+    const panelRef = useRef(null);
     const nameInputRef = useRef(null);
     const openerRef = useRef(null);
+
+    useLayoutEffect(() => {
+        if (!open) return undefined;
+        const toastViewport = document.querySelector('[aria-label="התראות מערכת"]');
+        const updateClearance = () => {
+            const panel = panelRef.current?.getBoundingClientRect();
+            const toasts = toastViewport?.getBoundingClientRect();
+            const overlaps = panel && toasts && toasts.height > 0 && toasts.left < panel.right && toasts.right > panel.left;
+            // Reserve the occupied toast area only when it shares this dialog's
+            // horizontal space. Retain usable scrolling on exceptionally short screens.
+            setToastClearance(overlaps ? Math.min(Math.max(0, window.innerHeight - toasts.top), Math.max(0, window.innerHeight - 160)) : 0);
+        };
+        updateClearance();
+        const observer = new ResizeObserver(updateClearance);
+        if (toastViewport) observer.observe(toastViewport);
+        window.addEventListener('resize', updateClearance);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('resize', updateClearance);
+        };
+    }, [open]);
 
     useEffect(() => {
         if (!open) return undefined;
@@ -60,8 +83,8 @@ const InquiryCategoryDialog = ({ open, mode, category, onClose, onSubmit, onDele
     const busy = loading || submitting;
 
     return (
-        <div className="inquiry-backdrop fixed inset-0 z-[90] flex items-center justify-center p-4" dir="rtl" onMouseDown={() => !busy && onClose()}>
-            <div role="dialog" aria-modal="true" aria-labelledby="category-dialog-title" className="inquiry-overlay-panel w-full max-w-sm rounded-2xl p-4" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="inquiry-backdrop fixed inset-0 z-[90] flex items-center justify-center p-4" style={toastClearance ? { paddingBottom: toastClearance + 16 } : undefined} dir="rtl" onMouseDown={() => !busy && onClose()}>
+            <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="category-dialog-title" className="inquiry-overlay-panel max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto whitespace-normal break-words rounded-2xl p-4" style={toastClearance ? { maxHeight: `calc(100dvh - ${toastClearance + 32}px)` } : undefined} onMouseDown={(event) => event.stopPropagation()}>
                 <div className="mb-4 flex items-center justify-between">
                     <button type="button" onClick={onClose} disabled={busy} className="inquiry-control flex h-8 w-8 items-center justify-center rounded-lg p-0 inquiry-muted-text disabled:opacity-50">
                         <Icon name="close" className="h-4 w-4" />

@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import LiveDisplayPreview from './LiveDisplayPreview.jsx';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../../components/common/Icon.jsx';
 import InquiryFormCanvas from '../../inquiries/layout/InquiryFormCanvas.jsx';
 import InquiryFormField from '../../inquiries/layout/InquiryFormField.jsx';
@@ -22,12 +23,14 @@ const isDisplayField = (field) => field && fieldVisible(field) && !isDraftField(
 const normalizeWidth = (width, fallback = 'חצי רוחב') => widthOptions.includes(width) ? width : fallback;
 
 const sampleValue = (field) => {
+    if (field.type === 'time') return '09:30';
+    if (field.type === 'checkboxes') return (field.options || []).slice(0,2);
     if (field.type === 'date') return '2026-07-29';
     if (field.type === 'select' || field.type === 'multiselect') return field.options?.[0] || '';
     if (field.type === 'phone') return 'טלפון לדוגמה';
     if (field.id === 'customerId') return '123456789';
     if (field.id === 'status') return 'פתוחה';
-    return '';
+    return 'ערך לדוגמה';
 };
 
 const sanitizeIds = (ids, fields) => {
@@ -43,7 +46,7 @@ const normalizeSections = (sections, fields) => {
     const source = Array.isArray(sections) && sections.length ? sections : createDefaultSections(fields);
     return source.map((section, index) => ({
         id: String(section?.id || `display-section-${index + 1}`),
-        title: String(section?.title || `מקטע ${index + 1}`).trim() || `מקטע ${index + 1}`,
+        title: typeof section?.title === 'string' ? section.title : `מקטע ${index + 1}`,
         fields: (Array.isArray(section?.fields) ? section.fields : [])
             .filter((item) => item?.id && valid.has(item.id) && !seen.has(item.id) && seen.add(item.id))
             .map((item) => ({
@@ -142,6 +145,30 @@ const TableLayoutEditor = ({ fields, tableFields, setSettings }) => {
     const byId = new Map(fields.map((field) => [field.id, field]));
     const available = fields.filter((field) => !normalized.includes(field.id));
     const [draggedIndex, setDraggedIndex] = useState(null);
+    const controlRefs = useRef(new Map());
+    const addColumnRef = useRef(null);
+    const pendingFocus = useRef(null);
+    const orderKey = JSON.stringify(normalized);
+
+    useLayoutEffect(() => {
+        const target = pendingFocus.current;
+        if (!target) return;
+        pendingFocus.current = null;
+        const preferred = controlRefs.current.get(target);
+        const fallback = controlRefs.current.get(target.replace(/:(next|previous)$/, ':remove'));
+        (preferred && !preferred.disabled ? preferred : fallback || addColumnRef.current)?.focus();
+    }, [orderKey]);
+
+    const controlRef = (id, action) => (node) => {
+        const key = id + ':' + action;
+        if (node) controlRefs.current.set(key, node);
+        else controlRefs.current.delete(key);
+    };
+    const remove = (id, index) => {
+        const remaining = normalized.filter((item) => item !== id);
+        pendingFocus.current = remaining.length ? remaining[Math.min(index, remaining.length - 1)] + ':remove' : 'add';
+        update(remaining);
+    };
 
     const update = (next) => setSettings((current) => ({ ...current, tableFields: sanitizeIds(next, fields).slice(0, 6) }));
 
@@ -149,6 +176,7 @@ const TableLayoutEditor = ({ fields, tableFields, setSettings }) => {
         const target = index + delta;
         if (target < 0 || target >= normalized.length) return;
         const next = [...normalized];
+        pendingFocus.current = normalized[index] + (delta > 0 ? ':next' : ':previous');
         [next[index], next[target]] = [next[target], next[index]];
         update(next);
     };
@@ -168,31 +196,12 @@ const TableLayoutEditor = ({ fields, tableFields, setSettings }) => {
             <header className="flex items-center justify-between border-b border-[var(--color-border)] pb-4">
                 <div>
                     <h3 className="text-[16px] font-black text-[var(--color-text-primary)]">שדות בשורת פנייה</h3>
-                    <p className="mt-0.5 text-[11px] font-semibold leading-4 text-[var(--color-text-muted)]">גרור את הכרטיסים כדי לשנות את סדר העמודות בתצוגת הטבלה.</p>
+                    <p className="mt-0.5 text-[11px] font-semibold leading-4 text-[var(--color-text-muted)]">שנו את סדר העמודות באמצעות כפתורי ההזזה או גרירת הכרטיסים.</p>
                 </div>
                 <span className="flex h-8 items-center rounded-lg bg-[var(--color-primary-soft)] px-3 text-[12px] font-black text-[var(--color-primary)]">
                     {normalized.length} מתוך 6 עמודות
                 </span>
             </header>
-
-            {/* Live Preview Row */}
-            <div className="space-y-2">
-                <h4 className="text-[12px] font-bold text-[var(--color-text-muted)]">תצוגה מקדימה (איך זה ייראה בטבלה):</h4>
-                <div className="flex h-[56px] items-center gap-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-4 shadow-inner overflow-hidden">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
-                        <Icon name="hash" className="h-4 w-4" />
-                    </div>
-                    {normalized.map((id) => {
-                        const field = byId.get(id);
-                        if (!field) return null;
-                        return (
-                            <div key={`preview-${id}`} className="flex min-w-0 flex-1 items-center gap-2 border-r border-[var(--color-border)] pr-3 first:border-0 first:pr-0">
-                                <span className="truncate text-[13px] font-bold text-[var(--color-text-primary)]">{field.name}</span>
-                            </div>
-                        );
-                    })}
-                </div>
-            </div>
 
             {/* Horizontal Cards Editor */}
             <div className="flex flex-wrap gap-4 pt-2">
@@ -217,10 +226,10 @@ const TableLayoutEditor = ({ fields, tableFields, setSettings }) => {
                             <span className="w-full truncate text-center text-[13px] font-black text-[var(--color-text-primary)]" title={field.name}>
                                 {field.name}
                             </span>
-                            <div className="mt-2 flex w-full items-center justify-between border-t border-[var(--color-border)] pt-2 opacity-0 transition-opacity group-hover:opacity-100">
-                                <button type="button" disabled={index === normalized.length - 1} onClick={() => move(index, 1)} className="p-1 text-[var(--color-primary)] hover:bg-[var(--color-primary-soft)] rounded disabled:opacity-25"><Icon name="arrowRight" className="h-4 w-4" /></button>
-                                <button type="button" onClick={() => update(normalized.filter((item) => item !== id))} className="p-1 text-[var(--color-text-muted)] hover:bg-red-50 hover:text-red-500 rounded transition"><Icon name="trash" className="h-4 w-4" /></button>
-                                <button type="button" disabled={index === 0} onClick={() => move(index, -1)} className="p-1 text-[var(--color-primary)] hover:bg-[var(--color-primary-soft)] rounded disabled:opacity-25"><Icon name="arrowLeft" className="h-4 w-4" /></button>
+                            <div className="mt-2 flex w-full items-center justify-between border-t border-[var(--color-border)] pt-2">
+                                <button ref={controlRef(id, 'next')} type="button" aria-label={`העבר את העמודה ${field.name} למיקום הבא`} disabled={index === normalized.length - 1} onClick={() => move(index, 1)} className="tamar-table-layout-control p-1 text-[var(--color-primary)] hover:bg-[var(--color-primary-soft)] rounded disabled:opacity-25"><Icon name="arrowLeft" className="h-4 w-4" /></button>
+                                <button ref={controlRef(id, 'remove')} type="button" aria-label={`הסר את העמודה ${field.name} מהטבלה`} onClick={() => remove(id, index)} className="tamar-table-layout-control p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger-text)] rounded transition"><Icon name="trash" className="h-4 w-4" /></button>
+                                <button ref={controlRef(id, 'previous')} type="button" aria-label={`העבר את העמודה ${field.name} למיקום הקודם`} disabled={index === 0} onClick={() => move(index, -1)} className="tamar-table-layout-control p-1 text-[var(--color-primary)] hover:bg-[var(--color-primary-soft)] rounded disabled:opacity-25"><Icon name="arrowRight" className="h-4 w-4" /></button>
                             </div>
                         </div>
                     );
@@ -232,6 +241,8 @@ const TableLayoutEditor = ({ fields, tableFields, setSettings }) => {
                             <Icon name="plus" className="h-5 w-5" />
                         </div>
                         <select
+                            ref={addColumnRef}
+                            aria-label="הוספת עמודה לטבלה"
                             defaultValue=""
                             onChange={(event) => {
                                 if (event.target.value) update([...normalized, event.target.value]);
@@ -345,7 +356,7 @@ const InquiryLayoutBuilder = ({
             : 'השינויים נשמרו באופן אוטומטי';
 
     return (
-        <div className="tamar-inquiry-layout-compact-v4 space-y-2 pb-2">
+        <div className="tamar-display-workspace pb-2">
             <section className="inquiry-panel mx-auto w-full max-w-[1240px] rounded-xl px-3 py-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -362,13 +373,15 @@ const InquiryLayoutBuilder = ({
                         <button type="button" onClick={() => setSurface('details')} className={join('relative pb-1.5 text-[11px] font-black', surface === 'details' ? 'text-[var(--color-primary)]' : 'text-[var(--color-text-muted)]')}>תצורת פנייה{surface === 'details' && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-blue-600" />}</button>
                         <button type="button" onClick={() => setSurface('table')} className={join('relative pb-1.5 text-[11px] font-black', surface === 'table' ? 'text-[var(--color-primary)]' : 'text-[var(--color-text-muted)]')}>פנייה בטבלה{surface === 'table' && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-blue-600" />}</button>
                     </nav>
-                    <div className={join('flex items-center gap-2 text-[11px] font-bold', saveStatus === 'error' ? 'text-red-400' : saveStatus === 'saving' ? 'text-blue-400' : 'text-emerald-400')}>
+                    <div className={join('flex items-center gap-2 text-[11px] font-bold', saveStatus === 'error' ? 'text-[var(--color-danger-text)]' : saveStatus === 'saving' ? 'text-[var(--color-primary)]' : 'text-[var(--color-success-text)]')}>
                         <Icon name={saveStatus === 'error' ? 'close' : saveStatus === 'saving' ? 'clock' : 'check'} className="h-3.5 w-3.5" />
                         {saveText}
                     </div>
                 </div>
             </section>
 
+            <LiveDisplayPreview key={surface} surface={surface} fields={displayFields} sections={normalizedSections} tableFields={tableFields} values={previewValues} />
+            <div className="tamar-inquiry-layout-compact-v4 tamar-display-editor">
             {surface === 'table' ? (
                 <TableLayoutEditor fields={displayFields} tableFields={tableFields} setSettings={setSettings} />
             ) : (
@@ -488,6 +501,7 @@ const InquiryLayoutBuilder = ({
                     ) : undefined}
                 />
             )}
+            </div>
         </div>
     );
 };
@@ -497,4 +511,3 @@ export {
     sanitizeIds as sanitizeInquiryTableFieldIds
 };
 export default InquiryLayoutBuilder;
-

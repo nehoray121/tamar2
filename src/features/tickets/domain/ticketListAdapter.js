@@ -41,6 +41,7 @@ export const adaptTicketListItem = (
         treatment: fieldValues.treatment || '',
         network: fieldValues.network || '',
         fieldValues,
+        sla: ticket.sla || null,
         date: formatDate(ticket.createdAt || ticket.updatedAt),
         createdAt: ticket.createdAt || null,
         updatedAt: ticket.updatedAt || null,

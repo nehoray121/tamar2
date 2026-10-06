@@ -1,0 +1,111 @@
+/* Tamar period chart layout v2. This scope deliberately excludes the donut and other cards.
+   Higher selector specificity is necessary while legacy !important waves remain in styles.css. */
+.dashboard-page-v4b:has(.tamar-period-trend-v2[data-period-expanded="true"]) {
+  overflow-y: auto !important;
+}
+.dashboard-page-v4b:has(.tamar-period-trend-v2[data-period-expanded="true"])
+  > .dashboard-primary-expanded-v4j-header {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-width: 0;
+  min-height: 100%;
+  height: auto;
+  gap: 10px;
+}
+.dashboard-primary-expanded-v4f:has(> .tamar-period-trend-v2) {
+  flex: 1 0 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+.tamar-period-trend-v2.tamar-claude-card.tamar-claude-dashboard-card {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  /* The plot takes the remaining space after the header, labels and pager. */
+  overflow: visible !important;
+}
+/* On short phones the expanded page grows around its wrapping toolbar. The
+   page scrolls as a whole, while the chart keeps a usable plot and visible pager. */
+.tamar-period-trend-v2.tamar-claude-card.tamar-claude-dashboard-card[data-period-expanded="true"] {
+  display: grid !important;
+  grid-template-rows: auto auto minmax(220px, 1fr);
+  flex: 1 1 auto !important;
+  height: auto !important;
+  max-height: none !important;
+}
+.tamar-period-trend-v2.tamar-claude-card.tamar-claude-dashboard-card > .tamar-claude-card-header,
+.tamar-period-trend-v2.tamar-claude-card.tamar-claude-dashboard-card > .tamar-period-toolbar-v1 {
+  flex: 0 0 auto !important;
+}
+.tamar-period-trend-v2.tamar-claude-card.tamar-claude-dashboard-card > .tamar-claude-card-header {
+  min-height: 64px !important;
+  padding: 12px 16px 9px !important;
+}
+.tamar-period-trend-v2.tamar-claude-card.tamar-claude-dashboard-card > .tamar-claude-chart-shell {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  /* Leave real headroom for the value chip when a bar reaches the top of the plot. */
+  padding: 0px 5px 5px !important;
+  overflow: visible !important;
+}
+.tamar-period-trend-v2.tamar-claude-card.tamar-claude-dashboard-card
+  .tamar-claude-chart-shell > .dashboard-chart-v4a {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  width: 100% !important;
+  padding: 0 !important;
+}
+.tamar-period-trend-v2.tamar-claude-card.tamar-claude-dashboard-card
+  .dashboard-chart-v4a > .dashboard-chart-v4a__plot {
+  grid-template-columns: var(--period-axis-width) minmax(0, 1fr);
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+}
+.tamar-period-trend-v2.tamar-claude-card.tamar-claude-dashboard-card
+  .dashboard-chart-v4a__plot > .dashboard-chart-v4a__plot-area,
+.tamar-period-trend-v2.tamar-claude-card.tamar-claude-dashboard-card
+  .dashboard-chart-v4a__plot > .dashboard-chart-v4a__axis {
+  min-height: 0 !important;
+  height: auto !important;
+}
+.tamar-period-trend-v2.tamar-claude-card.tamar-claude-dashboard-card
+  .dashboard-chart-v4a > .dashboard-chart-v4a__labels,
+.tamar-period-trend-v2.tamar-claude-card.tamar-claude-dashboard-card
+  .dashboard-chart-v4a > .dashboard-chart-v4a__pager {
+  flex: 0 0 auto !important;
+  min-height: 0 !important;
+}
+.tamar-period-trend-v2 .dashboard-chart-v4a__labels {
+  grid-template-columns: var(--period-axis-width) minmax(0, 1fr);
+}
+.tamar-period-trend-v2 .dashboard-chart-v4a__label {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+.tamar-period-trend-v2 .dashboard-chart-v4a__pager {
+  margin-top: 8px;
+  padding-top: 8px;
+  gap: 8px;
+}
+.tamar-period-trend-v2 .dashboard-chart-v4a__bar-slot:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}

@@ -36,14 +36,14 @@ test('external priority control is not hidden, and existing page-reset effect is
 });
 test('settings dependency panel fits content and footer stays outside the fallback scroll body', async () => {
     const page = await read('../../../../pages/SettingsPage/SettingsPage.jsx');
-    const css = await read('../../../settings/styles/settingsFieldEditor.v4ao.css');
+    const editor = await read('../../../settings/components/CentralFieldEditor.jsx');
+    const css = await read('../../../settings/styles/centralFieldEditor.css');
     assert.ok(!page.includes('h-[176px] min-h-[176px]'));
-    assert.ok(page.includes('tamar-dependency-map-v4ap'));
-    assert.ok(page.includes('tamar-settings-field-editor-body-v4ao'));
-    assert.ok(page.includes('}</div><div className="tamar-settings-field-editor-footer-v4ao'));
-    assert.match(css, /\.tamar-dependency-map-v4ap\s*\{[^}]*height:\s*auto/s);
+    assert.ok(page.includes('CentralFieldEditor'));
+    assert.ok(editor.includes('tfe-mapping'));
+    assert.ok(editor.indexOf('</fieldset>') < editor.indexOf('<footer'));
     assert.doesNotMatch(css, /(?:min-|max-)?height:\s*(?:116|132)px/);
-    assert.match(css, /overflow-y:\s*auto/);
-    assert.match(css, /\.tamar-settings-field-editor-footer-v4ao\s*\{[^}]*flex:\s*0 0 auto/s);
-    assert.ok(page.includes('disabled={field.locked}')); assert.ok(page.includes('autosave: true'));
+    assert.match(css, /overflow:\s*auto/);
+    assert.match(css, /\.tfe-footer\s*\{[^}]*flex:\s*0 0 auto/s);
+    assert.ok(editor.includes('editor.saving || field.locked')); assert.ok(page.includes('autosave: true'));
 });

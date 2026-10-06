@@ -1,0 +1,142 @@
+/* Expanded period-card controls only. Do not change global/card SLA filters. */
+.dashboard-filter-toolbar-v4a.tamar-period-toolbar-v1 {
+  padding: 12px 16px !important;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  min-width: 0;
+  container: tamar-period-toolbar / inline-size;
+}
+.tamar-period-toolbar-v1__heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.tamar-period-toolbar-v1__row {
+  display: grid;
+  /* Seven real controls: reserve a compact export slot instead of auto-fit wrapping it. */
+  grid-template-columns: minmax(0, 1.1fr) repeat(2, minmax(0, 1fr))
+    minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.05fr) 76px;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+.tamar-period-toolbar-v1 .tamar-period-toolbar-v1__control,
+.tamar-period-toolbar-v1 .tamar-period-toolbar-v1__grouping,
+.tamar-period-toolbar-v1 .tamar-period-toolbar-v1__context,
+.tamar-period-toolbar-v1 .tamar-period-toolbar-v1__export,
+.tamar-period-toolbar-v1 .tamar-sla-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.2;
+}
+.tamar-period-toolbar-v1__control > span,
+.tamar-period-toolbar-v1 .tamar-sla-filter > span {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.tamar-period-toolbar-v1 .tamar-period-toolbar-v1__control input,
+.tamar-period-toolbar-v1 .tamar-period-toolbar-v1__control select,
+.tamar-period-toolbar-v1 .tamar-sla-filter select {
+  width: 0;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-weight: 600;
+  outline: none;
+}
+.tamar-period-toolbar-v1 .tamar-period-toolbar-v1__control select,
+.tamar-period-toolbar-v1 .tamar-sla-filter select {
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.tamar-period-toolbar-v1 .tamar-period-toolbar-v1__date input {
+  direction: ltr;
+  font-size: 11px;
+}
+.tamar-period-toolbar-v1__control option,
+.tamar-period-toolbar-v1 .tamar-sla-filter option {
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+}
+.tamar-period-toolbar-v1 .tamar-period-toolbar-v1__grouping { padding: 3px; gap: 3px; }
+.tamar-period-toolbar-v1__grouping button {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  border-radius: 7px;
+  padding: 0 4px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.tamar-period-toolbar-v1__grouping button[aria-pressed="true"] {
+  color: var(--color-text-on-primary, #fff);
+  background: var(--color-primary);
+  font-weight: 700;
+}
+.tamar-period-toolbar-v1__grouping button:hover:not([aria-pressed="true"]) { background: var(--color-surface-hover); }
+.tamar-period-toolbar-v1 .tamar-period-toolbar-v1__export {
+  justify-content: center;
+  color: var(--color-success);
+  border-color: var(--color-success-line);
+  background: var(--color-success-soft);
+  font-weight: 700;
+  cursor: pointer;
+}
+.tamar-period-toolbar-v1__control:focus-within,
+.tamar-period-toolbar-v1 .tamar-sla-filter:focus-within,
+.tamar-period-toolbar-v1 button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.tamar-period-toolbar-v1__context { font-size: 11px !important; }
+
+/* Respond to the card's available width, not the monitor width or sidebar state. */
+@container tamar-period-toolbar (max-width: 940px) {
+  .tamar-period-toolbar-v1__row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .tamar-period-toolbar-v1__row > * { grid-column: span 2; }
+  .tamar-period-toolbar-v1__row > :nth-child(6),
+  .tamar-period-toolbar-v1__row > :nth-child(7) { grid-column: span 1; }
+}
+@container tamar-period-toolbar (max-width: 720px) {
+  .tamar-period-toolbar-v1__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tamar-period-toolbar-v1__row > * { grid-column: span 1; }
+  .tamar-period-toolbar-v1__row > :first-child { grid-column: 1 / -1; }
+}
+@container tamar-period-toolbar (max-width: 350px) {
+  .tamar-period-toolbar-v1__row { grid-template-columns: minmax(0, 1fr); }
+  .tamar-period-toolbar-v1__row > * { grid-column: 1 / -1; }
+}

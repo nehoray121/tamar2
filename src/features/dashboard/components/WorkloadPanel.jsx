@@ -1,4 +1,7 @@
 import React from 'react';
+import {isWorkloadBusy, WORKLOAD_BUSY_OPEN_TICKETS_THRESHOLD} from '../constants/dashboard.constants.js';
+import { getWorkloadBarSegments } from '../utils/dashboardWorkloadBar.js';
+import './dashboardSlaChart.css';
 import Icon from '../../../components/common/TamarIcon.jsx';
 import { DashboardCard } from './DashboardPrimitives.jsx';
 import SectionExpandButton from './SectionExpandButton.jsx';
@@ -37,7 +40,7 @@ const WorkloadPanel = ({
                             עומס נציגים
                         </button>
                         <p className="tamar-claude-card-subtitle">
-                            לפי נציג בחדר
+                            פניות פתוחות בחדר · עמוס מעל {WORKLOAD_BUSY_OPEN_TICKETS_THRESHOLD}
                         </p>
                     </div>
                 </div>
@@ -64,14 +67,15 @@ const WorkloadPanel = ({
                     visible.map((row) => {
                         const total = Number(row.total || 0);
                         const urgent = Number(row.urgent || 0);
-                        const width = total > 0
-                            ? Math.max(8, Math.round((total / maxTotal) * 100))
-                            : 0;
+                        const bar = getWorkloadBarSegments(row, maxTotal);
                         const initial = String(row.name || 'מ').trim().charAt(0) || 'מ';
 
                         return (
                             <article
-                                key={row.name}
+                                key={row.userId || row.id || row.name}
+                                data-workload-user={row.userId || row.id}
+                                data-assigned-open-count={total}
+                                data-busy={isWorkloadBusy(total)}
                                 className="tamar-claude-workload-row"
                             >
                                 <span className="tamar-claude-avatar">{initial}</span>
@@ -81,12 +85,12 @@ const WorkloadPanel = ({
                                         <strong title={row.name}>{row.name}</strong>
                                         <span
                                             className={`tamar-claude-status ${
-                                                urgent > 0
+                                                isWorkloadBusy(total)
                                                     ? 'tamar-claude-status--warning'
                                                     : 'tamar-claude-status--success'
                                             }`}
                                         >
-                                            {urgent > 0 ? 'עמוס' : 'תקין'}
+                                            {isWorkloadBusy(total) ? 'עמוס' : 'תקין'}
                                         </span>
                                     </div>
 
@@ -95,8 +99,26 @@ const WorkloadPanel = ({
                                         <span>{urgent} דחופות</span>
                                     </div>
 
-                                    <div className="tamar-claude-progress">
-                                        <span style={{ width: `${width}%` }} />
+                                    <div
+                                        className="tamar-claude-progress tamar-claude-progress--sla"
+                                        role="img"
+                                        aria-label={`${total} פניות פתוחות, מתוכן ${bar.breached} בחריגת SLA`}
+                                        title={`${bar.breached} מתוך ${total} פניות בחריגת SLA`}
+                                    >
+                                        <span className="tamar-claude-progress__fill" style={{ width: `${bar.width}%` }}>
+                                            {bar.breached > 0 && <span
+                                                className="tamar-claude-progress__breached"
+                                                data-workload-segment="breached"
+                                                data-count={bar.breached}
+                                                style={{ width: `${bar.breachedPercent}%` }}
+                                            />}
+                                            {bar.regular > 0 && <span
+                                                className="tamar-claude-progress__regular"
+                                                data-workload-segment="regular"
+                                                data-count={bar.regular}
+                                                style={{ width: `${bar.regularPercent}%` }}
+                                            />}
+                                        </span>
                                     </div>
                                 </div>
                             </article>

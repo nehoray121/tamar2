@@ -4,6 +4,9 @@ const { isValidFieldValues } = require('../domain/fieldValues.js');
 
 const objectId = mongoose.Schema.Types.ObjectId;
 const ticketSchema = new mongoose.Schema({
+    storageEnvironmentId: { type: objectId, ref: 'Environment', immutable: true },
+    activeAssignments: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    currentTransfer: { type: mongoose.Schema.Types.Mixed, default: null },
     systemId: { type: objectId, ref: 'System', required: true, immutable: true },
     environmentId: { type: objectId, ref: 'Environment', required: true },
     subEnvironmentId: { type: objectId, ref: 'SubEnvironment', required: true },
@@ -17,12 +20,15 @@ const ticketSchema = new mongoose.Schema({
     priority: { type: String, enum: TICKET_PRIORITY_VALUES, default: TICKET_PRIORITIES.MEDIUM, required: true },
     fieldValues: { type: mongoose.Schema.Types.Mixed, default: () => ({}), validate: { validator: isValidFieldValues, message: 'Invalid fieldValues' } },
     status: { type: String, enum: TICKET_STATUS_VALUES, default: TICKET_STATUSES.OPEN, required: true },
+    creationRequestKey: String,
+    creationFingerprint: String,
     createdBy: { type: objectId, ref: 'User', required: true, immutable: true },
     activeAssigneeIds: { type: [objectId], ref: 'User', default: [] },
     closedBy: { type: objectId, ref: 'User', default: null },
     closedAt: { type: Date, default: null },
     closureSummary: { type: String, trim: true, minlength: 3, maxlength: 5000, default: null },
     activeTransferId: { type: objectId, ref: 'TicketTransfer', default: null },
+    sla: { type: mongoose.Schema.Types.Mixed, default: null },
     version: { type: Number, required: true, min: 1, default: 1 }
 }, {
     collection: 'tickets', timestamps: true, strict: 'throw', versionKey: false
@@ -39,6 +45,8 @@ ticketSchema.pre('validate', function validateTicketState() {
     if (!isClosed && (this.closedBy || this.closedAt || this.closureSummary)) throw new Error('Open ticket cannot contain closure metadata');
 });
 
+ticketSchema.index({creationRequestKey:1},{name:'uniq_ticket_creation_request',unique:true,partialFilterExpression:{creationRequestKey:{$type:'string'}}});
+
 ticketSchema.index({ ticketNumber: 1 }, { name: 'uniq_ticket_number', unique: true });
 ticketSchema.index({ systemId: 1, sequenceNumber: 1 }, { name: 'uniq_ticket_sequence_per_system', unique: true });
 ticketSchema.index({ currentRoomId: 1, status: 1, updatedAt: -1 }, { name: 'ticket_current_room_status_updated' });
@@ -49,7 +57,10 @@ ticketSchema.index({ systemId: 1, status: 1, createdAt: -1 }, { name: 'ticket_sy
 ticketSchema.index({ environmentId: 1, status: 1, updatedAt: -1 }, { name: 'ticket_environment_status_updated' });
 ticketSchema.index({ subEnvironmentId: 1, status: 1, updatedAt: -1 }, { name: 'ticket_sub_environment_status_updated' });
 ticketSchema.index({ status: 1, closedAt: -1 }, { name: 'ticket_status_closed' });
+for (const { key, ...options } of require('../../sla/slaSchemas.js').TICKET_SLA_INDEXES) {
+    ticketSchema.index(key, options);
+}
 
-const Ticket = mongoose.models.Ticket || mongoose.model('Ticket', ticketSchema);
+const Ticket = require('../../../persistence/modelFactory.js').registerModel('Ticket', ticketSchema, {"database":"environment","collection":"tickets","route":"ticket"});
 
 module.exports = Ticket;

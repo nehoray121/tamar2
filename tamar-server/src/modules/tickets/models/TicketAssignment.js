@@ -86,7 +86,6 @@ ticketAssignmentSchema.index({ roomId: 1, isActive: 1, assignedAt: 1 }, { name: 
 ticketAssignmentSchema.index({ ticketId: 1, assignedAt: 1, _id: 1 }, { name: 'assignment_ticket_history' });
 ticketAssignmentSchema.index({ assignedBy: 1, assignedAt: 1 }, { name: 'assignment_actor_chronology' });
 
-const TicketAssignment = mongoose.models.TicketAssignment
-    || mongoose.model('TicketAssignment', ticketAssignmentSchema);
+const TicketAssignment = require('../../../persistence/modelFactory.js').registerModel('TicketAssignment', ticketAssignmentSchema, {"database":"environment","collection":"events","recordKind":"ASSIGNMENT","route":"ticket"});
 
 module.exports = TicketAssignment;

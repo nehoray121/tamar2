@@ -1,11 +1,15 @@
 const { randomBytes } = require('node:crypto');
-const { spawn, spawnSync, execFileSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const { createServer } = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const projectRoot = path.resolve(__dirname, '..');
 const backendRoot = path.join(projectRoot, 'tamar-server');
+require('../tamar-server/node_modules/dotenv').config({ path: path.join(projectRoot, '.env.tamar.local'), quiet: true });
+const runtimeDirectory = path.join(process.env.LOCALAPPDATA, 'Tamar', 'Runtime');
+const stopFile = path.join(runtimeDirectory, 'stop-' + process.pid);
+const manifestFile = path.join(runtimeDirectory, 'runtime.json');
 
 const readPort = (name, fallback) => {
     const value = Number.parseInt(process.env[name] || String(fallback), 10);
@@ -22,21 +26,21 @@ const loopback = '127.0.0.1';
 const localAuthUrl = 'http://' + loopback + ':' + localAuthPort;
 const frontendOrigin = 'http://' + loopback + ':' + frontendPort;
 const secretDirectory = path.join(process.env.TEMP || process.env.TMP || 'C:\\tmp', 'tamar-local-auth');
-const hmacPath = path.join(secretDirectory, 'identity-lookup-hmac.key');
+const signingPath = path.join(secretDirectory, 'identity-signing.key');
 const children = new Set();
 let shuttingDown = false;
 
-const ensureStableHmacKey = () => {
+const ensureStableSigningKey = () => {
     fs.mkdirSync(secretDirectory, { recursive: true });
-    if (!fs.existsSync(hmacPath)) {
-        fs.writeFileSync(hmacPath, randomBytes(48).toString('base64url'), {
+    if (!fs.existsSync(signingPath)) {
+        fs.writeFileSync(signingPath, randomBytes(48).toString('base64url'), {
             encoding: 'utf8',
             mode: 0o600,
             flag: 'wx'
         });
     }
-    const key = fs.readFileSync(hmacPath, 'utf8').trim();
-    if (Buffer.byteLength(key, 'utf8') < 32) throw new Error('The local HMAC key is invalid');
+    const key = fs.readFileSync(signingPath, 'utf8').trim();
+    if (Buffer.byteLength(key, 'utf8') < 32) throw new Error('The local signing key is invalid');
     return key;
 };
 
@@ -49,84 +53,11 @@ const assertPortAvailable = (port) => new Promise((resolve, reject) => {
     probe.listen(port, loopback, () => probe.close(resolve));
 });
 
-const getWindowsListenerPids = (port) => {
-    try {
-        const script = [
-            `$items = Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue`,
-            '$items | Select-Object -ExpandProperty OwningProcess -Unique'
-        ].join('; ');
-        const output = execFileSync(
-            'powershell.exe',
-            ['-NoProfile', '-Command', script],
-            { encoding: 'utf8', windowsHide: true }
-        );
-        return [...new Set(
-            output
-                .split(/\r?\n/u)
-                .map((line) => Number.parseInt(line.trim(), 10))
-                .filter((pid) => Number.isInteger(pid) && pid > 0)
-        )];
-    } catch {
-        return [];
-    }
-};
-
-const freeFrontendPort = async () => {
-    if (process.platform !== 'win32') {
-        await assertPortAvailable(frontendPort);
-        return;
-    }
-
-    const pids = getWindowsListenerPids(frontendPort)
-        .filter((pid) => pid !== process.pid);
-
-    if (!pids.length) {
-        await assertPortAvailable(frontendPort);
-        return;
-    }
-
-    console.log(JSON.stringify({
-        event: 'dev-tamar.frontend-port-in-use',
-        port: frontendPort,
-        pids
-    }));
-
-    for (const pid of pids) {
-        const result = spawnSync(
-            'taskkill.exe',
-            ['/pid', String(pid), '/t', '/f'],
-            { stdio: 'inherit', windowsHide: true }
-        );
-        if (result.status !== 0) {
-            throw new Error(
-                'Failed to stop process ' + pid + ' that is listening on frontend port ' + frontendPort
-            );
-        }
-    }
-
-    const deadline = Date.now() + 5000;
-    while (Date.now() < deadline) {
-        try {
-            await assertPortAvailable(frontendPort);
-            console.log(JSON.stringify({
-                event: 'dev-tamar.frontend-port-freed',
-                port: frontendPort,
-                stoppedPids: pids
-            }));
-            return;
-        } catch {
-            await new Promise((resolve) => setTimeout(resolve, 150));
-        }
-    }
-
-    throw new Error('Frontend port ' + frontendPort + ' is still in use after terminating its listener');
-};
-
 const spawnTracked = (command, args, options = {}) => {
     const child = spawn(command, args, {
         cwd: options.cwd || projectRoot,
         env: options.env,
-        stdio: options.stdio || 'inherit',
+        stdio: options.stdio || ['inherit', 'inherit', 'inherit', 'ipc'],
         windowsHide: true
     });
     children.add(child);
@@ -141,24 +72,30 @@ const spawnTracked = (command, args, options = {}) => {
     return child;
 };
 
-const terminate = (child) => {
+const stopChild = async (child) => {
     if (!child || child.exitCode !== null || child.signalCode) return;
-    if (process.platform === 'win32') {
-        spawnSync(
-            'taskkill.exe',
-            ['/pid', String(child.pid), '/t', '/f'],
-            { stdio: 'ignore', windowsHide: true }
-        );
-    } else {
-        child.kill('SIGTERM');
+    const exited = new Promise(resolve => child.once('exit', resolve));
+    if (child.tamarService === 'backend' || child.tamarService === 'localAuth') {
+        if (child.connected) child.send({ type: 'system:local-shutdown' });
+        await Promise.race([exited, new Promise(resolve => setTimeout(resolve, 12000))]);
     }
+    if (child.exitCode === null && !child.signalCode) child.kill('SIGTERM');
+    await Promise.race([exited, new Promise(resolve => setTimeout(resolve, 3000))]);
+    if (child.exitCode === null && !child.signalCode) throw new Error('Owned service did not stop: ' + child.tamarService);
 };
 
-const shutdown = (exitCode = 0) => {
+const shutdown = async (exitCode = 0) => {
     if (shuttingDown) return;
     shuttingDown = true;
-    for (const child of [...children]) terminate(child);
-    setTimeout(() => process.exit(exitCode), 100).unref();
+    try {
+        for (const child of [...children].reverse()) await stopChild(child);
+        fs.mkdirSync(runtimeDirectory, { recursive: true });
+        fs.writeFileSync(manifestFile, JSON.stringify({ supervisorPid: process.pid, status: 'stopped', stoppedAt: new Date().toISOString() }, null, 2));
+        process.exit(exitCode);
+    } catch (error) {
+        console.error(JSON.stringify({event:'dev-tamar.shutdown-failed',message:error.message}));
+        process.exit(1);
+    }
 };
 
 const waitForHttp = async (url, timeoutMs = 20_000) => {
@@ -184,15 +121,19 @@ const waitForExit = (child) => new Promise((resolve, reject) => {
 });
 
 const main = async () => {
-    const hmacKey = ensureStableHmacKey();
+    if (process.env.MONGODB_DATABASE !== 'tamar_management' || !process.env.MONGODB_URI) {
+        throw new Error('Explicit MONGODB_DATABASE=tamar_management and MONGODB_URI are required. Rehearse migration on an isolated replica; normal database cutover is a separate approval step.');
+    }
+    if (process.argv.includes('--reset')) throw new Error('Startup cannot reset databases. Use an explicitly verified and backed-up maintenance operation.');
+    const signingKey = ensureStableSigningKey();
 
     const backendEnvironment = {
         ...process.env,
         NODE_ENV: 'development',
         PORT: String(backendPort),
         CLIENT_ORIGINS: frontendOrigin,
-        MONGODB_URI: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/?replicaSet=rs0',
-        MONGODB_DATABASE: 'tamar_dev',
+        MONGODB_URI: process.env.MONGODB_URI,
+        MONGODB_DATABASE: 'tamar_management',
         LOG_LEVEL: process.env.LOG_LEVEL || 'info',
         AUTH_MODE: 'access_token',
         TAMAR_AUTH_MODE: 'local-personal-number',
@@ -208,7 +149,7 @@ const main = async () => {
         SSO_PERSONAL_NUMBER_PATTERN: '^(?:[0-9]{7}|[0-9]{9})$',
         AUTH_CLOCK_TOLERANCE_SECONDS: '5',
         AUTH_TOKEN_MAX_LENGTH: '16384',
-        IDENTITY_LOOKUP_HMAC_KEY: hmacKey,
+        IDENTITY_SIGNING_KEY: signingKey,
         LOCAL_AUTH_HOST: loopback,
         LOCAL_AUTH_PORT: String(localAuthPort),
         LOCAL_AUTH_ISSUER: localAuthUrl + '/',
@@ -217,37 +158,22 @@ const main = async () => {
         LOCAL_AUTH_TOKEN_TTL_SECONDS: process.env.LOCAL_AUTH_TOKEN_TTL_SECONDS || '900'
     };
 
-    const seedArgs = ['scripts/local-auth/seed.js'];
-    if (process.argv.includes('--reset')) {
-        seedArgs.push('--reset');
-        const confirmation = process.argv.find((argument) =>
-            argument.startsWith('--confirm-reset=')
-        );
-        if (confirmation) seedArgs.push(confirmation);
+    if (process.argv.includes('--initialize') || process.argv.includes('--preflight')) {
+        const bootstrap = spawnTracked(process.execPath,
+            ['scripts/bootstrap-local-installation.js', process.argv.includes('--preflight') ? '--preflight' : '--initialize'],
+            { cwd: backendRoot, env: backendEnvironment });
+        await waitForExit(bootstrap);
+        return;
     }
-
-    const seed = spawnTracked(
-        process.execPath,
-        seedArgs,
-        { cwd: backendRoot, env: backendEnvironment }
-    );
-    await waitForExit(seed);
-
-    if (process.argv.includes('--seed-only')) return;
-
-    // We only auto-terminate the listener on the frontend port.
-    // Backend and local-auth ports are still protected from accidental termination.
-    await freeFrontendPort();
-    await Promise.all([
-        localAuthPort,
-        backendPort
-    ].map(assertPortAvailable));
+    if (process.argv.includes('--seed-only')) throw new Error('Demo seeding is not part of normal startup. Use npm run initialize:tamar-local explicitly.');
+    await Promise.all([frontendPort, localAuthPort, backendPort].map(assertPortAvailable));
 
     const localAuth = spawnTracked(
         process.execPath,
         ['scripts/local-auth/server.js'],
         { cwd: backendRoot, env: backendEnvironment }
     );
+    localAuth.tamarService = 'localAuth';
     await waitForHttp(localAuthUrl + '/health');
 
     const backend = spawnTracked(
@@ -255,6 +181,7 @@ const main = async () => {
         ['src/server.js'],
         { cwd: backendRoot, env: backendEnvironment }
     );
+    backend.tamarService = 'backend';
     await waitForHttp('http://' + loopback + ':' + backendPort + '/api/health');
 
     const viteCli = path.join(projectRoot, 'node_modules', 'vite', 'bin', 'vite.js');
@@ -275,14 +202,18 @@ const main = async () => {
             }
         }
     );
+    frontend.tamarService = 'frontend';
     await waitForHttp(frontendOrigin);
+    fs.mkdirSync(runtimeDirectory, {recursive:true});
+    fs.writeFileSync(manifestFile, JSON.stringify({supervisorPid:process.pid,status:'ready',root:projectRoot,stopFile,frontend:frontendOrigin,backend:'http://'+loopback+':'+backendPort,localAuth:localAuthUrl,children:[localAuth,backend,frontend].map(child=>({service:child.tamarService,pid:child.pid})),startedAt:new Date().toISOString()},null,2));
+    setInterval(() => { if(fs.existsSync(stopFile)) void shutdown(0); },500).unref();
 
     console.log(JSON.stringify({
         event: 'dev-tamar.ready',
         frontend: frontendOrigin,
         backend: 'http://' + loopback + ':' + backendPort,
         localIdentityProvider: localAuthUrl,
-        database: 'tamar_dev'
+        database: 'tamar_management'
     }));
 
     for (const child of [localAuth, backend, frontend]) {

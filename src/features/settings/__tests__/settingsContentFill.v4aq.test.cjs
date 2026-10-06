@@ -6,6 +6,8 @@ const path = require('node:path');
 
 const page = fs.readFileSync(path.join(__dirname, '../../../pages/SettingsPage/SettingsPage.jsx'), 'utf8');
 const css = fs.readFileSync(path.join(__dirname, '../styles/settingsFieldEditor.v4ao.css'), 'utf8');
+const editor = fs.readFileSync(path.join(__dirname, '../components/CentralFieldEditor.jsx'), 'utf8');
+const editorCss = fs.readFileSync(path.join(__dirname, '../styles/centralFieldEditor.css'), 'utf8');
 
 const beginMarker = '/* BEGIN TAMAR WAVE 4AQ - SETTINGS CONTENT VERTICAL FILL */';
 const endMarker = '/* END TAMAR WAVE 4AQ - SETTINGS CONTENT VERTICAL FILL */';
@@ -48,19 +50,18 @@ test('4AQ spends the remaining height in the dependency area instead of dead spa
     assert.match(mapRule, /flex:\s*1\s+0\s+120px/);
 });
 
-test('4AQ keeps one fallback scroll owner and preserves the delete footer outside it', () => {
+test('the current editor keeps fallback scrolling above its normal-flow delete footer', () => {
     assert.doesNotMatch(wave, /overflow(?:-x|-y)?\s*:/, 'Wave 4AQ must not create a nested scroll owner.');
     assert.match(css, /\.tamar-settings-choice-editor-v4ap\s*>\s*\.tamar-settings-field-editor-body-v4ao\s*\{[^}]*overflow-y:\s*auto/s);
     assert.doesNotMatch(css, /\.tamar-dependency-(?:map|parents|values|chips)-v4ap\s*\{[^}]*overflow-y:\s*(?:auto|scroll)/s);
-    assert.ok(page.includes('}</div><div className="tamar-settings-field-editor-footer-v4ao'));
-    assert.match(page, /tamar-settings-field-editor-footer-v4ao.{0,1200}<ToolbarButton.{0,800}tone="danger".{0,800}onDelete\(field\).{0,400}>\s*מחיקת שדה\s*<\/ToolbarButton>/s);
-    assert.match(css, /\.tamar-settings-field-editor-footer-v4ao\s*\{[^}]*flex:\s*0\s+0\s+auto/s);
+    assert.ok(editor.includes('</fieldset></div>'));
+    assert.match(editor, /<footer className="tfe-footer">[\s\S]*onDelete\(field\)[\s\S]*מחיקת שדה/);
+    assert.match(editorCss, /\.tfe-footer\s*\{[^}]*flex:\s*0\s+0\s+auto/s);
 });
 
-test('4AQ is layout-only and remains settings-scoped', () => {
+test('legacy 4AQ fill rules remain scoped away from the current content-driven editor', () => {
     assert.doesNotMatch(wave, /\.dashboard|\.tamar-claude|\.tamar-v22-sidebar|\bzoom\s*:|scale\(/);
     assert.doesNotMatch(wave, /position:\s*(?:fixed|absolute)|height:\s*\d+px/);
-    assert.ok(page.includes("usesCompactSelectEditor && 'tamar-settings-choice-editor-v4ap'"));
-    assert.ok(page.includes('aria-label="שדה משפיע"'));
-    assert.ok(page.includes('aria-label="בחירת אפשרויות שיוצגו"'));
+    assert.ok(page.includes('<CentralFieldEditor'));
+    assert.doesNotMatch(editor, /tamar-settings-choice-editor-v4ap|tamar-settings-choice-surface-v4ap|tamar-dependency-editor-v4ap/);
 });

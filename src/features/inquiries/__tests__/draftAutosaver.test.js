@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createDraftAutosaver } from '../services/draftAutosaver.js';
+function fixture(){let next=0;const jobs=new Map(),writes=[];const saver=createDraftAutosaver((...args)=>writes.push(args),{setTimeout(fn){jobs.set(++next,fn);return next;},clearTimeout(id){jobs.delete(id);}});return {saver,writes,tick(){for(const [id,fn] of [...jobs]){jobs.delete(id);fn();}}};}
+test('flush before debounce preserves latest payload under old room key',()=>{const {saver,writes,tick}=fixture();saver.schedule('A',{name:'first'});saver.schedule('A',{name:'latest'});saver.flush('A');saver.schedule('B',{name:'other'});tick();assert.deepEqual(writes.map(x=>x.slice(0,2)),[['A',{name:'latest'}],['B',{name:'other'}]]);});
+test('ordinary debounce coalesces edits and stale context cleanup cannot flush another room',()=>{const {saver,writes,tick}=fixture();saver.schedule('A',{n:1});saver.schedule('A',{n:2});assert.equal(writes.length,0);tick();assert.equal(writes.length,1);saver.schedule('B',{n:3});saver.flush('A');assert.equal(writes.length,1);tick();assert.equal(writes[1][0],'B');});
+test('clearing or publishing discards pending writes without resurrecting draft',()=>{const {saver,writes,tick}=fixture();saver.schedule('A',{n:1});saver.discard('A');saver.flush();tick();assert.equal(writes.length,0);});
+test('context schedule flushes previous key and write failures report to caller',()=>{const {saver,writes}=fixture();saver.schedule('A',{n:1});saver.schedule('B',{n:2});assert.equal(writes[0][0],'A');let error;const failed=createDraftAutosaver(()=>{throw Error('quota');},{setTimeout(){return 1;},clearTimeout(){}});failed.schedule('A',{},e=>error=e);failed.flush();assert.equal(error.message,'quota');});

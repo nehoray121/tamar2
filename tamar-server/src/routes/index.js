@@ -12,6 +12,7 @@ const createTicketTransferRoutes = require('./ticketTransfers.routes.js');
 const createSettingsRoutes = require('./settings.routes.js');
 const createUsersRoutes = require('./users.routes.js');
 const createAnalyticsRoutes = require('./analytics.routes.js');
+const createSlaRoutes = require('../modules/sla/sla.routes.js');
 
 /**
  * Central HTTP API route registry.
@@ -43,6 +44,10 @@ function createApiRouter({
         requestThrottle: services.auth.requestThrottle
     }));
 
+    if (services.slaService) router.use('/sla', createSlaRoutes({
+        authenticateAccessToken, requireActiveUser, requireEffectiveMembership,
+        slaService: services.slaService
+    }));
     router.use('/settings', createSettingsRoutes({
         authenticateAccessToken, requireActiveUser, requireEffectiveMembership,
         settingsService: services.settingsService

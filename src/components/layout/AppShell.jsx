@@ -16,7 +16,7 @@ import {
 import {
     useExternalReceivedBadge
 } from '../../features/tickets/hooks/useExternalReceivedBadge.js';
-import Sidebar from './Sidebar.jsx';
+import ResponsiveNavigation from './ResponsiveNavigation.jsx';
 import GlobalToastViewport from '../../features/notifications/GlobalToastViewport.jsx';
 import useHierarchyDropdownPolish from '../../features/inquiries/hooks/useHierarchyDropdownPolish.js';
 
@@ -230,7 +230,12 @@ function AppShell() {
         };
 
         const unsubscribeAccess = subscribeAccessRequestRealtime({
-            onPermissionsUpdated: refreshPermissions
+            onPermissionsUpdated: refreshPermissions,
+            onInvalidate: (payload) => {
+                if (payload?.eventType === 'socket:reconnect') {
+                    initializeRuntimeContext({ force: true, preserveAuthenticatedView: true });
+                }
+            }
         });
         const unsubscribeOrganization = subscribeOrganizationRealtime({
             onInvalidate: () => initializeRuntimeContext({
@@ -304,7 +309,7 @@ function AppShell() {
             )}
 
             {showSidebar && (
-                <Sidebar
+                <ResponsiveNavigation
                     currentView={currentView}
                     navItems={navItems}
                     onNavigate={navigate}
@@ -321,11 +326,19 @@ function AppShell() {
             )}
 
             <main className={`tamar-v22-app-main flex-1 flex h-full min-w-0 flex-col overflow-hidden bg-transparent relative ${showSidebar ? 'tamar-v22-shell-main' : ''}`}>
+                {authRuntimeMode === 'local-personal-number'
+                    && LocalSessionResetButton
+                    && (
+                        <LocalSessionResetButton
+                            onReset={resetLocalSession}
+                        />
+                    )}
                 <AppRoutes
                     currentView={currentView}
                     isSuperAdmin={isSuperAdmin}
                     canManageUsers={canManageUsers}
                     canManageSettings={canManageSettings}
+                    onOpenAccessRequests={capabilities.reviewAccessRequests ? () => navigate('access_requests') : undefined}
                     onOpenEnvModal={openEnvironmentModal}
                     onOpenUserManagement={() => navigate(
                         'user_management'
@@ -335,14 +348,6 @@ function AppShell() {
             </main>
 
             <GlobalToastViewport />
-
-            {authRuntimeMode === 'local-personal-number'
-                && LocalSessionResetButton
-                && (
-                    <LocalSessionResetButton
-                        onReset={resetLocalSession}
-                    />
-                )}
         </div>
     );
 }

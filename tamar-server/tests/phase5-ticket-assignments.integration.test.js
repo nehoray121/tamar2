@@ -1,3 +1,4 @@
+const syntheticPersonalNumber = require('./helpers/syntheticPersonalNumber.js');
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
 const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
@@ -11,7 +12,7 @@ const { clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 let services;
 let counter = 0;
-const createUser = (name, overrides = {}) => services.userRepository.create({
+const createUser = (name, overrides = {}) => services.userRepository.create({ personalNumber: syntheticPersonalNumber(),
     displayName: name, email: `${name.toLowerCase().replace(/\s+/g, '.')}@example.test`, isActive: true, ...overrides
 });
 const createHierarchy = async (suffix = String(++counter)) => {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createDefaultSettings } from '../constants/settingsDefaults.js';
 import { settingsRepository } from '../services/settingsRepository.js';
 import { createLatestSettingsSaveQueue } from '../services/settingsSaveQueue.js';
+import { saveFieldDraft } from '../services/fieldEditorDraft.js';
 import { useSessionStore } from '../../../store/session.store.js';
 import { subscribeRoomSettingsRealtime } from '../../tickets/boards/realtime/boardSocket.js';
 
@@ -21,6 +22,12 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
     const saveRevisionRef = useRef(0);
     const queueRef = useRef(null);
     const committedSettingsRef = useRef(createDefaultSettings());
+    const explicitSaveRef = useRef(false);
+    const currentRoomRef = useRef(roomId);
+    const settingsRef = useRef(settings);
+    const debounceRef = useRef(null);
+    settingsRef.current = settings;
+    currentRoomRef.current = roomId;
 
     useEffect(() => {
         const controller = new AbortController();
@@ -38,6 +45,7 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
             versionRef.current = result.version;
             queueRef.current = createLatestSettingsSaveQueue({
                 initialVersion: result.version,
+                preserveDraftOnError: true,
                 save: (nextSettings, version) => settingsRepository.save(roomId, nextSettings, version),
                 reload: () => settingsRepository.load(roomId),
                 onSaved: (saved) => {
@@ -48,14 +56,9 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
                     setSettingsState(saved.settings);
                     setSaveStatus('saved');
                 },
-                onRollback: (serverTruth) => {
-                    if (!active) return;
-                    dirtyRef.current = false;
-                    versionRef.current = serverTruth.version;
-                    committedSettingsRef.current = serverTruth.settings;
-                    setSettingsState(serverTruth.settings);
-                },
                 onError: () => {
+                    // Preserve the current draft and its version on failure.
+                    // Further edits retry; a conflict still requires a fresh load.
                     if (active) setSaveStatus('error');
                 }
             });
@@ -82,7 +85,7 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
         let refreshController = null;
 
         const refreshFromServer = async () => {
-            if (dirtyRef.current) return;
+            if (dirtyRef.current || explicitSaveRef.current) return;
 
             const sequence = ++refreshSequence;
             refreshController?.abort();
@@ -97,6 +100,8 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
                     !active
                     || sequence !== refreshSequence
                     || dirtyRef.current
+                    || explicitSaveRef.current
+                    || result.version < versionRef.current
                 ) {
                     return;
                 }
@@ -140,14 +145,16 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
         };
     }, [loaded, roomId]);
 
-useEffect(() => {
-    if (!autosave || !loaded || !dirtyRef.current || !roomId) return undefined;
+    useEffect(() => {
+        if (!autosave || !loaded || !dirtyRef.current || !roomId) return undefined;
 
         const revision = saveRevisionRef.current;
         const snapshot = settings;
         const timer = window.setTimeout(() => {
+            debounceRef.current = null;
             queueRef.current?.enqueue(snapshot, revision);
         }, debounceMs);
+        debounceRef.current = timer;
         return () => window.clearTimeout(timer);
     }, [autosave, debounceMs, loaded, roomId, settings]);
 
@@ -159,5 +166,61 @@ useEffect(() => {
         setSettingsState((current) => (typeof updater === 'function' ? updater(current) : updater));
     };
     const reload = () => setLoadRevision((revision) => revision + 1);
-    return { settings, setSettings, loaded, loadError, reload, saveStatus };
+    const retryAutosave = async () => {
+        window.clearTimeout(debounceRef.current);
+        await queueRef.current?.whenIdle();
+        if (!dirtyRef.current) return true;
+        if (!queueRef.current) return false;
+        setSaveStatus('saving');
+        queueRef.current.enqueue(settingsRef.current, saveRevisionRef.current);
+        await queueRef.current.whenIdle();
+        return !dirtyRef.current;
+    };
+    const discardAutosave = async () => {
+        window.clearTimeout(debounceRef.current);
+        queueRef.current?.cancelPending();
+        await queueRef.current?.whenIdle();
+        // An in-flight request cannot be undone. Explicit discard reloads its
+        // confirmed outcome; only this choice may adopt a newer precondition.
+        const fresh = await settingsRepository.load(roomId);
+        if (currentRoomRef.current !== roomId) return false;
+        dirtyRef.current = false;
+        versionRef.current = fresh.version;
+        queueRef.current?.setVersion(fresh.version);
+        committedSettingsRef.current = fresh.settings;
+        settingsRef.current = fresh.settings;
+        setSettingsState(fresh.settings);
+        setSaveStatus('saved');
+        return true;
+    };
+    const commitFieldDraft = async (base, draft, fieldId) => {
+        if (explicitSaveRef.current) throw new Error('השמירה כבר מתבצעת.');
+        explicitSaveRef.current = true;
+        try {
+            await queueRef.current?.whenIdle();
+            if (dirtyRef.current) throw new Error('יש להמתין לסיום שמירת ההגדרות האחרות ולנסות שוב.');
+            const result = await saveFieldDraft(settingsRepository, roomId, base, draft, fieldId);
+            if (currentRoomRef.current === roomId) {
+                committedSettingsRef.current = result.settings;
+                versionRef.current = result.version;
+                queueRef.current?.setVersion(result.version);
+                setSettingsState(result.settings);
+                setSaveStatus('saved');
+            }
+            return result.settings;
+        } catch (error) {
+            const latest = error.latestSettings;
+            if (latest && currentRoomRef.current === roomId && latest.version >= versionRef.current) {
+                committedSettingsRef.current = latest.settings;
+                versionRef.current = latest.version;
+                queueRef.current?.setVersion(latest.version);
+                setSettingsState(latest.settings);
+            }
+            throw error;
+        } finally {
+            explicitSaveRef.current = false;
+        }
+    };
+    return { settings, setSettings, loaded, loadError, reload, saveStatus, commitFieldDraft,
+        hasUnsavedSettings: () => dirtyRef.current, retryAutosave, discardAutosave };
 };

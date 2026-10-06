@@ -1,10 +1,11 @@
-const buildIdentitySnapshot = ({ provider, subject, personalNumberLookupHash, personalNumberLast4, displayName, email }) => ({
+const identityKey = ({ provider, subject }) => `external:${JSON.stringify([provider, subject])}`;
+
+const buildIdentitySnapshot = ({ provider, subject, personalNumber, displayName, email }) => ({
     provider,
     subject,
-    personalNumberLookupHash,
-    personalNumberLast4,
+    personalNumber,
     displayName,
     email
 });
 
-module.exports = { buildIdentitySnapshot };
+module.exports = { buildIdentitySnapshot, identityKey };

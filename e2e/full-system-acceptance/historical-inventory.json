@@ -1,0 +1,435 @@
+{
+  "source": "artifacts/system-e2e-remediation/20261001T080141949Z-39a59f25/COVERAGE.json",
+  "sourceSha256": "31f269bb2e484515aaa1769666bae3769d8a19ac833c5de8f256d9e565047250",
+  "note": "Scope and IDs only. Historical status/evidence intentionally excluded.",
+  "groups": [
+    {
+      "id": "AUTH-01",
+      "scope": "valid local login and canonical roles"
+    },
+    {
+      "id": "AUTH-02",
+      "scope": "invalid login and numeric contract"
+    },
+    {
+      "id": "AUTH-03",
+      "scope": "logout and user switching"
+    },
+    {
+      "id": "AUTH-04",
+      "scope": "reload and expiry session behavior"
+    },
+    {
+      "id": "AUTH-05",
+      "scope": "unauthenticated HTTP and socket denial"
+    },
+    {
+      "id": "USER-01",
+      "scope": "create numeric user with leading zeros"
+    },
+    {
+      "id": "USER-02",
+      "scope": "edit profile validation and identity preservation"
+    },
+    {
+      "id": "USER-03",
+      "scope": "grant and revoke memberships"
+    },
+    {
+      "id": "USER-04",
+      "scope": "deactivate and reactivate"
+    },
+    {
+      "id": "USER-05",
+      "scope": "management authorization boundaries"
+    },
+    {
+      "id": "USER-06",
+      "scope": "search normalization and selection identity"
+    },
+    {
+      "id": "USER-07",
+      "scope": "positive alphanumeric lookup contract"
+    },
+    {
+      "id": "USER-08",
+      "scope": "multiple memberships and effective authority"
+    },
+    {
+      "id": "ACCESS-01",
+      "scope": "request access and cancel"
+    },
+    {
+      "id": "ACCESS-02",
+      "scope": "manager approval and resulting access"
+    },
+    {
+      "id": "ACCESS-03",
+      "scope": "rejection and restricted role changes"
+    },
+    {
+      "id": "ACCESS-04",
+      "scope": "request validation duplicate failure retry"
+    },
+    {
+      "id": "HIER-01",
+      "scope": "environment creation"
+    },
+    {
+      "id": "HIER-02",
+      "scope": "sub-environment creation"
+    },
+    {
+      "id": "HIER-03",
+      "scope": "room creation and field copying"
+    },
+    {
+      "id": "HIER-04",
+      "scope": "navigation singleton back switch"
+    },
+    {
+      "id": "HIER-05",
+      "scope": "search details and empty states"
+    },
+    {
+      "id": "HIER-06",
+      "scope": "open creation draft and background refresh"
+    },
+    {
+      "id": "HIER-07",
+      "scope": "hierarchy edit deactivate delete capabilities"
+    },
+    {
+      "id": "SET-01",
+      "scope": "central required/protected fields and explicit Save"
+    },
+    {
+      "id": "SET-02",
+      "scope": "all supported field-type configuration"
+    },
+    {
+      "id": "SET-03",
+      "scope": "option tiles reorder rename X identities"
+    },
+    {
+      "id": "SET-04",
+      "scope": "five-value parent pages"
+    },
+    {
+      "id": "SET-05",
+      "scope": "large dependency child pagination"
+    },
+    {
+      "id": "SET-06",
+      "scope": "dependency chains empty mappings visibility"
+    },
+    {
+      "id": "SET-07",
+      "scope": "interactive isolated preview and accordions"
+    },
+    {
+      "id": "SET-08",
+      "scope": "central save failure retry navigation guard"
+    },
+    {
+      "id": "SET-09",
+      "scope": "two-session settings concurrency"
+    },
+    {
+      "id": "SET-10",
+      "scope": "display layout sections and placement"
+    },
+    {
+      "id": "SET-11",
+      "scope": "general behavior controls"
+    },
+    {
+      "id": "SET-12",
+      "scope": "template empty content and final deletion"
+    },
+    {
+      "id": "SET-13",
+      "scope": "template and autosave resilience"
+    },
+    {
+      "id": "SET-14",
+      "scope": "links configuration and inquiry rendering"
+    },
+    {
+      "id": "SET-15",
+      "scope": "settings denied scopes"
+    },
+    {
+      "id": "FORM-01",
+      "scope": "required fields and empty validation"
+    },
+    {
+      "id": "FORM-02",
+      "scope": "all field types in creation"
+    },
+    {
+      "id": "FORM-03",
+      "scope": "parent-child rules after saved configuration"
+    },
+    {
+      "id": "FORM-04",
+      "scope": "template insertion and customer history"
+    },
+    {
+      "id": "FORM-05",
+      "scope": "draft reset reload and cancel"
+    },
+    {
+      "id": "FORM-06",
+      "scope": "publication duplicate and lost response"
+    },
+    {
+      "id": "FORM-07",
+      "scope": "manual assignment after publication"
+    },
+    {
+      "id": "FORM-08",
+      "scope": "manager recommendation approval"
+    },
+    {
+      "id": "FORM-09",
+      "scope": "recommendation decline no candidate stale"
+    },
+    {
+      "id": "TICKET-01",
+      "scope": "details and supported editing"
+    },
+    {
+      "id": "TICKET-02",
+      "scope": "assignment unassignment and My Tasks"
+    },
+    {
+      "id": "TICKET-03",
+      "scope": "closure validation and history"
+    },
+    {
+      "id": "TICKET-04",
+      "scope": "reopening and propagation"
+    },
+    {
+      "id": "TICKET-05",
+      "scope": "stale edits and operation failures"
+    },
+    {
+      "id": "BOARD-01",
+      "scope": "Open board filters sorting paging"
+    },
+    {
+      "id": "BOARD-02",
+      "scope": "My Tasks semantics and controls"
+    },
+    {
+      "id": "BOARD-03",
+      "scope": "History board controls"
+    },
+    {
+      "id": "BOARD-04",
+      "scope": "External Sent board controls"
+    },
+    {
+      "id": "BOARD-05",
+      "scope": "External Received board controls"
+    },
+    {
+      "id": "BOARD-06",
+      "scope": "categories colors and archive"
+    },
+    {
+      "id": "BOARD-07",
+      "scope": "pins and personal order"
+    },
+    {
+      "id": "BOARD-08",
+      "scope": "selection and bulk actions"
+    },
+    {
+      "id": "BOARD-09",
+      "scope": "scope and cache isolation"
+    },
+    {
+      "id": "XFER-01",
+      "scope": "manual pending and acceptance"
+    },
+    {
+      "id": "XFER-02",
+      "scope": "cancellation restores immediate source"
+    },
+    {
+      "id": "XFER-03",
+      "scope": "A-B-C transfer chain"
+    },
+    {
+      "id": "XFER-04",
+      "scope": "eligible manager auto-acceptance"
+    },
+    {
+      "id": "XFER-05",
+      "scope": "unauthorized and concurrent transfer outcomes"
+    },
+    {
+      "id": "XFER-06",
+      "scope": "close/reopen propagation after transfer"
+    },
+    {
+      "id": "DASH-01",
+      "scope": "controlled totals KPI and drilldowns"
+    },
+    {
+      "id": "DASH-02",
+      "scope": "KPI configuration"
+    },
+    {
+      "id": "DASH-03",
+      "scope": "period chart controls and final response"
+    },
+    {
+      "id": "DASH-04",
+      "scope": "empty single multi-bar and pagination"
+    },
+    {
+      "id": "DASH-05",
+      "scope": "donut implemented interactions"
+    },
+    {
+      "id": "DASH-06",
+      "scope": "workload boundaries and deduplication"
+    },
+    {
+      "id": "DASH-07",
+      "scope": "immediate attention boundaries"
+    },
+    {
+      "id": "DASH-08",
+      "scope": "actual export contents and authorization"
+    },
+    {
+      "id": "SLA-01",
+      "scope": "preview activation UI reachability"
+    },
+    {
+      "id": "SLA-02",
+      "scope": "existing policy and missing values"
+    },
+    {
+      "id": "SLA-03",
+      "scope": "08:00 Jerusalem date basis"
+    },
+    {
+      "id": "SLA-04",
+      "scope": "6h warning and 2h attention distinction"
+    },
+    {
+      "id": "SLA-05",
+      "scope": "actual worker cadence catch-up deduplication"
+    },
+    {
+      "id": "SLA-06",
+      "scope": "transfer and closure SLA preservation"
+    },
+    {
+      "id": "CHAT-01",
+      "scope": "ticket message send and second-session receive"
+    },
+    {
+      "id": "CHAT-02",
+      "scope": "own edit/delete and denied override"
+    },
+    {
+      "id": "CHAT-03",
+      "scope": "retry idempotency and concurrent edits"
+    },
+    {
+      "id": "CHAT-04",
+      "scope": "pagination ordering reconnect and revoke"
+    },
+    {
+      "id": "CHAT-05",
+      "scope": "closed/transferred chat continuity"
+    },
+    {
+      "id": "CHAT-06",
+      "scope": "internal chat actual behavior"
+    },
+    {
+      "id": "CHAT-07",
+      "scope": "attachments capability"
+    },
+    {
+      "id": "CTRL-01",
+      "scope": "overview filters periods exports drilldown"
+    },
+    {
+      "id": "CTRL-02",
+      "scope": "performance operations"
+    },
+    {
+      "id": "CTRL-03",
+      "scope": "organizational management"
+    },
+    {
+      "id": "CTRL-04",
+      "scope": "users and permissions tab"
+    },
+    {
+      "id": "CTRL-05",
+      "scope": "system controls"
+    },
+    {
+      "id": "CTRL-06",
+      "scope": "audit/change history"
+    },
+    {
+      "id": "CTRL-07",
+      "scope": "control-center denied roles and system scopes"
+    },
+    {
+      "id": "RES-01",
+      "scope": "offline reconnect and stale responses"
+    },
+    {
+      "id": "RES-02",
+      "scope": "background refresh and simultaneous sessions"
+    },
+    {
+      "id": "RES-03",
+      "scope": "console requests and stuck loaders"
+    },
+    {
+      "id": "VIS-01",
+      "scope": "desktop small desktop narrow themes"
+    },
+    {
+      "id": "VIS-02",
+      "scope": "active toast and guard actions"
+    },
+    {
+      "id": "VIS-03",
+      "scope": "native browser zoom and installed browsers"
+    },
+    {
+      "id": "VIS-04",
+      "scope": "bounded responsiveness"
+    },
+    {
+      "id": "JOURNEY-01",
+      "scope": "configuration to inquiry to another user"
+    },
+    {
+      "id": "JOURNEY-02",
+      "scope": "room creation through assignment chat transfer closure"
+    },
+    {
+      "id": "JOURNEY-03",
+      "scope": "built frontend smoke with real backend"
+    },
+    {
+      "id": "FORM-10",
+      "scope": "ticket-number clipboard and advertised keyboard shortcuts"
+    }
+  ]
+}

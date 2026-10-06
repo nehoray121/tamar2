@@ -1,93 +1,70 @@
+const fs = require('node:fs');
 const mongoose = require('mongoose');
-const AccessRequest = require('../../src/models/AccessRequest.js');
-const Environment = require('../../src/models/Environment.js');
-const OrganizationMembership = require('../../src/models/OrganizationMembership.js');
-const Room = require('../../src/models/Room.js');
-const SubEnvironment = require('../../src/models/SubEnvironment.js');
-const System = require('../../src/models/System.js');
-const User = require('../../src/models/User.js');
-const Ticket = require('../../src/modules/tickets/models/Ticket.js');
-const TicketAssignment = require('../../src/modules/tickets/models/TicketAssignment.js');
-const TicketHistory = require('../../src/modules/tickets/models/TicketHistory.js');
-const TicketSequence = require('../../src/modules/tickets/models/TicketSequence.js');
-const TicketTransfer = require('../../src/modules/tickets/transfers/models/TicketTransfer.js');
-const TicketMessage = require('../../src/modules/tickets/messages/models/TicketMessage.js');
-const TicketBoardCategory = require('../../src/modules/tickets/boards/models/TicketBoardCategory.js');
-const TicketBoardItemState = require('../../src/modules/tickets/boards/models/TicketBoardItemState.js');
-
-const TEST_DATABASE_NAME = 'tamar_test';
-const TEST_MONGODB_URI = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/?replicaSet=rs0';
+const { DATABASES, COLLECTIONS, isEnvironmentDatabaseName, loadModelCatalog } = require('../../src/persistence/topology.js');
+const factory = require('../../src/persistence/modelFactory.js');
+loadModelCatalog();
+const TEST_DATABASE_NAME = DATABASES.management;
+const TEST_MONGODB_URI = process.env.TEST_MONGODB_URI;
+const TEST_MODELS = [...factory.definitions.values()].map(row => row.exported);
 let connectionPromise;
 
-const TEST_MODELS = [
-    User,
-    OrganizationMembership,
-    AccessRequest,
-    System,
-    Environment,
-    SubEnvironment,
-    Room,
-    Ticket,
-    TicketAssignment,
-    TicketHistory,
-    TicketSequence,
-    TicketTransfer,
-    TicketMessage,
-    TicketBoardCategory,
-    TicketBoardItemState
-];
-
-const assertTestIsolation = () => {
-    if (process.env.NODE_ENV !== 'test') {
-        throw new Error('Refusing to use test database outside NODE_ENV=test');
+function assertTestIsolation() {
+    if (process.env.NODE_ENV !== 'test' || !TEST_MONGODB_URI || !process.env.TAMAR_TEST_OWNERSHIP) {
+        throw new Error('Tests require NODE_ENV=test, explicit TEST_MONGODB_URI and owned fresh-replica manifest TAMAR_TEST_OWNERSHIP');
     }
-};
-
-const connectTestDatabase = async () => {
+    const owner = JSON.parse(fs.readFileSync(process.env.TAMAR_TEST_OWNERSHIP, 'utf8'));
+    const uri = new URL(TEST_MONGODB_URI);
+    if (owner.uri !== TEST_MONGODB_URI || uri.hostname !== '127.0.0.1' || Number(uri.port) !== owner.port ||
+        uri.searchParams.get('replicaSet') !== owner.replicaSet || !owner.replicaSet.startsWith('migration_') ||
+        !owner.emptyApplicationDatabases || !owner.dbPath || !owner.mongoPid || !owner.ownerPid) {
+        throw new Error('Refusing tests without matching ownership of a freshly created isolated replica');
+    }
+    return owner;
+}
+async function verifyConnection() {
+    const owner = assertTestIsolation();
+    if (mongoose.connection.name !== TEST_DATABASE_NAME) throw new Error('Unexpected test database');
+    const hello = await mongoose.connection.db.admin().command({ hello: 1 });
+    if (hello.setName !== owner.replicaSet || !hello.isWritablePrimary) throw new Error('Owned test replica identity mismatch');
+}
+async function connectTestDatabase() {
     assertTestIsolation();
     connectionPromise ??= mongoose.connect(TEST_MONGODB_URI, {
-        dbName: TEST_DATABASE_NAME,
-        autoIndex: false,
-        serverSelectionTimeoutMS: 8_000
+        dbName: TEST_DATABASE_NAME, autoIndex: false, autoCreate: false, serverSelectionTimeoutMS: 8000
     });
-
-    try {
-        await connectionPromise;
-    } catch (error) {
-        connectionPromise = undefined;
-        throw error;
+    try { await connectionPromise; } catch (error) { connectionPromise = undefined; throw error; }
+    await verifyConnection();
+    await factory.prepareTopology();
+    await require('../../src/config/requiredIndexes.js').ensureRequiredIndexes();
+}
+async function clearTestCollections() {
+    await verifyConnection();
+    const management = factory.connectionFor('management');
+    const environments = await management.collection('organizationRegistry').find({ recordKind: 'ENVIRONMENT' }).toArray();
+    for (const environment of environments) {
+        const database = environment.databaseName;
+        if (!isEnvironmentDatabaseName(database, environment._id)) throw new Error('Refusing cleanup of invalid Environment route');
+        await mongoose.connection.useDb(database, { useCache: true }).dropDatabase();
     }
-
-    const connectedDatabaseName = mongoose.connection.db?.databaseName;
-    if (connectedDatabaseName !== TEST_DATABASE_NAME) {
-        throw new Error(`Refusing to run tests against ${connectedDatabaseName}`);
+    for (const scope of ['users', 'management']) {
+        for (const name of COLLECTIONS[scope]) await factory.connectionFor(scope).collection(name).deleteMany({});
     }
-    await Promise.all(TEST_MODELS.map((model) => model.syncIndexes()));
-};
-
-const clearTestCollections = async () => {
-    assertTestIsolation();
-    await Promise.all(TEST_MODELS.map((model) => model.collection.deleteMany({})));
-};
-
-const dropAndDisconnectTestDatabase = async () => {
+    await require('../../src/models/UserLifecycleLock.js').updateOne({ _id: 'accounts' }, { $setOnInsert: { revision: 0 } }, { upsert: true });
+    // Clear the fixture calculation cache; per-actor/service contexts remain separate.
+    factory.getDatabaseContext()?.cache.clear();
+}
+async function dropAndDisconnectTestDatabase() {
     assertTestIsolation();
     if (mongoose.connection.readyState !== 0) {
-        const connectedDatabaseName = mongoose.connection.db?.databaseName;
-        if (connectedDatabaseName !== TEST_DATABASE_NAME) {
-            throw new Error(`Refusing to drop ${connectedDatabaseName}`);
-        }
-        await mongoose.connection.dropDatabase();
+        await clearTestCollections();
+        for (const scope of ['users', 'management']) await factory.connectionFor(scope).dropDatabase();
         await mongoose.disconnect();
         connectionPromise = undefined;
     }
-};
-
-module.exports = {
-    TEST_DATABASE_NAME,
-    TEST_MODELS,
-    assertTestIsolation,
-    connectTestDatabase,
-    clearTestCollections,
-    dropAndDisconnectTestDatabase
-};
+}
+// Registration happens in this explicit fixture context, before node:test creates
+// its async resources. Production requests never receive this server-task context.
+assertTestIsolation();
+factory.enterTestDatabaseContext();
+module.exports = { TEST_DATABASE_NAME, TEST_MONGODB_URI, TEST_MODELS, assertTestIsolation,
+    connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase };

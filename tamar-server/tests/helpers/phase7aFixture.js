@@ -1,3 +1,4 @@
+const syntheticPersonalNumber = require('./syntheticPersonalNumber.js');
 const { ROLES, ROLE_SCOPE_TYPES } = require('../../src/domain/access/constants.js');
 
 let counter = 0;
@@ -21,7 +22,7 @@ const addMembership = (services, user, role, graph) => {
     });
 };
 
-const createUser = (services, displayName) => services.userRepository.create({
+const createUser = (services, displayName) => services.userRepository.create({ personalNumber: syntheticPersonalNumber(),
     displayName,
     email: `${displayName.toLowerCase().replaceAll(' ', '.')}@example.test`,
     isActive: true

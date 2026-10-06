@@ -6,6 +6,7 @@ import {
     useState
 } from 'react';
 import { userManagementService } from '../services/userManagementService.js';
+import { normalizePersonalNumberSearch } from '../../../utils/personalNumberSearch.js';
 import { subscribeUserManagementRealtime } from '../../tickets/boards/realtime/boardSocket.js';
 
 const PAGE_LIMIT = 100;
@@ -21,6 +22,7 @@ const emptyOptions = Object.freeze({
         canManageMemberships: false,
         canEditUserProfile: false,
         canSetUserActive: false,
+        canDeleteUsers: false,
         roomManagerOnly: false,
         fieldLocks: {}
     }
@@ -49,6 +51,7 @@ export const useUserManagement = () => {
     const [options, setOptions] = useState(emptyOptions);
     const [query, setQuery] = useState('');
     const [appliedSearch, setAppliedSearch] = useState('');
+    const [loadedSearch, setLoadedSearch] = useState('');
     const [searched, setSearched] = useState(false);
     const [page, setPage] = useState(1);
     const [pagination, setPagination] = useState(emptyPagination);
@@ -72,7 +75,7 @@ export const useUserManagement = () => {
         try {
             const [result, nextOptions] = await Promise.all([
                 userManagementService.list({
-                    search: search.trim(),
+                    search: normalizePersonalNumberSearch(search.trim(), { mixed: true }),
                     status: 'ALL',
                     page: requestedPage,
                     limit: PAGE_LIMIT
@@ -85,6 +88,7 @@ export const useUserManagement = () => {
             if (sequence !== requestSequence.current) return;
 
             setUsers(result.items);
+            setLoadedSearch(normalizePersonalNumberSearch(search.trim(), { mixed: true }));
             setPagination(
                 result.pagination || {
                     ...emptyPagination,
@@ -126,6 +130,11 @@ export const useUserManagement = () => {
 
     const replaceUser = useCallback((user) => {
         if (!user?.id) return;
+
+        // A list requested before this confirmed write must not replace its result.
+        requestSequence.current += 1;
+        setStatus('ready');
+        setError('');
 
         setUsers((current) => {
             const exists = current.some((item) => item.id === user.id);
@@ -293,13 +302,23 @@ export const useUserManagement = () => {
         return updated;
     };
 
-    const setUserActive = async (userId, active) => updateUserProfile(
-        userId,
-        { isActive: active }
-    );
+    const deleteUser = async (userId, confirmationToken) => {
+        const result = await userManagementService.deleteManagedUser(userId, confirmationToken);
+        // Only a committed, confirmed deletion may remove the canonical record locally.
+        requestSequence.current += 1;
+        setUsers((current) => current.filter((user) => user.id !== result.userId));
+        setPagination((current) => ({
+            ...current,
+            totalItems: Math.max(0, current.totalItems - 1),
+            totalPages: Math.ceil(Math.max(0, current.totalItems - 1) / PAGE_LIMIT)
+        }));
+        setError('');
+        setStatus('ready');
+        return result;
+    };
 
-    const search = async () => {
-        const nextSearch = query.trim();
+    const search = async (input = query) => {
+        const nextSearch = normalizePersonalNumberSearch((typeof input === 'string' ? input : query).trim(), { mixed: true });
 
         setSearched(Boolean(nextSearch));
 
@@ -339,6 +358,7 @@ export const useUserManagement = () => {
         filteredUsers,
         options,
         query,
+        loadedSearch,
         setQuery,
         searched,
         search,
@@ -356,6 +376,7 @@ export const useUserManagement = () => {
         addAssignment,
         updateAssignment: async () => {},
         removeAssignment,
-        setUserActive
+        deletionPreview: (userId) => userManagementService.deletionPreview(userId),
+        deleteUser
     };
 };

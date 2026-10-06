@@ -1,6 +1,17 @@
+const { sessionReads } = require('../../../services/authorization/sessionReads.js');
 const Ticket = require('../models/Ticket.js');
+const {lockRoomWorkload}=require('../../../services/analytics/RoomWorkloadService.js');
+const { withTicketReferences } = require('../services/ticketReferenceContext.js');
 
 class TicketRepository {
+    async lockWorkload(id, session, otherRoomId) {
+        if (!session) return;
+        const ticket=await Ticket.findById(id).select('currentRoomId systemId').session(session).lean();
+        if (!ticket) return;
+        const rooms = [ticket.currentRoomId, otherRoomId];
+        await withTicketReferences(ticket, rooms, () => lockRoomWorkload(rooms, session), session);
+    }
+
     async create(payload, { session } = {}) {
         const [ticket] = await Ticket.create([payload], { session });
         return ticket;
@@ -16,10 +27,10 @@ class TicketRepository {
     }
 
     async list(filter, { page, limit, sort, session } = {}) {
-        const [items, totalItems] = await Promise.all([
-            Ticket.find(filter).sort(sort).skip((page - 1) * limit).limit(limit).maxTimeMS(5000).session(session || null).lean().exec(),
-            Ticket.countDocuments(filter).maxTimeMS(5000).session(session || null).exec()
-        ]);
+        const [items, totalItems] = await sessionReads([
+            () => Ticket.find(filter).sort(sort).skip((page - 1) * limit).limit(limit).maxTimeMS(5000).session(session || null).lean().exec(),
+            () => Ticket.countDocuments(filter).maxTimeMS(5000).session(session || null).exec()
+        ], { session });
         return { items, totalItems };
     }
 
@@ -32,6 +43,7 @@ class TicketRepository {
     }
 
     async close(id, expectedVersion, closure, { session } = {}) {
+        await this.lockWorkload(id, session);
         return Ticket.findOneAndUpdate(
             { _id: id, status: 'OPEN', version: expectedVersion, activeTransferId: null },
             { $set: closure, $inc: { version: 1 } },
@@ -39,7 +51,8 @@ class TicketRepository {
         ).lean().exec();
     }
 
-    async reopen(id, expectedVersion, { session } = {}) {
+    async reopen(id, expectedVersion, { session, sla } = {}) {
+        await this.lockWorkload(id, session);
         return Ticket.findOneAndUpdate(
             {
                 _id: id,
@@ -52,7 +65,8 @@ class TicketRepository {
                     status: 'OPEN',
                     closedBy: null,
                     closedAt: null,
-                    closureSummary: null
+                    closureSummary: null,
+                    ...(sla !== undefined ? { sla } : {})
                 },
                 $unset: {
                     'fieldValues.treatment': 1,
@@ -72,6 +86,7 @@ class TicketRepository {
     }
 
     async replaceAssigneesOpen(id, expectedVersion, activeAssigneeIds, { session } = {}) {
+        await this.lockWorkload(id, session);
         return Ticket.findOneAndUpdate(
             { _id: id, status: 'OPEN', version: expectedVersion, activeTransferId: null },
             { $set: { activeAssigneeIds }, $inc: { version: 1 } },
@@ -80,6 +95,7 @@ class TicketRepository {
     }
 
     async beginTransfer(id, expectedVersion, updates, { session } = {}) {
+        await this.lockWorkload(id, session, updates.currentRoomId);
         return Ticket.findOneAndUpdate(
             { _id: id, status: 'OPEN', version: expectedVersion, activeTransferId: null },
             { $set: updates, $inc: { version: 1 } },
@@ -88,6 +104,7 @@ class TicketRepository {
     }
 
     async resolveTransfer(id, expectedVersion, activeTransferId, currentRoomId, updates, { session } = {}) {
+        await this.lockWorkload(id, session, updates.currentRoomId);
         return Ticket.findOneAndUpdate(
             { _id: id, status: 'OPEN', version: expectedVersion, activeTransferId, currentRoomId },
             { $set: updates, $inc: { version: 1 } },

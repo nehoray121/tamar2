@@ -46,6 +46,18 @@ export const userManagementService = {
         return adaptResponse(await usersApi.create(payload)).data;
     },
 
+    async deletionPreview(userId) {
+        return (await usersApi.deletionPreview(userId)).data;
+    },
+
+    async deleteManagedUser(userId, confirmationToken) {
+        const result = (await usersApi.delete(userId, confirmationToken)).data;
+        if (result?.deleted !== true || result.userId !== userId) {
+            throw new Error('לא התקבל אישור למחיקת החשבון. יש לרענן את הרשימה ולבדוק את מצבו לפני ניסיון נוסף.');
+        }
+        return result;
+    },
+
     async updateUser(user, updates) {
         return adaptResponse(
             await usersApi.update(user.id, updates, user.version)

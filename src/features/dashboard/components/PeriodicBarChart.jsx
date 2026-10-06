@@ -1,49 +1,56 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createEmptyPeriodSeries, getBarChartScale } from '../utils/dashboardPeriodChart.js';
+import './dashboardSlaChart.css';
 import Icon from '../../../components/common/TamarIcon.jsx';
 
 const PeriodicBarChart = ({
-    data,
+    data = [],
+    filters = {},
+    referenceDate = new Date(),
     onBarClick,
     barsPerPage = 6,
     isExpanded = false,
     resetKey = ''
 }) => {
     const [page, setPage] = useState(0);
-    const pageCount = Math.max(1, Math.ceil(data.length / barsPerPage));
-    const maxVal = Math.max(...data.map((item) => item.total), 0);
-    const yAxisMax = Math.max(10, Math.ceil(maxVal / 10) * 10);
-    const yAxisSteps = [1, 0.75, 0.5, 0.25, 0];
-    const visibleBars = data.slice(
-        page * barsPerPage,
-        page * barsPerPage + barsPerPage
+    const chartRef = useRef(null);
+    const [availableWidth, setAvailableWidth] = useState(null);
+    const chartData = data.length ? data : createEmptyPeriodSeries(filters, referenceDate);
+    const requestedPageSize = Math.max(1, Math.floor(Number(barsPerPage)) || 6);
+    // Keep labels readable on narrow cards; the existing pager exposes every bucket.
+    const pageSize = availableWidth === null ? requestedPageSize : Math.min(
+        requestedPageSize, Math.max(1, Math.floor((availableWidth - 52) / 72))
     );
-    const paddedBars = [...visibleBars];
-
-    while (paddedBars.length < barsPerPage) {
-        paddedBars.push(null);
-    }
+    const pageCount = Math.max(1, Math.ceil(chartData.length / pageSize));
+    const currentPage = Math.min(page, pageCount - 1);
+    const { maxVal, isEmpty, yAxisMax, yAxisSteps } = getBarChartScale(data);
+    const visibleBars = chartData.slice(
+        currentPage * pageSize,
+        currentPage * pageSize + pageSize
+    );
+    useEffect(() => {
+        const chart = chartRef.current;
+        const observer = new ResizeObserver(([entry]) => setAvailableWidth(entry.contentRect.width));
+        observer.observe(chart);
+        return () => observer.disconnect();
+    }, []);
 
     useEffect(() => {
         setPage((currentPage) => Math.min(currentPage, pageCount - 1));
-    }, [pageCount, barsPerPage, data.length]);
+    }, [pageCount, pageSize, chartData.length]);
 
     useEffect(() => {
         setPage(0);
     }, [resetKey]);
 
-    if (data.length === 0) {
-        return (
-            <div className="dashboard-chart-empty-v4a">
-                <span>אין נתונים לתקופה שנבחרה</span>
-                <small>הרחיבו את טווח התאריכים כדי לראות מגמה.</small>
-            </div>
-        );
-    }
-
     return (
         <div
+            ref={chartRef}
             className="dashboard-chart-v4a"
+            style={{ '--period-axis-width': `max(24px, ${String(yAxisMax).length}ch)` }}
             data-expanded={isExpanded ? 'true' : 'false'}
+            data-chart-empty={isEmpty ? 'true' : 'false'}
+            aria-label={isEmpty ? 'גרף פניות ריק, סולם אפס עד עשר' : 'גרף פניות לפי התקופה שנבחרה'}
         >
             <div className="dashboard-chart-v4a__plot" dir="ltr">
                 <div className="dashboard-chart-v4a__axis">
@@ -80,8 +87,8 @@ const PeriodicBarChart = ({
                     ))}
 
                     <div className="dashboard-chart-v4a__bars">
-                        {paddedBars.map((item, index) => {
-                            if (!item) {
+                        {visibleBars.map((item, index) => {
+                            if (!item || !(Number(item.total) > 0)) {
                                 return (
                                     <div
                                         key={`empty-${index}`}
@@ -105,7 +112,7 @@ const PeriodicBarChart = ({
                                     className="dashboard-chart-v4a__bar-slot"
                                     title={`${item.label} - ${item.total} פניות`}
                                     aria-label={`${item.label}: ${item.total} פניות`}
-                                    onClick={() => onBarClick(item)}
+                                    onClick={() => onBarClick?.(item)}
                                 >
                                     <span
                                         className="dashboard-chart-v4a__value-chip"
@@ -131,7 +138,7 @@ const PeriodicBarChart = ({
             <div className="dashboard-chart-v4a__labels" dir="ltr">
                 <div />
                 <div className="dashboard-chart-v4a__labels-row">
-                    {paddedBars.map((item, index) => (
+                    {visibleBars.map((item, index) => (
                         <div
                             key={
                                 item
@@ -160,7 +167,39 @@ const PeriodicBarChart = ({
             </div>
 
             {pageCount > 1 && (
+
+
+
+
+
                 <div className="dashboard-chart-v4a__pager" dir="rtl">
+  <button
+                        type="button"
+                        onClick={() =>
+                            setPage((currentPage) =>
+                                Math.min(pageCount - 1, currentPage + 1)
+                            )
+                        }
+                        disabled={currentPage >= pageCount - 1}
+                        className="dashboard-chart-v4a__pager-btn"
+                    >
+                        <Icon name="arrowRight" className="h-3.5 w-3.5" />
+                        הבא
+                    </button>
+
+
+
+
+                    <span className="dashboard-chart-v4a__pager-summary">
+                        מציג עמודות{'  '}
+                        <strong>   {Math.min(chartData.length, (currentPage + 1) * pageSize)} </strong>–
+                        <strong>
+                             {currentPage * pageSize + 1}
+                        </strong>{' '}
+                        מתוך <strong>{chartData.length}</strong>
+                    </span>
+
+                  
                     <button
                         type="button"
                         onClick={() =>
@@ -168,33 +207,10 @@ const PeriodicBarChart = ({
                                 Math.max(0, currentPage - 1)
                             )
                         }
-                        disabled={page === 0}
+                        disabled={currentPage === 0}
                         className="dashboard-chart-v4a__pager-btn"
                     >
-                        <Icon name="arrowRight" className="h-3.5 w-3.5" />
                         הקודם
-                    </button>
-
-                    <span className="dashboard-chart-v4a__pager-summary">
-                        מציג{' '}
-                        <strong>{page * barsPerPage + 1}</strong>–
-                        <strong>
-                            {Math.min(data.length, (page + 1) * barsPerPage)}
-                        </strong>{' '}
-                        מתוך <strong>{data.length}</strong>
-                    </span>
-
-                    <button
-                        type="button"
-                        onClick={() =>
-                            setPage((currentPage) =>
-                                Math.min(pageCount - 1, currentPage + 1)
-                            )
-                        }
-                        disabled={page >= pageCount - 1}
-                        className="dashboard-chart-v4a__pager-btn"
-                    >
-                        הבא
                         <Icon name="arrowLeft" className="h-3.5 w-3.5" />
                     </button>
                 </div>

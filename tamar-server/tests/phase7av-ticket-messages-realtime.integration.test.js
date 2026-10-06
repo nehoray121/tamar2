@@ -52,11 +52,10 @@ const provision = async (user) => {
     identityCounter += 1;
     const subject = `phase7v-socket-${identityCounter}`;
     const personalNumber = `9${String(identityCounter).padStart(6, '0')}`;
-    const protectedNumber = services.auth.personalNumberService.protect(personalNumber);
+    const canonicalNumber = services.auth.personalNumberService.normalize(personalNumber);
     await User.updateOne({ _id: user._id }, { $set: {
         externalIdentity: { provider: config.auth.providerKey, subject },
-        personalNumberLookupHash: protectedNumber.lookupHash,
-        personalNumberLast4: protectedNumber.last4
+        personalNumber: canonicalNumber
     } });
     return signToken({
         subject, personalNumber, displayName: user.displayName, email: user.email

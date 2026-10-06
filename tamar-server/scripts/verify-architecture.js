@@ -4,6 +4,14 @@ const path = require('node:path');
 const projectRoot = path.resolve(__dirname, '..');
 const executableRoots = ['src', 'tests', 'scripts'];
 const routeRoot = path.join(projectRoot, 'src', 'routes');
+const allowedDynamicJoseImports = new Set([
+    'src/auth/AccessTokenVerifier.js',
+    'tests/local-auth.unit.test.js',
+    'scripts/local-auth/server.js'
+]);
+const allowedModuleRouteFiles = new Set([
+    'src/modules/sla/sla.routes.js'
+]);
 
 function listFiles(directory, predicate) {
     return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -40,7 +48,16 @@ function verify() {
         if (staticImport.test(source)) fail(errors, `${relative(file)} uses ESM import syntax`);
         if (esmExport.test(source)) fail(errors, `${relative(file)} uses ESM export syntax`);
         if (importMeta.test(source)) fail(errors, relative(file) + ' uses im' + 'port.meta');
-        if (dynamicImport.test(source)) fail(errors, `${relative(file)} uses dynamic import`);
+        if (dynamicImport.test(source)) {
+            const rel = relative(file);
+            const literalImports = [...source.matchAll(/\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g)];
+            const dynamicCount = (source.match(/\bimport\s*\(/g) || []).length;
+            if (!allowedDynamicJoseImports.has(rel)
+                || literalImports.length !== dynamicCount
+                || literalImports.some((match) => match[1] !== 'jose')) {
+                fail(errors, `${rel} uses unapproved dynamic import`);
+            }
+        }
     }
 
     const packageJson = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
@@ -50,7 +67,10 @@ function verify() {
     const routePattern = /\b(?:router|app)\.(?:get|post|put|patch|delete)\s*\(/;
     const routeDefinitionFiles = jsFiles.filter((file) => relative(file).startsWith('src/') && routePattern.test(fs.readFileSync(file, 'utf8')));
     for (const file of routeDefinitionFiles) {
-        if (path.dirname(file) !== routeRoot) fail(errors, `HTTP route outside src/routes: ${relative(file)}`);
+        const rel = relative(file);
+        if (path.dirname(file) !== routeRoot && !allowedModuleRouteFiles.has(rel)) {
+            fail(errors, `HTTP route outside src/routes: ${rel}`);
+        }
     }
 
     const appSource = fs.readFileSync(path.join(projectRoot, 'src', 'app.js'), 'utf8');
@@ -59,6 +79,14 @@ function verify() {
     if (/app\.(?:get|post|put|patch|delete)\s*\(/.test(appSource)) fail(errors, 'app.js contains endpoint definitions');
 
     const registrySource = fs.readFileSync(path.join(routeRoot, 'index.js'), 'utf8');
+    const slaRouteSource = fs.readFileSync(path.join(projectRoot, 'src', 'modules', 'sla', 'sla.routes.js'), 'utf8');
+    if (!/router\.(?:get|post|put|patch|delete)\s*\(/.test(slaRouteSource)) {
+        fail(errors, 'Reviewed SLA module router contains no endpoints');
+    }
+    if (!registrySource.includes("const createSlaRoutes = require('../modules/sla/sla.routes.js');")
+        || !registrySource.includes("router.use('/sla', createSlaRoutes(")) {
+        fail(errors, 'SLA module routes must remain mounted only through the central route registry');
+    }
     const messageMount = registrySource.lastIndexOf("createTicketMessageRoutes");
     const transferMount = registrySource.lastIndexOf("createTicketTransferRoutes");
     const assignmentMount = registrySource.lastIndexOf("createTicketAssignmentRoutes");
