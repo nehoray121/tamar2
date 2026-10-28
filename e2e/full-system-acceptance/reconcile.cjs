@@ -22,7 +22,7 @@ async function main(){
  }finally{await conn.close();}
  const manifest=JSON.parse(fs.readFileSync(path.join(run.output,'manifests/candidate.json'))),hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
  const changed=manifest.files.filter(f=>!fs.existsSync(path.join(run.candidate,f.path))||hash(path.join(run.candidate,f.path))!==f.sha256);assert.equal(changed.length,0,'Frozen candidate changed');
- const sourceChanged=manifest.files.filter(f=>(f.path.startsWith('src/')||f.path.startsWith('tamar-server/src/'))&&hash(path.join(run.root,f.path))!==f.sha256);assert.equal(sourceChanged.length,0,'Working production source changed during acceptance');
+ const sourceChanged=manifest.files.filter(f=>(f.path.startsWith('tamar-front/src/')||f.path.startsWith('tamar-server/src/'))&&hash(path.join(run.root,f.path))!==f.sha256);assert.equal(sourceChanged.length,0,'Working production source changed during acceptance');
  const workingChanged=manifest.files.filter(f=>!fs.existsSync(path.join(run.root,f.path))||hash(path.join(run.root,f.path))!==f.sha256);assert.equal(workingChanged.length,0,'Working source, tests, configuration or harness changed during acceptance');
  fs.writeFileSync(path.join(run.output,'manifests/final-integrity.json'),JSON.stringify({checkedAt:new Date().toISOString(),aggregate:manifest.aggregate,checkedFiles:manifest.fileCount,workingCheckedFiles:manifest.fileCount,candidateChanged:changed,productionChanged:sourceChanged,workingChanged,status:'PASS'},null,2));
 }

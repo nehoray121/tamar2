@@ -11,25 +11,25 @@ const { fileURLToPath, pathToFileURL } = require('node:url');
 const SOURCES = new Set([
     'tamar-server/tests/sla-core.v1.test.cjs',
     'tamar-server/src/modules/sla/slaCore.js',
-    'tamar-server/src/errors/AppError.js',
-    'src/features/sla/__tests__/sla-contracts.v1.test.js',
-    'src/features/sla/refreshClock.js', 'src/features/sla/slaPresentation.js',
-    'src/features/tickets/boards/api/boardQuerySerializer.js',
-    'src/features/tickets/boards/domain/boardTypes.js',
-    'src/features/tickets/boards/domain/boardItemAdapter.js',
-    'src/features/tickets/domain/ticketListAdapter.js',
-    'src/features/tickets/domain/ticketStatus.js'
+    'tamar-server/src/shared/errors/AppError.js',
+    'tamar-front/src/features/sla/__tests__/sla-contracts.v1.test.js',
+    'tamar-front/src/features/sla/refreshClock.js', 'tamar-front/src/features/sla/slaPresentation.js',
+    'tamar-front/src/features/tickets/boards/api/boardQuerySerializer.js',
+    'tamar-front/src/features/tickets/boards/domain/boardTypes.js',
+    'tamar-front/src/features/tickets/boards/domain/boardItemAdapter.js',
+    'tamar-front/src/features/tickets/domain/ticketListAdapter.js',
+    'tamar-front/src/features/tickets/domain/ticketStatus.js'
 ]);
 const READ_ONLY = new Set([...SOURCES,
-    'src/features/dashboard/components/WorkloadPanel.jsx','src/features/dashboard/components/ImmediateTreatmentPanel.jsx',
-    'src/features/sla/SlaControls.jsx','src/features/sla/SlaSettingsCard.jsx',
-    'src/features/sla/slaApi.js','src/features/tickets/components/InquiryListRow.jsx',
-    'src/pages/TicketListPage/TicketModal.jsx','src/features/dashboard/hooks/useDashboardData.js',
-    'src/pages/DashboardPage/DashboardPage.jsx','src/features/dashboard/components/DashboardFilterToolbar.jsx',
-    'src/features/dashboard/components/UrgencyBreakdownCard.jsx'
+    'tamar-front/src/features/dashboard/components/WorkloadPanel.jsx','tamar-front/src/features/dashboard/components/ImmediateTreatmentPanel.jsx',
+    'tamar-front/src/features/sla/SlaControls.jsx','tamar-front/src/features/sla/SlaSettingsCard.jsx',
+    'tamar-front/src/features/sla/slaApi.js','tamar-front/src/features/tickets/components/InquiryListRow.jsx',
+    'tamar-front/src/pages/TicketListPage/TicketModal.jsx','tamar-front/src/features/dashboard/hooks/useDashboardData.js',
+    'tamar-front/src/pages/DashboardPage/DashboardPage.jsx','tamar-front/src/features/dashboard/components/DashboardFilterToolbar.jsx',
+    'tamar-front/src/features/dashboard/components/UrgencyBreakdownCard.jsx'
 ]);
 function compiler(root) {
-    const local = Module.createRequire(path.join(root, 'package.json'));
+    const local = Module.createRequire(path.join(root, 'tamar-front/package.json'));
     for (const loader of [local, require]) {
         try { const e = loader('esbuild'); return (rel, code) => e.transformSync(code, {loader:'js',format:'cjs',target:'es2022',sourcefile:rel,logLevel:'silent'}).code; } catch {}
         try { const t = loader('typescript'); return (rel, code) => t.transpileModule(code, {fileName:rel,compilerOptions:{allowJs:true,module:t.ModuleKind.CommonJS,target:t.ScriptTarget.ES2022,esModuleInterop:true}}).outputText; } catch {}
@@ -76,7 +76,7 @@ async function verify(root, {read = rel => fs.readFileSync(path.join(root, ...re
     }
     load('tamar-server/tests/sla-core.v1.test.cjs');
     const serverCount = tests.length;
-    load('src/features/sla/__tests__/sla-contracts.v1.test.js');
+    load('tamar-front/src/features/sla/__tests__/sla-contracts.v1.test.js');
     assert.equal(serverCount, 53, 'All existing SLA core tests must be registered');
     assert.equal(tests.length - serverCount, 14, 'All existing SLA client contracts must be registered');
     const results = [];

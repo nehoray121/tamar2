@@ -1,0 +1,39 @@
+{
+  "name": "tamar-react-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:production": "node scripts/build-production.mjs",
+    "preview": "vite preview",
+    "test": "node scripts/run-tests.cjs",
+    "test:inquiry-layout": "node --test --experimental-test-isolation=none src/features/settings/__tests__/inquiryLayoutBuilder.test.js"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "exceljs": "4.4.0",
+    "jszip": "3.10.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "socket.io-client": "^4.8.3",
+    "vite": "^6.0.7",
+    "zustand": "^5.0.14"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.4.20",
+    "postcss": "8.5.23",
+    "tailwindcss": "^3.4.17"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "11.1.1"
+    },
+    "baseline-browser-mapping": "2.11.0",
+    "browserslist": "4.28.7",
+    "nanoid": "3.3.18",
+    "source-map-js": "1.2.2",
+    "postcss-selector-parser": "7.1.6"
+  }
+}

@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const HierarchyIntegrityService = require('../../src/services/authorization/HierarchyIntegrityService.js');
+const HierarchyIntegrityService = require('../../src/shared/auth/authorization/HierarchyIntegrityService.js');
 
 const id = () => new mongoose.Types.ObjectId();
 

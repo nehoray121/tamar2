@@ -38,11 +38,11 @@
 
 | קובץ production | שינוי |
 | --- | --- |
-| `src/features/dashboard/components/PeriodicBarChart.jsx` | מדידת רוחב, עימוד מותאם ורוחב ציר Y |
-| `src/features/dashboard/components/dashboardPeriodLayout.css` | חלוקת הגובה, מרווחי הגרף והתנהגות התצוגה המורחבת |
-| `src/features/inquiries/components/RoomFieldsCard.jsx` | מבנה הכותרת והבוררים, תוויות מקושרות ומונה חובה |
-| `src/features/inquiries/components/roomFieldsCard.css` | קובץ חדש לעיצוב הממוקד וההתאמה לרוחב הכרטיס |
-| `src/pages/NewInquiryPage/NewInquiryPage.jsx` | ייבוא סגנונות אזור החדרים |
+| `tamar-front/src/features/dashboard/components/PeriodicBarChart.jsx` | מדידת רוחב, עימוד מותאם ורוחב ציר Y |
+| `tamar-front/src/features/dashboard/components/dashboardPeriodLayout.css` | חלוקת הגובה, מרווחי הגרף והתנהגות התצוגה המורחבת |
+| `tamar-front/src/features/inquiries/components/RoomFieldsCard.jsx` | מבנה הכותרת והבוררים, תוויות מקושרות ומונה חובה |
+| `tamar-front/src/features/inquiries/components/roomFieldsCard.css` | קובץ חדש לעיצוב הממוקד וההתאמה לרוחב הכרטיס |
+| `tamar-front/src/pages/NewInquiryPage/NewInquiryPage.jsx` | ייבוא סגנונות אזור החדרים |
 
 בנוסף, `tests/dashboard-sla-chart.v2.test.cjs` עודכן בשורה אחת: נוספה תמיכת `useRef` להדמיית React הקיימת. לא הוסרו או הוחלשו assertions. כלי הבדיקה וצילומי המסך נמצאים בתיקיית הראיות.
 
@@ -54,8 +54,8 @@
 | --- | --- | --- |
 | `npm run build` | עבר; Vite מציג אזהרת chunk גדול מ־500kB | [build.log](../artifacts/dashboard-and-new-inquiry-room-ui-fix/20261004-ui/build.log) |
 | `npm test` | 112/112 עברו | [frontend-tests.log](../artifacts/dashboard-and-new-inquiry-room-ui-fix/20261004-ui/frontend-tests.log) |
-| `node --test tests/dashboard-sla-chart.v2.test.cjs src/features/inquiries/__tests__/*.test.js` | 98/98 עברו | [dashboard-inquiry-tests.log](../artifacts/dashboard-and-new-inquiry-room-ui-fix/20261004-ui/dashboard-inquiry-tests.log) |
-| אותו סט ממוקד בתוספת `tests/settings-dashboard-ui.v1.test.cjs` | 134/146 עברו; 12 כשלים קיימים גם בקוד הבסיס | [אחרי](../artifacts/dashboard-and-new-inquiry-room-ui-fix/20261004-ui/focused-tests.log), [בסיס](../artifacts/dashboard-and-new-inquiry-room-ui-fix/20261004-ui/baseline-focused-tests.log) |
+| `node --test tests/dashboard-sla-chart.v2.test.cjs tamar-front/src/features/inquiries/__tests__/*.test.js` | 98/98 עברו | [dashboard-inquiry-tests.log](../artifacts/dashboard-and-new-inquiry-room-ui-fix/20261004-ui/dashboard-inquiry-tests.log) |
+| אותו סט ממוקד בתוספת `tamar-front/tests/settings-dashboard-ui.v1.test.cjs` | 134/146 עברו; 12 כשלים קיימים גם בקוד הבסיס | [אחרי](../artifacts/dashboard-and-new-inquiry-room-ui-fix/20261004-ui/focused-tests.log), [בסיס](../artifacts/dashboard-and-new-inquiry-room-ui-fix/20261004-ui/baseline-focused-tests.log) |
 | `node artifacts/dashboard-and-new-inquiry-room-ui-fix/20261004-ui/verify.cjs` | 109 תרחישים ורשומות אימות; ללא כשלים וללא שגיאות JavaScript | [verification.json](../artifacts/dashboard-and-new-inquiry-room-ui-fix/20261004-ui/verification.json) |
 | `node artifacts/dashboard-and-new-inquiry-room-ui-fix/20261004-ui/edges.cjs` | שמות ארוכים, אפשרויות חסרות, שדות מושבתים ובחירת חדר עברו; נבדק חזותית ציר עם ערך 10000 | [edge-verification.json](../artifacts/dashboard-and-new-inquiry-room-ui-fix/20261004-ui/edge-verification.json) |
 | `git diff --check` עבור קובצי ה־JSX ששונו | עבר | ללא שגיאות whitespace |

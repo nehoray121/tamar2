@@ -109,7 +109,7 @@ test('real typed ticket fields: validation, ordering, conflict and closure round
 
 test('real authorized personal-number search requests and unchanged returned record identifiers', async ({ page }) => {
     await login(page);
-    const { normalizePersonalNumberSearch } = await import('../../src/utils/personalNumberSearch.js');
+    const { normalizePersonalNumberSearch } = await import('../../tamar-front/src/utils/personalNumberSearch.js');
     const resultSets = [];
     for (const raw of ['ד001234', 'S001234', 's001234']) {
         const query = normalizePersonalNumberSearch(raw, { mixed: true });

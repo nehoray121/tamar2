@@ -5,17 +5,18 @@ const net = require('node:net');
 const path = require('node:path');
 const { chromium } = require('@playwright/test');
 
-const FRONTEND_ROOT = path.resolve(__dirname, '../../..');
-const BACKEND_ROOT = path.join(FRONTEND_ROOT, 'tamar-server');
+const PROJECT_ROOT = path.resolve(__dirname, '../../..');
+const FRONTEND_ROOT = path.join(PROJECT_ROOT, 'tamar-front');
+const BACKEND_ROOT = path.join(PROJECT_ROOT, 'tamar-server');
 const fromBackend = (relativePath) => require(path.join(BACKEND_ROOT, relativePath));
 const createApp = fromBackend('src/app.js');
-const createServiceContainer = fromBackend('src/services/createServiceContainer.js');
-const { closeSocket, initializeSocket } = fromBackend('src/socket/initializeSocket.js');
-const User = fromBackend('src/models/User.js');
+const createServiceContainer = fromBackend('src/infrastructure/bootstrap/createServiceContainer.js');
+const { closeSocket, initializeSocket } = fromBackend('src/infrastructure/socket/initializeSocket.js');
+const User = fromBackend('src/modules/users/models/User.js');
 const { clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase } = fromBackend('tests/helpers/testDatabase.js');
 const { createAuthConfig, createTestConfig, getAuthKeys, initializeAuthKeys, signToken } = fromBackend('tests/helpers/authFixture.js');
 const { addMembership, createPhase7aFixture, createUser } = fromBackend('tests/helpers/phase7aFixture.js');
-const { ROLES } = fromBackend('src/domain/access/constants.js');
+const { ROLES } = fromBackend('src/shared/auth/policy/constants.js');
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));

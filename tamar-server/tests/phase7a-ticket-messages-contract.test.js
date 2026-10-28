@@ -29,7 +29,7 @@ test('Phase 7A OpenAPI is JSON-compatible OpenAPI 3.1 and documents exactly four
 
 test('central Message router exposes exactly the approved endpoints behind every required middleware', async () => {
     const [registry, source] = await Promise.all([
-        read('src/routes/index.js'), read('src/routes/ticketMessages.routes.js')
+        read('src/api/routes/index.js'), read('src/api/routes/ticketMessages.routes.js')
     ]);
     const calls = [...source.matchAll(/router\.(get|post|patch|delete)\('([^']+)'/g)]
         .map((match) => `${match[1]} ${match[2]}`);
@@ -54,7 +54,7 @@ test('central Message router exposes exactly the approved endpoints behind every
 test('OpenAPI operations, route source and API route map remain exactly consistent', async () => {
     const [documentText, routeSource, routeMap] = await Promise.all([
         read('docs/openapi/tickets-phase7a-chat.yaml'),
-        read('src/routes/ticketMessages.routes.js'),
+        read('src/api/routes/ticketMessages.routes.js'),
         read('docs/api-route-map.md')
     ]);
     const document = JSON.parse(documentText);
@@ -76,8 +76,8 @@ test('OpenAPI operations, route source and API route map remain exactly consiste
 
 test('architecture remains CommonJS, centralized and free of forbidden chat extensions', async () => {
     const files = [
-        'src/routes/ticketMessages.routes.js',
-        'src/modules/tickets/messages/controllers/TicketMessageController.js',
+        'src/api/routes/ticketMessages.routes.js',
+        'src/api/controllers/tickets/TicketMessageController.js',
         'src/modules/tickets/messages/repositories/TicketMessageRepository.js',
         'src/modules/tickets/messages/services/TicketMessageService.js',
         'src/modules/tickets/messages/services/TicketMessageQueryService.js',
@@ -101,5 +101,5 @@ test('no file dependency, attachment model, nested routes or frontend integratio
         .map(String).map((name) => name.replaceAll('\\', '/'));
     assert.ok(sourceFiles.some((name) => name.endsWith('modules/tickets/messages/models/TicketMessage.js')));
     assert.ok(!sourceFiles.some((name) => /(?:Attachment|File|InternalNote|Reaction|ReadReceipt)\.js$/i.test(name)));
-    assert.ok(!sourceFiles.some((name) => name.includes('/routes/')));
+    assert.ok(!sourceFiles.some((name) => name.includes('/routes/') && !name.startsWith('api/routes/')));
 });

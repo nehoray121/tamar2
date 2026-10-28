@@ -1,6 +1,6 @@
 **תיקון בדיקות Settings / Dashboard — 4 באוקטובר 2026**
 
-הקובץ `tests/settings-dashboard-ui.v1.test.cjs` עבר מ־36 PASS / 12 FAIL ל־48 PASS / 0 FAIL. תשעה מקרים סווגו `STALE_HARNESS`, שניים `STALE_ASSERTION`, ואחד `REAL_PRODUCT_BUG`. כל 48 הבדיקות נשמרו, ללא skip או todo. זו עבודת המשך נפרדת מעבודת הזהות; קוד identity, auth ומספרים אישיים לא השתנה במסגרתה.
+הקובץ `tamar-front/tests/settings-dashboard-ui.v1.test.cjs` עבר מ־36 PASS / 12 FAIL ל־48 PASS / 0 FAIL. תשעה מקרים סווגו `STALE_HARNESS`, שניים `STALE_ASSERTION`, ואחד `REAL_PRODUCT_BUG`. כל 48 הבדיקות נשמרו, ללא skip או todo. זו עבודת המשך נפרדת מעבודת הזהות; קוד identity, auth ומספרים אישיים לא השתנה במסגרתה.
 
 תיקיית הראיות: [20261004T104612464Z](C:/Users/nehor/Desktop/tamar/artifacts/settings-dashboard-test-repair/20261004T104612464Z). הבדיקות בוצעו בעץ העבודה הנוכחי, עם Chrome, שרת האפליקציה ו־MongoDB מקומיים ומבודדים, ונתוני בדיקה סינתטיים. לא בוצעו commit, push, פריסה או איפוס למסד הפיתוח הרגיל.
 
@@ -13,7 +13,7 @@
 חתימת A, בעשרת המקרים שחסמה רתמת הבדיקה:
 
 ```text
-Error: Unreviewed test dependency: src/pages/SettingsPage/SettingsPage.jsx -> ../../features/settings/components/CentralFieldEditor.jsx
+Error: Unreviewed test dependency: tamar-front/src/pages/SettingsPage/SettingsPage.jsx -> ../../features/settings/components/CentralFieldEditor.jsx
 ```
 
 חתימת B:
@@ -26,7 +26,7 @@ AssertionError [ERR_ASSERTION]: The input did not match the regular expression /
 
 ```text
 AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
-assert.ok(read('src/pages/SettingsPage/SettingsPage.jsx').includes('tamar-settings-field-editor-footer-v4ao'))
+assert.ok(read('tamar-front/src/pages/SettingsPage/SettingsPage.jsx').includes('tamar-settings-field-editor-footer-v4ao'))
 ```
 
 | שם הבדיקה המקורי | חתימה בבסיס | סיווג | ההתנהגות שנבדקת כעת | סופי |
@@ -90,7 +90,7 @@ if (event.target.value === (field.parentId || '')) return;
 |---|---|
 | `node --test tests/settings-dashboard-ui.v1.test.cjs` | 48/48 PASS |
 | `npm test` | 112/112 PASS |
-| כל `*.test.js` ו־`*.test.cjs` תחת `src` ו־`tests`, דרך `node --test` | 424/424 PASS |
+| כל `*.test.js` ו־`*.test.cjs` תחת `tamar-front/src` ו־`tests`, דרך `node --test` | 424/424 PASS |
 | `fieldEditorDraft`, `fieldTemplateNavigation`, `templateContentReview`, `dashboard-sla-chart.v2` | 71/71 PASS |
 | Chrome: Settings/Dashboard | 5/5 PASS |
 | `npm run build` | PASS, 262 מודולים; אזהרת bundle מעל 500KB בלבד |

@@ -1,6 +1,6 @@
-const { sessionReads } = require('../../../services/authorization/sessionReads.js');
+const { sessionReads } = require('../../../infrastructure/database/sessionReads.js');
 const Ticket = require('../models/Ticket.js');
-const {lockRoomWorkload}=require('../../../services/analytics/RoomWorkloadService.js');
+const {lockRoomWorkload}=require('../../analytics/RoomWorkloadService.js');
 const { withTicketReferences } = require('../services/ticketReferenceContext.js');
 
 class TicketRepository {
@@ -64,6 +64,7 @@ class TicketRepository {
                 $set: {
                     status: 'OPEN',
                     closedBy: null,
+                    closedByExternal: null,
                     closedAt: null,
                     closureSummary: null,
                     ...(sla !== undefined ? { sla } : {})

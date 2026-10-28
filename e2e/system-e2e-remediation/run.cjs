@@ -46,12 +46,12 @@ function hashFiles(directories, individual = []) {
     return Object.fromEntries(Object.entries(result).sort(([a], [b]) => a.localeCompare(b)));
 }
 function hashes() {
-    return hashFiles(['src', 'tamar-server/src', 'tamar-server/tests', 'tamar-server/scripts', 'tests', 'e2e', 'scripts'],
+    return hashFiles(['tamar-front/src', 'tamar-server/src', 'tamar-server/tests', 'tamar-server/scripts', 'tests', 'e2e', 'scripts'],
         fs.readdirSync(root).filter(name => /^(package(-lock)?\.json|.*(?:config|\.config)\.[cm]?[jt]s|(?:js|ts)config.*\.json|index\.html)$/.test(name)).concat(['tamar-server/package.json', 'tamar-server/package-lock.json']));
 }
 function distHashes() {
     const result = {}, visit = directory => { if (!fs.existsSync(directory)) return; for (const entry of fs.readdirSync(directory, { withFileTypes: true })) { const file = path.join(directory, entry.name); if (entry.isDirectory()) visit(file); else result[path.relative(root, file).replaceAll('\\', '/')] = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); } };
-    visit(path.join(root, 'dist')); return Object.fromEntries(Object.entries(result).sort(([a], [b]) => a.localeCompare(b)));
+    visit(path.join(root, 'tamar-front/dist')); return Object.fromEntries(Object.entries(result).sort(([a], [b]) => a.localeCompare(b)));
 }
 function saveStage(result) {
     stages.push(result); append('stages.jsonl', result); append('attempts/commands.jsonl', result);
@@ -99,8 +99,8 @@ async function ready(service, deadlineMs, check) {
         ...(status !== 'PASS' ? { diagnostics: { logTail: boundedTail(service.logPath), limitBytes: 32768 } } : {}) };
     saveStage(result); progress({ kind: 'service-readiness', ...result }); if (status !== 'PASS') throw Error(`${label}: ${reason}`);
 }
-const focused = ['src/features/inquiries/__tests__/inquiryRemediation.test.js', 'src/features/inquiries/__tests__/inquiryRemediationComponents.test.js', 'src/features/inquiries/__tests__/fieldInputAudit.test.js', 'src/features/tickets/chat/__tests__/ticketChatEditRegression.test.js', 'src/features/sla/__tests__/sla-settings-card.v2.test.cjs', 'src/features/sla/__tests__/sla-contracts.v1.test.js', 'tamar-server/tests/sla-core.v1.test.cjs', 'src/features/settings/__tests__/fieldEditorDraft.test.js', 'src/features/settings/__tests__/autosaveAcceptance.test.js', 'src/features/settings/__tests__/templateContentReview.test.js', 'src/features/inquiries/__tests__/personalNumberInput.test.js', 'src/features/inquiries/__tests__/draftAutosaver.test.js', 'tests/typed-fields.test.js', 'tamar-server/tests/ticket-description.unit.test.cjs',
-    'src/features/settings/__tests__/settingsContentFill.v4aq.test.cjs', 'src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs', 'src/features/superAdmin/__tests__/metricPresentation.test.js', 'src/features/tickets/boards/__tests__/externalPriority.v4ao.test.js', 'src/features/tickets/__tests__/closureSummary.test.js', 'src/features/tickets/__tests__/inquiryView.v1.test.js', 'src/features/tickets/__tests__/reopenInquiryArchitecture.test.js', 'tests/settings-dashboard-ui.v1.test.cjs', 'tests/product-contracts.test.js', 'tests/dashboard-sla-chart.v2.test.cjs'];
+const focused = ['tamar-front/src/features/inquiries/__tests__/inquiryRemediation.test.js', 'tamar-front/src/features/inquiries/__tests__/inquiryRemediationComponents.test.js', 'tamar-front/src/features/inquiries/__tests__/fieldInputAudit.test.js', 'tamar-front/src/features/tickets/chat/__tests__/ticketChatEditRegression.test.js', 'tamar-front/src/features/sla/__tests__/sla-settings-card.v2.test.cjs', 'tamar-front/src/features/sla/__tests__/sla-contracts.v1.test.js', 'tamar-server/tests/sla-core.v1.test.cjs', 'tamar-front/src/features/settings/__tests__/fieldEditorDraft.test.js', 'tamar-front/src/features/settings/__tests__/autosaveAcceptance.test.js', 'tamar-front/src/features/settings/__tests__/templateContentReview.test.js', 'tamar-front/src/features/inquiries/__tests__/personalNumberInput.test.js', 'tamar-front/src/features/inquiries/__tests__/draftAutosaver.test.js', 'tests/typed-fields.test.js', 'tamar-server/tests/ticket-description.unit.test.cjs',
+    'tamar-front/src/features/settings/__tests__/settingsContentFill.v4aq.test.cjs', 'tamar-front/src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs', 'tamar-front/src/features/superAdmin/__tests__/metricPresentation.test.js', 'tamar-front/src/features/tickets/boards/__tests__/externalPriority.v4ao.test.js', 'tamar-front/src/features/tickets/__tests__/closureSummary.test.js', 'tamar-front/src/features/tickets/__tests__/inquiryView.v1.test.js', 'tamar-front/src/features/tickets/__tests__/reopenInquiryArchitecture.test.js', 'tamar-front/tests/settings-dashboard-ui.v1.test.cjs', 'tamar-front/tests/product-contracts.test.js', 'tests/dashboard-sla-chart.v2.test.cjs'];
 const browserArgs = ['node_modules/@playwright/test/cli.js', 'test', '--config=e2e/system-e2e-remediation/audit.config.cjs'];
 const plan = { runId, plannedAt: now(), scope: 'FULL_CURRENT_SUITE_NO_GREP_NO_VISUAL_PROFILE', budgetsMs: budgets, overallDeadlineAt: new Date(overallDeadline).toISOString(),
     rationale: { historicalBrowserPasses: 120, historicalPassingBrowserDurationMs: 1329832, historicalInterruptedAttemptsExcludedFromEstimate: 2, historicalServerMs: 74800, historicalBuildMs: 2200,
@@ -117,9 +117,9 @@ async function main() {
     const baselinePath = path.join(output, 'BASELINE.json');
     if (!fs.existsSync(baselinePath)) throw Error('Complete working-tree BASELINE.json required in selected output before acceptance');
     const baseline = JSON.parse(fs.readFileSync(baselinePath));
-    const production = key => key.startsWith('src/') || key.startsWith('tamar-server/src/');
+    const production = key => key.startsWith('tamar-front/src/') || key.startsWith('tamar-server/src/');
     const changedProduction = [...new Set([...Object.keys(baseline.hashes), ...Object.keys(candidate)])].filter(key => production(key) && baseline.hashes[key] !== candidate[key]).sort();
-    const allowed = ['src/features/tickets/components/InquiryCategoriesDropdown.jsx', 'src/features/tickets/components/InquiryCategoryDialog.jsx'];
+    const allowed = ['tamar-front/src/features/tickets/components/InquiryCategoriesDropdown.jsx', 'tamar-front/src/features/tickets/components/InquiryCategoryDialog.jsx'];
     write('PRODUCTION-SCOPE.json', { runId, comparison: 'Complete starting working tree, including uncommitted/untracked source', changedProduction, allowed,
         unchangedProductionCount: Object.keys(candidate).filter(key => production(key) && baseline.hashes[key] === candidate[key]).length });
     if (changedProduction.some(file => !allowed.includes(file))) throw Error('Production change outside authorized category components');
@@ -134,13 +134,13 @@ async function main() {
     rt = JSON.parse(fs.readFileSync(path.join(output, 'private/runtime.json')));
     const owner = JSON.parse(fs.readFileSync(path.join(rt.temporary, 'owner.json')));
     if (owner.runId !== runId || owner.pid !== runtime.child.pid || rt.pid !== runtime.child.pid) throw Error('Runtime ownership mismatch');
-    await step('frontend-suite', JSON.parse(fs.readFileSync(path.join(root, 'package.json'))).scripts.test.split(' ').slice(1), budgets.frontend);
+    await step('frontend-suite', ['scripts/run-tests.cjs'], budgets.frontend, { cwd: path.join(root, 'tamar-front') });
     await step('server-suite', ['scripts/run-tests.js'], budgets.server, { cwd: path.join(root, 'tamar-server'), extra: { TEST_MONGODB_URI: rt.uri, NODE_ENV: 'test' } });
     const serverExtra = ['tests/p1-concurrent-bootstrap.integration.test.js', 'tests/p1-realtime-revocation.integration.test.js', 'tests/p1-settings-bootstrap.integration.test.js', 'tests/p1-socket-authorization.unit.test.js', 'tests/reopen-ticket.unit.test.cjs', 'tests/room-field-copy.unit.test.cjs', 'tests/sla-core.v1.test.cjs', 'tests/tamar-dashboard-dynamic-categories.unit.test.js', 'tests/tamar-external-priority-v4ao.unit.test.cjs', 'tests/ticket-description.unit.test.cjs'];
     await step('server-extra', ['--test', '--test-concurrency=1', ...serverExtra], budgets.serverExtra, { cwd: path.join(root, 'tamar-server'), extra: { TEST_MONGODB_URI: rt.uri, NODE_ENV: 'test' } });
     await step('focused-units', ['--test', ...focused], budgets.focused);
     await step('harness-units', ['--test', 'e2e/system-e2e-remediation/supervision.test.cjs', 'e2e/system-e2e-remediation/event-collector.test.cjs'], budgets.harness);
-    const built = await step('production-build', ['node_modules/vite/bin/vite.js', 'build', '--outDir', path.join(output, 'private/build')], budgets.build, { extra: { VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN: 'false' } });
+    const built = await step('production-build', ['tamar-front/node_modules/vite/bin/vite.js', 'build', 'tamar-front', '--outDir', path.join(output, 'private/build')], budgets.build, { extra: { VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN: 'false' } });
     if (!built) throw Error('Production build failed; complete browser smoke requires a usable isolated build');
     const preview = startService('built-server', ['e2e/system-e2e-remediation/built-server.cjs']);
     await ready(preview, budgets.preview, async () => { try { return (await fetch(`http://127.0.0.1:${rt.ports.preview}`, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; } });

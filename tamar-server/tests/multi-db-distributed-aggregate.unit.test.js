@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { plan, distributedAggregate } = require('../src/persistence/distributedAggregate.js');
+const { plan, distributedAggregate } = require('../src/infrastructure/database/distributedAggregate.js');
 
 test('distributed facets preserve global sorted page and total across origin stores', () => {
     const query = plan([{ $match: { status: 'OPEN' } }, { $sort: { updatedAt: -1, _id: 1 } },

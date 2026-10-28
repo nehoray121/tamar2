@@ -8,11 +8,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const POLICY = 'src/features/rooms/services/hierarchyAutoEntry.js';
-const STORE = 'src/store/session.store.js';
-const HOOK = 'src/features/rooms/hooks/useRoomHierarchy.js';
-const PAGE = 'src/pages/HierarchyPage/HierarchyPage.jsx';
-const MODAL = 'src/pages/HierarchyPage/EnvironmentSelectionModal.jsx';
+const POLICY = 'tamar-front/src/features/rooms/services/hierarchyAutoEntry.js';
+const STORE = 'tamar-front/src/store/session.store.js';
+const HOOK = 'tamar-front/src/features/rooms/hooks/useRoomHierarchy.js';
+const PAGE = 'tamar-front/src/pages/HierarchyPage/HierarchyPage.jsx';
+const MODAL = 'tamar-front/src/pages/HierarchyPage/EnvironmentSelectionModal.jsx';
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const tick = async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); };
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
@@ -422,8 +422,8 @@ async function verify(root, { read = (relative) => fs.readFileSync(path.join(roo
     });
     check('WIRING-07 no frontend role condition grants additional hierarchy access', () => {
         assert.doesNotMatch(policyText, /memberships|capabilities|role|SUPER_ADMIN/);
-        assert.match(read('src/features/rooms/services/runtimeOrganizationApi.js'), /isAllowed\(access, allowedRooms, room\)/);
-        assert.match(read('src/app/AppRoutes.jsx'), /case 'super_admin':[\s\S]*return isSuperAdmin/);
+        assert.match(read('tamar-front/src/features/rooms/services/runtimeOrganizationApi.js'), /isAllowed\(access, allowedRooms, room\)/);
+        assert.match(read('tamar-front/src/app/AppRoutes.jsx'), /case 'super_admin':[\s\S]*return isSuperAdmin/);
     });
     check('WIRING-08 failed async requests recheck sequence after resolving the runtime', () => assert.match(storeText, /const runtime = await getRuntimeAuthentication\(\);\s*if \(sequence !== initializationSequence\) return;\s*const failure/));
 

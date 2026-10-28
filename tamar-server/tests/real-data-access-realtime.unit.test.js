@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const AccessFlowRealtimePublisher = require('../src/services/realtime/AccessFlowRealtimePublisher.js');
-const { ROLES } = require('../src/domain/access/constants.js');
+const AccessFlowRealtimePublisher = require('../src/modules/accessRequests/services/AccessFlowRealtimePublisher.js');
+const { ROLES } = require('../src/shared/auth/policy/constants.js');
 
 const createPublisher = () => {
     const emissions = [];

@@ -1,9 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
-const UserManagementService = require('../src/services/users/UserManagementService.js');
-const UserLifecycleLock = require('../src/models/UserLifecycleLock.js');
-const PersonalNumberService = require('../src/auth/PersonalNumberService.js');
+const UserManagementService = require('../src/modules/users/services/UserManagementService.js');
+const UserLifecycleLock = require('../src/modules/users/models/UserLifecycleLock.js');
+const PersonalNumberService = require('../src/shared/auth/PersonalNumberService.js');
 
 const personalNumbers = () => new PersonalNumberService({
     signingKey: 'synthetic-management-unit-key', pattern: /^(?:\d{7}|\d{9})$/u
@@ -25,6 +25,9 @@ function fixture(t, overrides = {}) {
     let created;
     const service = new UserManagementService({
         personalNumberService: personalNumbers(),
+        hierarchyIntegrityService: { resolveScope: async (_scope, options) => {
+            assert.equal(options.session, session); calls.push('validate-scope');
+        } },
         userRepository: {
             findByPersonalNumber: async (value, options) => {
                 assert.equal(value, input().personalNumber); assert.equal(typeof value, 'string');
@@ -66,7 +69,7 @@ test('management creation stores one canonical String and assigns membership in 
         displayName: draft.displayName, email: undefined, isActive: true
     });
     assert.equal(draft.personalNumber, '001234567');
-    assert.deepEqual(calls, ['authorize', 'bootstrap', 'transaction', 'lock', 'authorize', 'lookup', 'create', 'membership', 'read', 'end', 'publish']);
+    assert.deepEqual(calls, ['authorize', 'bootstrap', 'transaction', 'lock', 'authorize', 'validate-scope', 'lookup', 'create', 'membership', 'read', 'end', 'publish']);
 });
 
 test('existing canonical number returns duplicate conflict before creating a membership', async (t) => {

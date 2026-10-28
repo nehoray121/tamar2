@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const AppError = require('../../../../errors/AppError.js');
+const AppError = require('../../../../shared/errors/AppError.js');
 const { TRANSFER_STATUSES, TRANSFER_STATUS_VALUES } = require('../domain/transfer.constants.js');
 
 const objectId = mongoose.Schema.Types.ObjectId;
@@ -68,6 +68,6 @@ transferSchema.index({ sourceSubEnvironmentId: 1, status: 1, initiatedAt: -1 }, 
 transferSchema.index({ systemId: 1, status: 1, initiatedAt: -1 }, { name: 'transfer_system_history' });
 transferSchema.index({ initiatedBy: 1, initiatedAt: -1 }, { name: 'transfer_initiator_history' });
 
-const TicketTransfer = require('../../../../persistence/modelFactory.js').registerModel('TicketTransfer', transferSchema, {"database":"environment","collection":"events","recordKind":"TRANSFER","route":"ticket"});
+const TicketTransfer = require('../../../../infrastructure/database/modelFactory.js').registerModel('TicketTransfer', transferSchema, {"database":"environment","collection":"events","recordKind":"TRANSFER","route":"ticket"});
 
 module.exports = TicketTransfer;

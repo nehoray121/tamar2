@@ -1,4 +1,4 @@
-const { sessionReads } = require('../../../services/authorization/sessionReads.js');
+const { sessionReads } = require('../../../infrastructure/database/sessionReads.js');
 const TicketAssignment = require('../models/TicketAssignment.js');
 const { ticketError } = require('../domain/errors.js');
 const Ticket = require('../models/Ticket.js');

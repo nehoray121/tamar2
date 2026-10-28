@@ -9,7 +9,7 @@ fs.mkdirSync(output, { recursive: true });
 
 async function setup(page, { large = false, theme = 'dark', baseline = false, manager = true, types = false, chain = false, parentCount, longParentNames = false, secondRoom = false } = {}) {
     const roomIds = secondRoom ? [roomId, 'bbbbbbbbbbbbbbbbbbbbbbbb'] : [roomId];
-    const { createDefaultSettings } = await import('../../src/features/settings/constants/settingsDefaults.js');
+    const { createDefaultSettings } = await import('../../tamar-front/src/features/settings/constants/settingsDefaults.js');
     const state = { value: createDefaultSettings(), version: 4, writes: [], fail: false, delay: 0, requests: [], errors: [] };
     if (chain) {
         Object.assign(state.value.fields.find((field) => field.id === 'city'), { type: 'multiselect', parentId: 'network', dependencyMap: { 'סודי': ['תל אביב', 'חיפה'], 'גלוי': ['ירושלים'] } });

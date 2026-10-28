@@ -21,7 +21,7 @@ const runtimeSchema = new mongoose.Schema({
     lastSuccessAt: { type: Date, default: null }, lastFailureAt: { type: Date, default: null },
     processed: { type: Number, default: 0 }, backlog: { type: Boolean, default: false }, errorCode: { type: String, default: null }
 }, { collection: 'slaRuntime', versionKey: false, strict: 'throw' });
-const { registerModel } = require('../../persistence/modelFactory.js');
+const { registerModel } = require('../../infrastructure/database/modelFactory.js');
 const SlaPolicy = registerModel('TamarSlaPolicy', policySchema, { database: 'environment', collection: 'slaPolicies', route: 'room' });
 const SlaEvent = registerModel('TamarSlaEvent', eventSchema, { database: 'environment', collection: 'events', recordKind: 'SLA_EVENT', route: 'ticket' });
 const SlaRuntime = registerModel('TamarSlaRuntime', runtimeSchema, { database: 'environment', collection: 'runtime', recordKind: 'SLA_WORKER', route: 'storage' });
@@ -33,6 +33,6 @@ const TICKET_SLA_INDEXES = Object.freeze([
     { key: { currentRoomId: 1, status: 1, closedAt: 1, 'sla.outcome': 1 }, name: 'sla_closed_compliance_v1' }
 ]);
 async function ensureSlaStorage() {
-    return require('../../persistence/modelFactory.js').prepareTopology();
+    return require('../../infrastructure/database/modelFactory.js').prepareTopology();
 }
 module.exports = { SlaPolicy, SlaEvent, SlaRuntime, TICKET_SLA_INDEXES, ensureSlaStorage };

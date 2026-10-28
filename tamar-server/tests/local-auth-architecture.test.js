@@ -11,7 +11,7 @@ const list = (directory) => fs.readdirSync(directory, { withFileTypes: true }).f
 });
 
 test('no personal-number or local-login route exists in the Tamar API registry', () => {
-    const routeSource = list(path.join(root, 'src', 'routes'))
+    const routeSource = list(path.join(root, 'src', 'api', 'routes'))
         .filter((file) => file.endsWith('.js'))
         .map((file) => fs.readFileSync(file, 'utf8'))
         .join('\n')
@@ -58,8 +58,8 @@ test('requested seven-digit SUPER_ADMIN seed remains unique, stored as a canonic
     const fixtures = read('scripts/local-auth/fixtures.js');
     const identity = read('scripts/local-auth/identity.js');
     const seed = read('scripts/local-auth/seed.js');
-    const userModel = read('src/models/User.js');
-    const membershipModel = read('src/models/OrganizationMembership.js');
+    const userModel = read('src/modules/users/models/User.js');
+    const membershipModel = read('src/modules/memberships/models/OrganizationMembership.js');
     assert.equal((fixtures.match(/1234567/g) || []).length, 1);
     assert.match(identity, /\[0-9\]\{7\}/);
     assert.match(seed, /PersonalNumberService/);

@@ -6,8 +6,8 @@ Implemented in the existing checkout and branch. Production changes are limited 
 
 Computed styles and matched stylesheet rules were captured before editing, in the real React Settings page in Chrome at a 2008×1124 CSS viewport. The Settings content viewport ran from y=130 to y=1112; the editor began at y=136.
 
-- `src/features/settings/styles/settingsFieldEditor.v4ao.css:20`: the desktop `.tamar-settings-fields-grid-v4ao` has `height: 100%`; normal grid alignment stretches its children. The editor host in `src/pages/SettingsPage/SettingsPage.jsx:394` consequently measured 968px high. Both files remain unchanged in this correction.
-- `src/features/settings/styles/centralFieldEditor.css:4`: the editor's former `height: 100%; max-height: 100%` filled that host.
+- `tamar-front/src/features/settings/styles/settingsFieldEditor.v4ao.css:20`: the desktop `.tamar-settings-fields-grid-v4ao` has `height: 100%`; normal grid alignment stretches its children. The editor host in `tamar-front/src/pages/SettingsPage/SettingsPage.jsx:394` consequently measured 968px high. Both files remain unchanged in this correction.
+- `tamar-front/src/features/settings/styles/centralFieldEditor.css:4`: the editor's former `height: 100%; max-height: 100%` filled that host.
 - The same file's `.tfe-body` rule used `flex: 1 1 auto`, allocating surplus space to the body and pushing the footer to y=1056. There were no spacer elements or automatic margins; minimum heights were already zero.
 - Legacy `.tamar-settings-choice-editor-v4ap` fill rules do not match this editor. They were not the cause.
 

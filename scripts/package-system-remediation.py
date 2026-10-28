@@ -78,7 +78,7 @@ def main():
 
     production, tests, supporting = [], [], []
     excluded = {'active-run.json', 'before-run.json', 'setup-harness.cjs', 'extend-runtime.cjs', 'adapt-accepted.cjs', 'adapt-extra.cjs'}
-    for folder in ['src', 'tamar-server/src', 'tamar-server/tests', 'tests', 'e2e/system-e2e-remediation']:
+    for folder in ['tamar-front/src', 'tamar-server/src', 'tamar-server/tests', 'tests', 'e2e/system-e2e-remediation']:
         for file in sorted((ROOT / folder).rglob('*')):
             if not file.is_file() or file.name in excluded:
                 continue

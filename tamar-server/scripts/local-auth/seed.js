@@ -1,16 +1,16 @@
 const mongoose = require('mongoose');
-const System = require('../../src/models/System.js');
-const Environment = require('../../src/models/Environment.js');
-const SubEnvironment = require('../../src/models/SubEnvironment.js');
-const Room = require('../../src/models/Room.js');
-const User = require('../../src/models/User.js');
-const OrganizationMembership = require('../../src/models/OrganizationMembership.js');
-const PersonalNumberService = require('../../src/auth/PersonalNumberService.js');
-const UserRepository = require('../../src/repositories/UserRepository.js');
-const { ROLES, ROLE_SCOPE_TYPES } = require('../../src/domain/access/constants.js');
+const System = require('../../src/modules/organization/models/System.js');
+const Environment = require('../../src/modules/organization/models/Environment.js');
+const SubEnvironment = require('../../src/modules/organization/models/SubEnvironment.js');
+const Room = require('../../src/modules/organization/models/Room.js');
+const User = require('../../src/modules/users/models/User.js');
+const OrganizationMembership = require('../../src/modules/memberships/models/OrganizationMembership.js');
+const PersonalNumberService = require('../../src/shared/auth/PersonalNumberService.js');
+const UserRepository = require('../../src/modules/users/repositories/UserRepository.js');
+const { ROLES, ROLE_SCOPE_TYPES } = require('../../src/shared/auth/policy/constants.js');
 const { DEVELOPMENT_HIERARCHY_KEYS, DEVELOPMENT_IDENTITIES } = require('./fixtures.js');
 const { DEVELOPMENT_PERSONAL_NUMBER_PATTERN, createDevelopmentSubject } = require('./identity.js');
-const { prepareTopology, provisionEnvironment, withDatabaseContext } = require('../../src/persistence/modelFactory.js');
+const { prepareTopology, provisionEnvironment, withDatabaseContext } = require('../../src/infrastructure/database/modelFactory.js');
 
 const required = (name) => {
     const value = String(process.env[name] ?? '').trim();
@@ -70,7 +70,7 @@ const seed = async () => {
         { personalNumber: { $not: { $type: 'string' } } }, { personalNumber: '' }
     ] }, { projection: { _id: 1 } });
     if (invalidIdentity) throw new Error('Finalize existing local identities before seeding');
-    await require('../../src/config/requiredIndexes.js').ensureRequiredIndexes();
+    await require('../../src/infrastructure/database/requiredIndexes.js').ensureRequiredIndexes();
 
     const system = await upsertEntity(System, { key: DEVELOPMENT_HIERARCHY_KEYS.system }, {
         key: DEVELOPMENT_HIERARCHY_KEYS.system,

@@ -62,8 +62,12 @@ const mockedModule = (file, deps) => {
     vm.runInNewContext(read(file), box, { filename: file, timeout: 5000 });
     return box.module.exports;
 };
+const dashboardSource = mockedModule('tamar-server/src/modules/analytics/dashboardSource.js', {
+    '../itzi/models.js': { Routing: { exists() { throw new Error('These pipeline units must not resolve routing'); } } }
+});
 const analytics = mockedModule('tamar-server/src/modules/sla/slaAnalytics.js', {
-    mongoose: {}, '../tickets/models/Ticket.js': {}, './slaSchemas.js': {}, './slaCore.js': core
+    mongoose: {}, '../tickets/models/Ticket.js': {}, './slaSchemas.js': {}, './slaCore.js': core,
+    '../analytics/dashboardSource.js': dashboardSource
 });
 
 test('two-hour attention constant is separate from six-hour global SLA and five-minute worker', () => {
@@ -94,8 +98,8 @@ test('one attention query preserves authorization and counts overlap only once',
 test('legitimate global SLA filtering stays composable; no new local filter state', () => {
     const filter = analytics.drilldownMatch({ currentRoomId: 'r1' }, { slaStatus: 'breached' }, 'attention', now);
     assert.ok(matches(ticket(-1), filter)); assert.equal(matches(ticket(HOUR), filter), false);
-    for (const name of ['WorkloadPanel', 'ImmediateTreatmentPanel']) assert.doesNotMatch(read(`src/features/dashboard/components/${name}.jsx`), /slaFilter|SlaFilter|localStorage|sessionStorage/);
-    assert.doesNotMatch(read('src/pages/DashboardPage/DashboardPage.jsx'), /slaFilter=|import \{ SlaFilter \}/);
+    for (const name of ['WorkloadPanel', 'ImmediateTreatmentPanel']) assert.doesNotMatch(read(`tamar-front/src/features/dashboard/components/${name}.jsx`), /slaFilter|SlaFilter|localStorage|sessionStorage/);
+    assert.doesNotMatch(read('tamar-front/src/pages/DashboardPage/DashboardPage.jsx'), /slaFilter=|import \{ SlaFilter \}/);
 });
 test('attention ordering shares the two-hour window and rejects non-date ranking', () => {
     const pipeline = analytics.attentionPipeline({ currentRoomId: 'r1' }, {}, now, { _id: 1 }, 2, 100);
@@ -120,29 +124,38 @@ test('workload projection counts valid breached open tickets in the existing fac
         return { ...emptyQuery, async exec() { return [{ _id: 'u1', displayName: 'Authorized agent', isActive: true }]; } };
     } };
     const Ticket = { aggregate(pipeline) { captured.push(pipeline); return { option() { return this; }, async exec() {
-        return pipeline[1]?.$facet?.workload ? [{ workload: [{ userId: 'u1', total: 3, urgent: 2, slaBreached: 1 }] }] : [{}];
+        return pipeline.find(stage => stage.$facet)?.$facet.workload ? [{ workload: [{ userId: 'u1', total: 3, urgent: 2, slaBreached: 1 }] }] : [{}];
     } }; } };
     class Id { constructor(value) { this.value = value; } toString() { return this.value; } }
     // Exercise the real central join helper with a mocked central User query;
     // the facet remains local to tickets and no cross-database lookup is faked.
-    const centralUserSummaries = mockedModule('tamar-server/src/services/analytics/centralUserSummaries.js', {
-        '../../models/User.js': User
+    const centralUserSummaries = mockedModule('tamar-server/src/modules/analytics/centralUserSummaries.js', {
+        '../users/models/User.js': User
     });
-    const administrativeAudit = mockedModule('tamar-server/src/services/analytics/administrativeAudit.js', {
+    const administrativeAudit = mockedModule('tamar-server/src/modules/analytics/administrativeAudit.js', {
+        '../../shared/auth/policy/authority.js': require('../tamar-server/src/shared/auth/policy/authority.js'),
         mongoose: { Types: { ObjectId: Id } },
-        '../../persistence/modelFactory.js': { connectionFor() { throw new Error('Workload projection must not read administrative audit'); } }
+        '../../infrastructure/database/modelFactory.js': { connectionFor() { throw new Error('Workload projection must not read administrative audit'); } }
     });
     const deps = {
-        mongoose: { Types: { ObjectId: Id } }, '../../modules/sla/slaCore.js': core,
-        '../../modules/sla/slaAnalytics.js': { ...analytics, summary: async () => ({}) },
-        '../../errors/AppError.js': class extends Error {}, '../../modules/tickets/models/Ticket.js': Ticket,
-        '../../modules/tickets/models/TicketHistory.js': {}, '../../models/User.js': User,
-        '../../models/OrganizationMembership.js': { find: () => emptyQuery }, '../../models/System.js': {},
-        '../../models/Environment.js': {}, '../../models/SubEnvironment.js': {}, '../../models/Room.js': {},
-        '../../domain/access/constants.js': { ROLES: { ROOM_USER: 'ROOM_USER' } },
-        './centralUserSummaries.js': centralUserSummaries, './administrativeAudit.js': administrativeAudit
+        '../../shared/auth/policy/authority.js': require('../tamar-server/src/shared/auth/policy/authority.js'),
+        mongoose: { Types: { ObjectId: Id } }, '../sla/slaCore.js': core,
+        '../sla/slaAnalytics.js': { ...analytics, summary: async () => ({}) },
+        '../../shared/errors/AppError.js': class extends Error {}, '../tickets/models/Ticket.js': Ticket,
+        '../tickets/models/TicketHistory.js': {}, '../users/models/User.js': User,
+        '../memberships/models/OrganizationMembership.js': { find: () => emptyQuery }, '../organization/models/System.js': {},
+        '../organization/models/Environment.js': {}, '../organization/models/SubEnvironment.js': {}, '../organization/models/Room.js': {},
+        '../../shared/auth/policy/constants.js': { ROLES: { ROOM_USER: 'ROOM_USER' } },
+        './centralUserSummaries.js': centralUserSummaries, './administrativeAudit.js': administrativeAudit,
+        './dashboardMetrics.js': require('../tamar-server/src/modules/analytics/dashboardMetrics.js'),
+        './dashboardSource.js': dashboardSource,
+        '../tickets/domain/ticketClosureActor.js': require('../tamar-server/src/modules/tickets/domain/ticketClosureActor.js'),
+        './dashboardExportDetails.js': {
+            loadExportSchema() { throw new Error('Export schema must not be read without includeExportDetails'); },
+            projectExportValues() { throw new Error('Export values must not be projected without includeExportDetails'); }
+        }
     };
-    const Service = mockedModule('tamar-server/src/services/analytics/AnalyticsService.js', deps);
+    const Service = mockedModule('tamar-server/src/modules/analytics/AnalyticsService.js', deps);
     const service = new Service({});
     service.resolveMatch = async () => ({ match: { currentRoomId: 'r1' }, access: {} });
     const result = await service.aggregate('u1');
@@ -150,7 +163,10 @@ test('workload projection counts valid breached open tickets in the existing fac
     assert.deepEqual(Array.from(userQueries[0]._id.$in), ['u1']);
     assert.equal(userQueries[0].isActive, true);
     assert.deepEqual(JSON.parse(JSON.stringify(result.workload)), [{ userId: 'u1', name: 'Authorized agent', total: 3, urgent: 2, slaBreached: 1 }]);
-    const stages = captured[0][1].$facet.workload;
+    const facetIndex = captured[0].findIndex(stage => stage.$facet);
+    assert.deepEqual(JSON.parse(JSON.stringify(captured[0].slice(1, facetIndex))),
+        JSON.parse(JSON.stringify(dashboardSource.sourceStages('all', { classify: true }))));
+    const stages = captured[0][facetIndex].$facet.workload;
     assert.equal(stages[0].$match.status, 'OPEN');
     const unique = stages.find(stage => stage.$set).$set.activeAssigneeIds;
     assert.deepEqual(Array.from(expr(unique, { activeAssigneeIds: ['u1', 'u1', 'u2'] })), ['u1', 'u2']);
@@ -159,18 +175,18 @@ test('workload projection counts valid breached open tickets in the existing fac
     for (const dueAt of [null, undefined, 'bad', new Date('2099-01-01')]) assert.equal(expr(expression, { sla: { enabled: true, dueAt } }), 0);
     assert.equal(expr(expression, { sla: { enabled: false, dueAt: new Date('2000-01-01') } }), 0);
     assert.equal(stages.find(stage => stage.$project).$project.slaBreached, 1);
-    assert.match(read('tamar-server/src/services/analytics/RoomWorkloadService.js'), /slaBreached:row\?\.slaBreached\|\|0/);
+    assert.match(read('tamar-server/src/modules/analytics/RoomWorkloadService.js'), /slaBreached:row\?\.slaBreached\|\|0/);
 });
 
 test('red and blue share one unchanged total width; urgent overlap is not added twice', async () => {
-    const { getWorkloadBarSegments: calc } = await load('src/features/dashboard/utils/dashboardWorkloadBar.js');
+    const { getWorkloadBarSegments: calc } = await load('tamar-front/src/features/dashboard/utils/dashboardWorkloadBar.js');
     const value = calc({ total: 4, urgent: 3, slaBreached: 1 }, 8);
     assert.deepEqual(value, { total: 4, breached: 1, regular: 3, width: 50, breachedPercent: 25, regularPercent: 75 });
     assert.equal(value.breached + value.regular, value.total);
     assert.equal(calc({ total: 1, slaBreached: 1 }, 100).width, 8);
 });
 test('workload bar clamps zero, all-breached, invalid and oversized counts', async () => {
-    const { getWorkloadBarSegments: calc } = await load('src/features/dashboard/utils/dashboardWorkloadBar.js');
+    const { getWorkloadBarSegments: calc } = await load('tamar-front/src/features/dashboard/utils/dashboardWorkloadBar.js');
     for (const row of [{ total: 0, slaBreached: 8 }, { total: -1 }, { total: 2, slaBreached: 3 }, { total: NaN }, { total: 2, slaBreached: Infinity }]) {
         const bar = calc(row, 5); assert.ok(bar.width >= 0 && bar.width <= 100);
         assert.ok(bar.breached >= 0 && bar.breached <= bar.total); assert.equal(bar.regular + bar.breached, bar.total);
@@ -178,7 +194,7 @@ test('workload bar clamps zero, all-breached, invalid and oversized counts', asy
     assert.equal(calc({ total: 2, slaBreached: 2 }, 2).regular, 0);
 });
 test('workload uses authoritative totals, only open unique drilldown tickets, and no 48-hour heuristic', async () => {
-    const { buildDashboardWorkloadPeople: build } = await load('src/features/dashboard/utils/dashboardDrilldown.js');
+    const { buildDashboardWorkloadPeople: build } = await load('tamar-front/src/features/dashboard/utils/dashboardDrilldown.js');
     const items = [
         { ticketId: '1', assignee: 'Agent A', status: 'open', priority: 'HIGH', sla: { status: 'breached' } },
         { ticketId: '1', assignee: 'Agent A', status: 'open', priority: 'HIGH', sla: { status: 'breached' } },
@@ -191,67 +207,67 @@ test('workload uses authoritative totals, only open unique drilldown tickets, an
     assert.equal(fallback.slaBreached, 1); assert.equal(fallback.urgent, 1);
 });
 test('zero-workload representative remains visible', async () => {
-    const { buildDashboardWorkloadPeople: build } = await load('src/features/dashboard/utils/dashboardDrilldown.js');
+    const { buildDashboardWorkloadPeople: build } = await load('tamar-front/src/features/dashboard/utils/dashboardDrilldown.js');
     assert.equal(build([{ userId: 'z', name: 'Agent Z', total: 0, slaBreached: 0 }], [])[0].total, 0);
 });
 test('selected monthly range renders inclusive real calendar labels without tickets', async () => {
-    const { createEmptyPeriodSeries: series } = await load('src/features/dashboard/utils/dashboardPeriodChart.js');
+    const { createEmptyPeriodSeries: series } = await load('tamar-front/src/features/dashboard/utils/dashboardPeriodChart.js');
     const data = series({ dateFrom: '2026-08-20', dateTo: '2026-10-01' }, now);
     assert.deepEqual(data.slice(0, 12).map(row => row.label), ['2026-08', '2026-09', '2026-10']);
     assert.ok(data.slice(0, 12).every(row => row.total === 0 && row.items.length === 0));
 });
 test('daily range handles leap day and end-inclusive paging', async () => {
-    const { createEmptyPeriodSeries: series } = await load('src/features/dashboard/utils/dashboardPeriodChart.js');
+    const { createEmptyPeriodSeries: series } = await load('tamar-front/src/features/dashboard/utils/dashboardPeriodChart.js');
     assert.deepEqual(series({ grouping: 'daily', dateFrom: '2028-02-28', dateTo: '2028-03-01' }, now).slice(0, 12).map(x => x.label), ['2028-02-28', '2028-02-29', '2028-03-01']);
     const range = series({ grouping: 'daily', dateFrom: '2026-09-01', dateTo: '2026-09-13' }, now);
     assert.equal(range.length, 13); assert.equal(range.slice(12, 24).length, 1);
 });
 test('monthly and daily fallback dates use Jerusalem, not the browser time zone', async () => {
-    const { createEmptyPeriodSeries: series } = await load('src/features/dashboard/utils/dashboardPeriodChart.js');
+    const { createEmptyPeriodSeries: series } = await load('tamar-front/src/features/dashboard/utils/dashboardPeriodChart.js');
     const ref = '2026-08-31T22:30:00Z';
     assert.equal(series({}, ref).slice(11, 12)[0].label, '2026-09');
     assert.equal(series({ grouping: 'daily' }, ref).slice(11, 12)[0].label, '2026-09-01');
 });
 test('weekly labels match existing UTC ISO weeks over the year boundary', async () => {
-    const { createEmptyPeriodSeries: series } = await load('src/features/dashboard/utils/dashboardPeriodChart.js');
+    const { createEmptyPeriodSeries: series } = await load('tamar-front/src/features/dashboard/utils/dashboardPeriodChart.js');
     assert.deepEqual(series({ grouping: 'weekly', dateFrom: '2026-12-28', dateTo: '2027-01-04' }, now).slice(0, 12).map(x => x.label), ['2026-W53', '2027-W1']);
     assert.equal(series({ grouping: 'weekly' }, '2026-09-13T22:30Z').slice(11, 12)[0].label, '2026-W37');
 });
 test('invalid/reversed ranges and empty categorical charts do not invent dates', async () => {
-    const { createEmptyPeriodSeries: series } = await load('src/features/dashboard/utils/dashboardPeriodChart.js');
+    const { createEmptyPeriodSeries: series } = await load('tamar-front/src/features/dashboard/utils/dashboardPeriodChart.js');
     for (const f of [{ dateFrom: '2026-02-30' }, { dateFrom: '2026-09-02', dateTo: '2026-09-01' }, { category: 'priority' }, { dateTo: 'bad' }]) assert.equal(series(f, now).length, 0);
 });
 test('broad date range is lazy and is not silently truncated', async () => {
-    const { createEmptyPeriodSeries: series } = await load('src/features/dashboard/utils/dashboardPeriodChart.js');
+    const { createEmptyPeriodSeries: series } = await load('tamar-front/src/features/dashboard/utils/dashboardPeriodChart.js');
     const all = series({ grouping: 'daily', dateFrom: '1900-01-01', dateTo: '2100-12-31' }, now);
     assert.ok(all.length > 73000); assert.equal(all.slice(all.length - 1, all.length)[0].label, '2100-12-31');
 });
 test('both truly empty and all-zero chart inputs use 0,2,4,6,8,10', async () => {
-    const { getBarChartScale: scale } = await load('src/features/dashboard/utils/dashboardPeriodChart.js');
+    const { getBarChartScale: scale } = await load('tamar-front/src/features/dashboard/utils/dashboardPeriodChart.js');
     for (const input of [[], [{ total: 0 }], [{ total: 0 }, { total: 0 }]]) {
         const value = scale(input); assert.ok(value.isEmpty); assert.equal(value.yAxisMax, 10);
         assert.deepEqual(value.yAxisSteps.map(x => Math.round(x * value.yAxisMax)), [10, 8, 6, 4, 2, 0]);
     }
 });
 test('nonempty chart preserves adaptive scale above ten and does not mutate data', async () => {
-    const { getBarChartScale: scale } = await load('src/features/dashboard/utils/dashboardPeriodChart.js');
+    const { getBarChartScale: scale } = await load('tamar-front/src/features/dashboard/utils/dashboardPeriodChart.js');
     const source = Object.freeze([Object.freeze({ label: 'A', total: 37, items: [] })]);
     const value = scale(source); assert.equal(value.yAxisMax, 40); assert.equal(value.isEmpty, false);
     assert.deepEqual(value.yAxisSteps, [1, .75, .5, .25, 0]); assert.equal(source[0].total, 37);
 });
 test('chart keeps axes/grid but has no zero-height phantom bar or clickable fake tickets', () => {
-    const source = read('src/features/dashboard/components/PeriodicBarChart.jsx');
+    const source = read('tamar-front/src/features/dashboard/components/PeriodicBarChart.jsx');
     assert.doesNotMatch(source, /dashboard-chart-empty-v4a/);
     assert.match(source, /if \(!item \|\| !\(Number\(item.total\) > 0\)\)/);
     for (const name of ['__axis', '__grid-line', '__labels', 'data-chart-empty']) assert.ok(source.includes(name));
-    const page = read('src/pages/DashboardPage/DashboardPage.jsx');
+    const page = read('tamar-front/src/pages/DashboardPage/DashboardPage.jsx');
     assert.match(page, /status === 'loading' \|\| status === 'idle'/); assert.match(page, /status === 'error'/);
-    assert.match(read('src/features/dashboard/components/ImmediateTreatmentPanel.jsx'), /עד שעתיים ליעד/);
+    assert.match(read('tamar-front/src/features/dashboard/components/ImmediateTreatmentPanel.jsx'), /עד שעתיים ליעד/);
 });
 
 // Fresh-snapshot reconciliation checks: authoritative display and JSX contracts.
 test('real dashboard uses only authorized backend workload rows and counts', async () => {
-    const { buildDashboardWorkloadPeople: build } = await load('src/features/dashboard/utils/dashboardDrilldown.js');
+    const { buildDashboardWorkloadPeople: build } = await load('tamar-front/src/features/dashboard/utils/dashboardDrilldown.js');
     const stalePage = [
         { id:'a', status:'open', assignee:'In-scope agent', priority:'HIGH', sla:{status:'breached'} },
         { id:'b', status:'open', assignee:'Not in authorized roster', priority:'HIGH', sla:{status:'breached'} }
@@ -260,10 +276,10 @@ test('real dashboard uses only authorized backend workload rows and counts', asy
     assert.equal(rows.length,1); assert.equal(rows[0].total,601);
     assert.equal(rows[0].urgent,203); assert.equal(rows[0].slaBreached,101);
     assert.deepEqual(build([],stalePage,{authoritative:true}),[]);
-    assert.match(read('src/pages/DashboardPage/DashboardPage.jsx'), /buildDashboardWorkloadPeople\(workloadRows, inquiries, \{ authoritative: true \}\)/);
+    assert.match(read('tamar-front/src/pages/DashboardPage/DashboardPage.jsx'), /buildDashboardWorkloadPeople\(workloadRows, inquiries, \{ authoritative: true \}\)/);
 });
 test('authoritative zero totals and breach counts are not replaced by stale client tickets',async()=>{
-    const {buildDashboardWorkloadPeople:build}=await load('src/features/dashboard/utils/dashboardDrilldown.js');
+    const {buildDashboardWorkloadPeople:build}=await load('tamar-front/src/features/dashboard/utils/dashboardDrilldown.js');
     const [row]=build([{userId:'a',name:'A',total:0,urgent:0,slaBreached:0}],
         [{id:'stale',assignee:'A',status:'open',priority:'HIGH',sla:{status:'breached'}}],{authoritative:true});
     assert.equal(row.total,0);assert.equal(row.urgent,0);assert.equal(row.slaBreached,0);
@@ -273,16 +289,28 @@ test('exactly two hours and one minute is excluded for time alone, but urgency s
     assert.equal(matches(ticket(2*HOUR+60000,{priority:'MEDIUM'}),core.requiresAttentionMatch(now)),true);
 });
 test('workload facet has no page limit; red count is a subset, not urgent-plus-breached',()=>{
-    const source=read('tamar-server/src/services/analytics/AnalyticsService.js');
+    const source=read('tamar-server/src/modules/analytics/AnalyticsService.js');
     const facet=source.slice(source.indexOf('                workload: ['),source.indexOf('                inquiries: ['));
     assert.doesNotMatch(facet,/\$limit|\$skip/);assert.match(facet,/slaBreached:/);
     assert.match(facet,/status: 'OPEN'/);assert.match(facet,/\$setUnion/);
     assert.ok(source.indexOf('{ $match: match }') < source.indexOf('                workload: ['));
-    assert.match(read('tamar-server/src/services/analytics/RoomWorkloadService.js'), /role:\{\$in:\['ROOM_USER','ROOM_MANAGER'\]\}/);
-    assert.match(source,/roomWorkload\(room, this.scopeResolver, \{now\}\)/);
+    assert.match(read('tamar-server/src/modules/analytics/RoomWorkloadService.js'), /role:\{\$in:\['ROOM_USER','ROOM_MANAGER'\]\}/);
+    assert.match(source,/roomWorkload\(room, this.scopeResolver, \{now, source: query\.source\}\)/);
 });
 
-const projectRequire = require('node:module').createRequire(path.join(root,'package.json'));
+test('SLA metrics and attention preserve source stages after the authorized scope match', () => {
+    for (const source of ['TAMAR', 'ITZI']) {
+        const stages = dashboardSource.sourceStages(source);
+        for (const pipeline of [analytics.metricPipeline({currentRoomId:'r1'}, {source}, now),
+            analytics.attentionPipeline({currentRoomId:'r1'}, {source}, now, {_id:1}, 1, 25)]) {
+            assert.ok(pipeline[0].$match);
+            assert.deepEqual(JSON.parse(JSON.stringify(pipeline.slice(1, 1 + stages.length))), JSON.parse(JSON.stringify(stages)));
+            assert.equal(pipeline.at(-1).$facet !== undefined, true);
+        }
+    }
+});
+
+const projectRequire = require('node:module').createRequire(path.join(root,'tamar-front/package.json'));
 function compiler() {
     for (const req of [projectRequire,require]) {
         try { const e=req('esbuild'); return (code,name)=>e.transformSync(code,{loader:name.endsWith('.jsx')?'jsx':'js',format:'cjs',target:'es2022',sourcefile:name,logLevel:'silent'}).code; } catch {}
@@ -316,7 +344,7 @@ function flatten(tree){if(!tree||typeof tree!=='object')return [];return [tree,.
 function text(tree){if(tree==null||typeof tree==='boolean')return '';if(typeof tree!=='object')return String(tree);return (tree.props?.children||[]).map(text).join(' ');}
 for(const expanded of [false,true]){
     test('workload rendered '+(expanded?'expanded':'normal')+' has no filter and a one-quarter red segment',()=>{
-        const Panel=component('src/features/dashboard/components/WorkloadPanel.jsx');
+        const Panel=component('tamar-front/src/features/dashboard/components/WorkloadPanel.jsx');
         const tree=Panel({rows:[{id:'a',name:'A',total:4,urgent:3,slaBreached:1}],expanded,slaFilter:createElement('select',{'data-unwanted':'filter'})});
         const nodes=flatten(tree);assert.equal(nodes.filter(n=>n.type==='select').length,0);
         const red=nodes.find(n=>n.props?.['data-workload-segment']==='breached');
@@ -326,13 +354,13 @@ for(const expanded of [false,true]){
         assert.ok(text(tree).includes('4'));assert.equal(tree.props['data-panel-expanded'],String(expanded));
     });
     test('attention rendered '+(expanded?'expanded':'normal')+' has no filter and explains the two-hour window',()=>{
-        const Panel=component('src/features/dashboard/components/ImmediateTreatmentPanel.jsx');
+        const Panel=component('tamar-front/src/features/dashboard/components/ImmediateTreatmentPanel.jsx');
         const tree=Panel({items:[],total:0,expanded,slaFilter:createElement('select',{})});
         assert.equal(flatten(tree).some(n=>n.type==='select'),false);
         assert.match(text(tree),/עד שעתיים ליעד/);assert.doesNotMatch(text(tree),/עד 6 שעות/);
     });
     test('empty chart rendered '+(expanded?'expanded':'normal')+' keeps axes/grid and real range labels without bars',()=>{
-        const Chart=component('src/features/dashboard/components/PeriodicBarChart.jsx');
+        const Chart=component('tamar-front/src/features/dashboard/components/PeriodicBarChart.jsx');
         const tree=Chart({data:[],filters:{category:'period',grouping:'daily',dateFrom:'2026-09-14',dateTo:'2026-09-15'},referenceDate:now,isExpanded:expanded,barsPerPage:12});
         const nodes=flatten(tree);
         assert.equal(tree.props['data-chart-empty'],'true');assert.equal(tree.props['data-expanded'],String(expanded));
@@ -344,7 +372,7 @@ for(const expanded of [false,true]){
         assert.equal(nodes.filter(n=>n.props?.className==='dashboard-chart-v4a__bar').length,0);
     });
     test('nonempty chart rendered '+(expanded?'expanded':'normal')+' scales above ten and preserves click callback',()=>{
-        const Chart=component('src/features/dashboard/components/PeriodicBarChart.jsx');let clicked;
+        const Chart=component('tamar-front/src/features/dashboard/components/PeriodicBarChart.jsx');let clicked;
         const item={label:'2026-09',total:37,items:[{id:'real'}]};
         const tree=Chart({data:[item],isExpanded:expanded,onBarClick:value=>{clicked=value;}});const nodes=flatten(tree);
         assert.equal(tree.props['data-chart-empty'],'false');
@@ -355,9 +383,9 @@ for(const expanded of [false,true]){
 }
 
 test('R13 one central threshold controls normal and expanded status independently of urgency and SLA',async()=>{
- const {WORKLOAD_BUSY_OPEN_TICKETS_THRESHOLD:threshold,isWorkloadBusy}=await load('src/features/dashboard/constants/dashboard.constants.js');
+ const {WORKLOAD_BUSY_OPEN_TICKETS_THRESHOLD:threshold,isWorkloadBusy}=await load('tamar-front/src/features/dashboard/constants/dashboard.constants.js');
  for(const count of [0,1,threshold])assert.equal(isWorkloadBusy(count),false);
  for(const count of [threshold+1,threshold+10])assert.equal(isWorkloadBusy(count),true);
- const Panel=component('src/features/dashboard/components/WorkloadPanel.jsx');
+ const Panel=component('tamar-front/src/features/dashboard/components/WorkloadPanel.jsx');
  for(const expanded of [false,true])for(const count of [0,1,threshold,threshold+1,threshold+10]){const tree=Panel({rows:[{userId:'u',name:'Agent',total:count,urgent:1,slaBreached:1}],expanded});const serialized=JSON.stringify(tree);assert.ok(serialized.includes(isWorkloadBusy(count)?'עמוס':'תקין'));assert.ok(serialized.includes(isWorkloadBusy(count)?'tamar-claude-status--warning':'tamar-claude-status--success'));}
 });

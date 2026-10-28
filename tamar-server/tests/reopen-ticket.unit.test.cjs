@@ -54,7 +54,7 @@ const TicketService = loadCommonJs(
     )
 );
 const { ROLES } = loadCommonJs(
-    path.join(__dirname, '../src/domain/access/constants.js')
+    path.join(__dirname, '../src/shared/auth/policy/constants.js')
 );
 
 const closedTicket = (overrides = {}) => ({
@@ -311,7 +311,7 @@ test('repository and route contracts clear all canonical closure fields', () => 
         'utf8'
     );
     const route = fs.readFileSync(
-        path.join(root, 'src/routes/tickets.routes.js'),
+        path.join(root, 'src/api/routes/tickets.routes.js'),
         'utf8'
     );
 

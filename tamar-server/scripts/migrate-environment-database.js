@@ -1,6 +1,6 @@
 'use strict';
 const {MongoClient}=require('mongoose').mongo;
-const {migrateEnvironmentDatabase}=require('../src/persistence/migration/environmentDatabase.js');
+const {migrateEnvironmentDatabase}=require('../src/infrastructure/database/migrations/environmentDatabase.js');
 async function main(){
  const args=Object.fromEntries(process.argv.slice(2).map(a=>{const i=a.indexOf('=');return i<0?[a.replace(/^--/,''),true]:[a.slice(2,i),a.slice(i+1)];}));
  const uri=process.env.TAMAR_ENV_MIGRATION_URI;

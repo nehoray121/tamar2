@@ -1,9 +1,9 @@
-const { sessionReads } = require('../../../services/authorization/sessionReads.js');
+const { sessionReads } = require('../../../infrastructure/database/sessionReads.js');
 const mongoose = require('mongoose');
 const TicketHistory = require('../models/TicketHistory.js');
 const { TICKET_HISTORY_EVENTS } = require('../domain/constants.js');
 const { ticketError } = require('../domain/errors.js');
-const { attachActorSummaries } = require('../../../services/analytics/centralUserSummaries.js');
+const { attachActorSummaries } = require('../../analytics/centralUserSummaries.js');
 
 class TicketHistoryRepository {
     async latestReopenByTicketIds(ticketIds, { session } = {}) {

@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
 const createApp = require('../src/app.js');
-const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const { ROLES, SCOPE_TYPES } = require('../src/shared/auth/policy/constants.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const { clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
 const { createTestConfig, createVerifier, initializeAuthKeys, signToken } = require('./helpers/authFixture.js');
 
@@ -63,8 +63,8 @@ const createBody = (fixture, overrides = {}) => ({
     subject: 'HTTP core ticket',
     description: 'Created through the authenticated HTTP route',
     priority: 'MEDIUM',
-    fieldValues: { channel: 'http' },
-    ...overrides
+    ...overrides,
+    fieldValues: require('./helpers/ticketCustomerFields.js')(overrides.fieldValues === undefined ? { channel: 'http' } : overrides.fieldValues)
 });
 
 before(async () => {
@@ -196,14 +196,14 @@ test('history route is paginated and returns only safe immutable business events
 });
 
 test('R11 real HTTP validates typed values, persists arrays and preserves historical answers', async () => {
-    const Setting=require('../src/models/OrganizationSetting.js');
+    const Setting=require('../src/modules/settings/models/OrganizationSetting.js');
     const f=await createFixture();
     await Setting.create({scopeType:'ROOM',scopeId:f.room._id,namespace:'room-settings',systemId:f.system._id,environmentId:f.environment._id,subEnvironmentId:f.subEnvironment._id,roomId:f.room._id,version:1,updatedBy:f.user._id,value:{fields:[{id:'time-test',type:'time',name:'Time',required:true},{id:'checks-test',type:'checkboxes',name:'Checks',options:['A, comma','B','C'],required:true}]}});
     const send=fieldValues=>requestJson('/api/tickets',{token:f.token,method:'POST',body:createBody(f,{fieldValues})});
     for(const time of ['24:00','8:00','08:00:00','2026-01-01T08:00',false,''])assert.equal((await send({'time-test':time,'checks-test':['B']})).response.status,400);
     for(const checks of [false,'B',[],['UNKNOWN']])assert.equal((await send({'time-test':'08:00','checks-test':checks})).response.status,400);
     const created=await send({'time-test':'00:00','checks-test':['C','A, comma','C']});assert.equal(created.response.status,201,JSON.stringify(created.body));
-    const id=created.body.data.id;assert.deepEqual(created.body.data.fieldValues,{'time-test':'00:00','checks-test':['A, comma','C']});
+    const id=created.body.data.id;assert.deepEqual(created.body.data.fieldValues,require('./helpers/ticketCustomerFields.js')({'time-test':'00:00','checks-test':['A, comma','C']}));
     const fresh=await requestJson('/api/tickets/'+id,{token:f.token});assert.deepEqual(fresh.body.data.fieldValues,created.body.data.fieldValues);
     const edited=await requestJson('/api/tickets/'+id,{token:f.token,method:'PATCH',headers:{'If-Match':String(fresh.body.data.version)},body:{fieldValues:{'time-test':'23:59','checks-test':['B']}}});
     assert.equal(edited.response.status,200,JSON.stringify(edited.body));assert.equal(edited.body.data.fieldValues['time-test'],'23:59');

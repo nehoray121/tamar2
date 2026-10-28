@@ -50,7 +50,7 @@ AccessRequestRepository ו־AccessRequestService אינם משלימים snapsho
 
 `PersonalNumberService.protect` כבר לא היה בחוזה הבסיס הפעיל; כעת הוסרה גם שכבת התאימות שנותרה סביבו. `PersonalNumberService` מבצע נרמול, מיסוך וחתימת חדר realtime בלבד. ‏`IDENTITY_LOOKUP_HMAC_KEY` הוחלף בתצורה הפעילה ב־`IDENTITY_SIGNING_KEY`, בהתאם לתפקידו שנותר. לא נכתב dual-write.
 
-הכלי `src/migrations/personalNumberMigration.js` הועבר ל־`tamar-server/migrations/personalNumberMigration.js`; נוסף לידו `relatedIdentityCleanup.js`. רק פקודת ההסבה המפורשת והבדיקות טוענות אותם. התחלה, login, יצירת משתמש, חיפוש ואישור בקשה אינם טוענים כלי הסבה.
+הכלי `tamar-front/src/migrations/personalNumberMigration.js` הועבר ל־`tamar-server/migrations/personalNumberMigration.js`; נוסף לידו `relatedIdentityCleanup.js`. רק פקודת ההסבה המפורשת והבדיקות טוענות אותם. התחלה, login, יצירת משתמש, חיפוש ואישור בקשה אינם טוענים כלי הסבה.
 
 ## 4. כל ההפניות שנותרו וסיווג HMAC
 
@@ -145,7 +145,7 @@ revocation מבוסס provider/subject בלבד. הטוקן המקומי נוש�
 
 ### Known pre-existing unrelated failures
 
-קובץ הבדיקות הוא `tests/settings-dashboard-ui.v1.test.cjs`. ה־SHA-256 שלו זהה בבסיס, במועמד ובעץ העבודה: `c393ba421d91a939d5fe4d30150113e55d0385dc0675f2ec25b4f5ed15e66f7d`.
+קובץ הבדיקות הוא `tamar-front/tests/settings-dashboard-ui.v1.test.cjs`. ה־SHA-256 שלו זהה בבסיס, במועמד ובעץ העבודה: `c393ba421d91a939d5fe4d30150113e55d0385dc0675f2ec25b4f5ed15e66f7d`.
 
 | היקף | בסיס לפני שינויי הזהות | מועמד סופי |
 |---|---|---|
@@ -204,8 +204,8 @@ revocation מבוסס provider/subject בלבד. הטוקן המקומי נוש�
 | MODIFIED | `e2e/system-e2e/runtime.cjs` |
 | MODIFIED | `e2e/user-management-delete-create/runtime.cjs` |
 | MODIFIED | `scripts/dev-tamar.cjs` |
-| MODIFIED | `src/features/inquiries/__tests__/fieldInputAudit.test.js` |
-| MODIFIED | `src/features/users/api/userManagementErrors.js` |
+| MODIFIED | `tamar-front/src/features/inquiries/__tests__/fieldInputAudit.test.js` |
+| MODIFIED | `tamar-front/src/features/users/api/userManagementErrors.js` |
 | MODIFIED | `tamar-server/README.md` |
 | MODIFIED | `tamar-server/docs/identity-data-protection.md` |
 | MODIFIED | `tamar-server/scripts/local-auth/seed.js` |

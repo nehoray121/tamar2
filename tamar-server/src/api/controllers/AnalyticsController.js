@@ -1,0 +1,102 @@
+const AppError = require('../../shared/errors/AppError.js');
+const { assertExactKeys, optionalObjectId, requireString, parsePositiveInteger } = require('../../shared/validation/strictValidation.js');
+
+const { parseSlaFilter } = require('../../modules/sla/slaCore.js');
+
+// tamar-dashboard-group-field-query:v1
+const parseGroupField = (value) => {
+    if (value === undefined) return undefined;
+    const field = requireString(value, 'groupField', { maxLength: 128 });
+    if (!/^[A-Za-z0-9_-]+$/u.test(field)) {
+        throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'groupField is invalid' });
+    }
+    return field;
+};
+
+const parseDate = (value, field, endOfDay = false) => {
+    if (!value) return undefined;
+    if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) {
+        throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: `${field} must use YYYY-MM-DD` });
+    }
+    const date = new Date(`${value}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`);
+    if (Number.isNaN(date.getTime())) throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: `${field} is invalid` });
+    return date;
+};
+
+const parseQuery = (query) => {
+    assertExactKeys(query, ['systemId', 'environmentId', 'subEnvironmentId', 'roomId', 'assigneeId', 'groupField', 'dateFrom', 'dateTo', 'grouping', 'slaStatus', 'source', 'includeExportDetails'], 'query');
+    if (query.source !== undefined && !['all', 'TAMAR', 'ITZI'].includes(query.source)) {
+        throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'source is invalid' });
+    }
+    if (query.includeExportDetails !== undefined && !['true', 'false'].includes(query.includeExportDetails)) {
+        throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'includeExportDetails must be true or false' });
+    }
+    const grouping = query.grouping || 'monthly';
+    if (!['daily', 'weekly', 'monthly'].includes(grouping)) {
+        throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'grouping is invalid' });
+    }
+    const parsed = {
+        systemId: optionalObjectId(query.systemId, 'systemId'),
+        environmentId: optionalObjectId(query.environmentId, 'environmentId'),
+        subEnvironmentId: optionalObjectId(query.subEnvironmentId, 'subEnvironmentId'),
+        roomId: optionalObjectId(query.roomId, 'roomId'),
+        assigneeId: optionalObjectId(query.assigneeId, 'assigneeId'),
+        groupField: parseGroupField(query.groupField),
+        dateFrom: parseDate(query.dateFrom, 'dateFrom'),
+        dateTo: parseDate(query.dateTo, 'dateTo', true),
+        grouping,
+        source: query.source || 'all',
+        includeExportDetails: query.includeExportDetails === 'true',
+        slaStatus: parseSlaFilter(query.slaStatus)
+    };
+    if (parsed.dateFrom && parsed.dateTo && parsed.dateFrom > parsed.dateTo) {
+        throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'dateFrom cannot be later than dateTo' });
+    }
+    return parsed;
+};
+
+function createAnalyticsController({ analyticsService }) {
+    return {
+        dashboard: async (request, response) => {
+            const accept = String(request.get?.('Accept') || request.headers?.accept || '');
+            const exportDetails = /(?:^|[;,]\s*)tamar-export-details=1(?:\s*[;,]|\s*$)/i.test(accept);
+            const data = await analyticsService.aggregate(request.user._id, parseQuery({
+                ...request.query,
+                ...(exportDetails ? { includeExportDetails: 'true' } : {})
+            }));
+            response.setHeader('Cache-Control', 'no-store');
+            response.json({ success: true, data });
+        },
+
+        kpiItems: async (request, response) => {
+            const { selection, page, limit, evaluatedAt, search, ...scopeQuery } = request.query;
+            const at = evaluatedAt === undefined ? undefined : new Date(evaluatedAt);
+            if (evaluatedAt !== undefined && (typeof evaluatedAt !== 'string' || !Number.isFinite(at.getTime()))) {
+                throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'evaluatedAt must be a timestamp' });
+            }
+            const data = await analyticsService.kpiDrilldown(request.user._id, parseQuery(scopeQuery),
+                requireString(selection, 'selection', { maxLength: 40 }),
+                parsePositiveInteger(page, 'page', 1, 100000), parsePositiveInteger(limit, 'limit', 25, 100), at,
+                search === undefined ? '' : requireString(search, 'search', { maxLength: 200 }));
+            response.setHeader('Cache-Control', 'no-store');
+            response.json({ success: true, data });
+        },
+
+        slaItems: async (request, response) => {
+            const { selection, page, limit, ...scopeQuery } = request.query;
+            const data = await analyticsService.slaDrilldown(request.user._id, parseQuery(scopeQuery), selection,
+                parsePositiveInteger(page, 'page', 1, 100000), parsePositiveInteger(limit, 'limit', 25, 100));
+            response.setHeader('Cache-Control', 'no-store');
+            response.json({ success: true, data });
+        },
+
+        controlCenter: async (request, response) => {
+            const data = await analyticsService.controlCenter(request.user._id, parseQuery(request.query));
+            response.setHeader('Cache-Control', 'no-store');
+            response.json({ success: true, data });
+        }
+    };
+}
+
+module.exports = createAnalyticsController;
+module.exports.parseQuery = parseQuery;

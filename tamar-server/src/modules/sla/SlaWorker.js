@@ -2,7 +2,7 @@
 const { randomUUID } = require('node:crypto');
 const mongoose = require('mongoose');
 const Ticket = require('../tickets/models/Ticket.js');
-const MongoTransactionRunner = require('../tickets/services/MongoTransactionRunner.js');
+const MongoTransactionRunner = require('../../infrastructure/database/MongoTransactionRunner.js');
 const { SlaRuntime, SlaEvent } = require('./slaSchemas.js');
 const { INTERVAL_MS, WARNING_MS, hash, asDate } = require('./slaCore.js');
 const RUNTIME_ID = 'sla-worker-v1';
@@ -33,7 +33,7 @@ class SlaWorker {
     async models() {
         if (!this.environmentId) throw new Error('SLA environment task context is required');
         if (!this.modelPromise) {
-            const { modelForEnvironment } = require('../../persistence/modelFactory.js');
+            const { modelForEnvironment } = require('../../infrastructure/database/modelFactory.js');
             this.modelPromise = Promise.all([
                 modelForEnvironment('Ticket', this.environmentId),
                 modelForEnvironment('TamarSlaRuntime', this.environmentId),
@@ -46,9 +46,9 @@ class SlaWorker {
         if (this.busy) return { skipped: 'in_process' };
         this.busy = true;
         try {
-            const { withDatabaseContext } = require('../../persistence/modelFactory.js');
+            const { withDatabaseContext } = require('../../infrastructure/database/modelFactory.js');
             const environments = await withDatabaseContext({ systemTask: 'SLA_WORKER' }, () =>
-                require('../../models/Environment.js').find({ provisioningState: 'READY' }).select('_id').lean().exec());
+                require('../organization/models/Environment.js').find({ provisioningState: 'READY' }).select('_id').lean().exec());
             const outcomes = [];
             for (const environment of environments) {
                 if (this.cancelRequested) break;
@@ -139,19 +139,21 @@ class SlaWorker {
             const backlog = Boolean(await Ticket.exists({ status: 'OPEN', 'sla.enabled': true,
                 'sla.nextCheckAt': { $type: 'date', $lte: now } }).maxTimeMS(5000));
             const finished = this.clock();
+            const nextRunAt = new Date(Math.max(now.getTime() + INTERVAL_MS, finished.getTime()));
             await SlaRuntime.updateOne({ _id: RUNTIME_ID, owner: this.owner }, { $set: {
-                owner: null, leaseUntil: new Date(0), nextRunAt: new Date(Math.max(now.getTime() + INTERVAL_MS, finished.getTime())),
+                owner: null, leaseUntil: new Date(0), nextRunAt,
                 lastSuccessAt: finished, processed, backlog, errorCode: null
             } }).exec();
             this.logger?.info('sla.cycle.completed', { processed, backlog, durationMs: Date.now() - began });
-            return { processed, backlog };
+            return { processed, backlog, nextRunAt };
         } catch (error) {
             this.logger?.error('sla.cycle.failed', { error });
+            const nextRunAt = new Date(this.clock().getTime() + INTERVAL_MS);
             if (claimed) await SlaRuntime.updateOne({ _id: RUNTIME_ID, owner: this.owner }, { $set: {
-                owner: null, leaseUntil: new Date(0), nextRunAt: new Date(this.clock().getTime() + INTERVAL_MS),
+                owner: null, leaseUntil: new Date(0), nextRunAt,
                 lastFailureAt: this.clock(), errorCode: String(error.code || error.name || 'SLA_WORKER_FAILED').slice(0, 100)
             } }).exec().catch(() => {});
-            return { failed: true };
+            return { failed: true, nextRunAt };
         } finally { this.busy = false; }
     }
     start() {
@@ -163,9 +165,9 @@ class SlaWorker {
                 if (this.stopped || this.busy) return;
                 this.busy = true;
                 try {
-                    const { withDatabaseContext } = require('../../persistence/modelFactory.js');
+                    const { withDatabaseContext } = require('../../infrastructure/database/modelFactory.js');
                     const environments = await withDatabaseContext({ systemTask: 'SLA_WORKER' }, () =>
-                        require('../../models/Environment.js').find({ provisioningState: 'READY' }).select('_id').lean().exec());
+                        require('../organization/models/Environment.js').find({ provisioningState: 'READY' }).select('_id').lean().exec());
                     const ready = new Set(environments.map(environment => String(environment._id)));
                     for (const [id, worker] of this.environmentWorkers) {
                         if (ready.has(id)) continue;
@@ -199,11 +201,18 @@ class SlaWorker {
             const started = Date.now();
             const work = () => this.stopped ? { skipped: 'stopped' } : this.runOnce({ startup });
             this.inFlight = this.gate ? this.gate.run(work) : work();
-            try { await this.inFlight; }
+            let result;
+            try { result = await this.inFlight; }
             catch (error) { this.logger?.error('sla.environment.cycle.failed', { error, environmentId: this.environmentId }); }
             finally { this.inFlight = null; }
             if (!this.stopped) {
-                this.timer = setTimeout(() => void cycle(false), Math.max(0, INTERVAL_MS - (Date.now() - started)));
+                // Model initialization/queueing can delay the persisted claim.
+                // Waking relative to the earlier outer start can miss nextRunAt
+                // by milliseconds, skip the claim, and defer a whole interval.
+                const deadline = asDate(result?.nextRunAt);
+                const delay = deadline ? deadline.getTime() - this.clock().getTime()
+                    : INTERVAL_MS - (Date.now() - started);
+                this.timer = setTimeout(() => void cycle(false), Math.max(0, delay));
                 this.timer.unref?.();
             }
         };

@@ -3,13 +3,14 @@ const mongoose = require('mongoose');
 const Ticket = require('../tickets/models/Ticket.js');
 const { SlaPolicy } = require('./slaSchemas.js');
 const core = require('./slaCore.js');
+const { sourceStages } = require('../analytics/dashboardSource.js');
 const row = facet => facet?.[0]?.count || 0;
 function metricPipeline(scopeMatch, query, now) {
     const closedPeriod = query.dateFrom || query.dateTo ? { closedAt: {
         ...(query.dateFrom ? { $gte: query.dateFrom } : {}), ...(query.dateTo ? { $lte: query.dateTo } : {})
     } } : {};
     const closed = extra => [{ $match: { $and: [{ status: 'CLOSED' }, closedPeriod, extra] } }, { $count: 'count' }];
-    return [{ $match: scopeMatch }, { $facet: {
+    return [{ $match: scopeMatch }, ...sourceStages(query.source), { $facet: {
         breached: [{ $match: core.slaMatch('breached', now) }, { $count: 'count' }],
         near: [{ $match: core.slaMatch('near', now) }, { $count: 'count' }],
         within: [{ $match: core.slaMatch('within', now) }, { $count: 'count' }],
@@ -49,6 +50,7 @@ function drilldownMatch(scopeMatch, query, selection, now) {
 
 function attentionPipeline(scopeMatch, query, now, projection, page, limit) {
     return [ { $match: drilldownMatch(scopeMatch, query, 'attention', now) },
+        ...sourceStages(query.source),
         { $set: { __slaRank: { $cond: [
             { $and: [{ $eq: ['$sla.enabled', true] }, { $eq: [{ $type: '$sla.dueAt' }, 'date'] }, { $lt: ['$sla.dueAt', now] }] }, 0,
             { $cond: [{ $and: [{ $eq: ['$sla.enabled', true] }, { $eq: [{ $type: '$sla.dueAt' }, 'date'] }, { $lte: ['$sla.dueAt', new Date(now.getTime() + core.ATTENTION_MS)] }] }, 1, 2] }

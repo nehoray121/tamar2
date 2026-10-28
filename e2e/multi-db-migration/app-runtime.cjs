@@ -78,7 +78,7 @@ async function processControl() {
                 }
                 start('backend', process.execPath, ['tamar-server/src/server.js'], appEnv);
                 await waitHttp(`http://127.0.0.1:${ports.backend}/api/health`);
-                start('frontend', process.execPath, [path.join(root,'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(ports.frontend), '--strictPort'], frontendEnv);
+                start('frontend', process.execPath, [path.join(root,'tamar-front/node_modules/vite/bin/vite.js'), path.join(appRoot, 'tamar-front'), '--host', '127.0.0.1', '--port', String(ports.frontend), '--strictPort'], frontendEnv);
                 await waitHttp(`http://127.0.0.1:${ports.frontend}`);
                 const after = {};
                 for (const name of Object.keys(before)) after[name] = await readDb().collection(name).countDocuments();
@@ -132,7 +132,7 @@ async function main() {
     const buildPath = path.join(audit.output, 'results/build.json');
     const build = fs.existsSync(buildPath) ? JSON.parse(fs.readFileSync(buildPath)) : null;
     if (build?.status !== 'PASS' || build.code !== 0 || path.resolve(build.command.cwd) !== path.resolve(appRoot)
-        || !fs.existsSync(path.join(appRoot, 'dist/index.html'))) {
+        || !fs.existsSync(path.join(appRoot, 'tamar-front/dist/index.html'))) {
         throw Error('A successful production build of this candidate is required before runtime startup');
     }
     await Promise.all(Object.values(ports).map(assertPortFree));
@@ -171,7 +171,7 @@ async function main() {
     }, null, 2));
     const origin = `http://127.0.0.1:${ports.frontend}`;
     const auth = `http://127.0.0.1:${ports.auth}`;
-    const env = { ...process.env, NODE_PATH: [path.join(root,'tamar-server/node_modules'),path.join(root,'node_modules')].join(path.delimiter), NODE_ENV: 'development', PORT: String(ports.backend), CLIENT_ORIGINS: `${origin},http://127.0.0.1:${ports.preview}`,
+    const env = { ...process.env, NODE_PATH: [path.join(root,'tamar-server/node_modules'),path.join(root,'tamar-front/node_modules'),path.join(root,'node_modules')].join(path.delimiter), NODE_ENV: 'development', PORT: String(ports.backend), CLIENT_ORIGINS: `${origin},http://127.0.0.1:${ports.preview}`,
         MONGODB_URI: uri, MONGODB_DATABASE: 'tamar_management', LOG_LEVEL: 'error', AUTH_MODE: 'access_token',
         TAMAR_AUTH_MODE: 'local-personal-number', SSO_ISSUER: `${auth}/`, SSO_AUDIENCE: 'api://tamar-local-development',
         SSO_JWKS_URI: `${auth}/.well-known/jwks.json`, SSO_PROVIDER_KEY: 'local-development', SSO_ALLOWED_ALGORITHMS: 'RS256',
@@ -213,7 +213,7 @@ async function main() {
     frontendEnv = {
         ...env, VITE_API_PROXY_TARGET: `http://127.0.0.1:${ports.backend}`, VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN: 'true', VITE_TAMAR_LOCAL_AUTH_URL: auth
     };
-    start('frontend', process.execPath, [path.join(root,'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(ports.frontend), '--strictPort'], frontendEnv);
+    start('frontend', process.execPath, [path.join(root,'tamar-front/node_modules/vite/bin/vite.js'), path.join(appRoot, 'tamar-front'), '--host', '127.0.0.1', '--port', String(ports.frontend), '--strictPort'], frontendEnv);
     await waitHttp(origin);
     // HTTP 200 for index.html precedes Vite's cold module transformation. Gate
     // readiness on the actual login UI once, before any acceptance scenario.
@@ -232,7 +232,7 @@ async function main() {
     // JOURNEY-03 exercises the built app with the supported host auth adapter.
     // Own its preview process and verify both static serving and the real API
     // proxy before publishing runtime readiness or starting browser acceptance.
-    start('preview', process.execPath, [path.join(root,'node_modules/vite/bin/vite.js'), 'preview', '--host', '127.0.0.1', '--port', String(ports.preview), '--strictPort'], {
+    start('preview', process.execPath, [path.join(root,'tamar-front/node_modules/vite/bin/vite.js'), 'preview', path.join(appRoot, 'tamar-front'), '--host', '127.0.0.1', '--port', String(ports.preview), '--strictPort'], {
         ...env, NODE_ENV: 'production', VITE_API_PROXY_TARGET: `http://127.0.0.1:${ports.backend}`, VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN: 'false'
     });
     await waitHttp(`http://127.0.0.1:${ports.preview}`);

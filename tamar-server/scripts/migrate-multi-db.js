@@ -2,7 +2,7 @@
 
 const fs = require('node:fs/promises');
 const { MongoClient } = require('mongoose').mongo;
-const { runMigration, validateOptions } = require('../src/persistence/migration/engine.js');
+const { runMigration, validateOptions } = require('../src/infrastructure/database/migrations/engine.js');
 
 const value = (args, name) => args.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 const invalid = code => Object.assign(new Error(code), { code });
@@ -21,7 +21,7 @@ function parseArguments(args, env = process.env) {
 
 async function main(args = process.argv.slice(2), env = process.env) {
     const { uri, options, output } = parseArguments(args, env);
-    const topology = require('../src/persistence/topology.js');
+    const topology = require('../src/infrastructure/database/topology.js');
     const client = new MongoClient(uri, { serverSelectionTimeoutMS: 8000, connectTimeoutMS: 8000, maxPoolSize: 4, retryWrites: true });
     let interrupted = false;
     const stop = () => { interrupted = true; };

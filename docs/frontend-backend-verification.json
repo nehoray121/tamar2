@@ -1,0 +1,130 @@
+{
+  "date": "2026-10-22",
+  "frontend": {
+    "total": 705,
+    "passed": 702,
+    "failed": 3,
+    "allFailuresReproducedBefore": true
+  },
+  "shared": {
+    "total": 96,
+    "passed": 96,
+    "failed": 0,
+    "cleanRootInstall": true
+  },
+  "backend": {
+    "total": 1051,
+    "passed": 1015,
+    "failed": 27,
+    "skipped": 9,
+    "failingLocations": [
+      "tests\\customer-notification-integration.test.js:305:1",
+      "tests\\customer-notification-storage-review.test.js:154:1",
+      "tests\\customer-notification-storage-review.test.js:160:1",
+      "tests\\customer-notification-storage-review.test.js:180:1",
+      "tests\\customer-notification-storage-review.test.js:190:1",
+      "tests\\customer-notification-storage-review.test.js:209:1",
+      "tests\\customer-notification-unknown-review.test.js:117:1",
+      "tests\\customer-notification-unknown-review.test.js:144:1",
+      "tests\\customer-notification-unknown-review.test.js:168:1",
+      "tests\\customer-notification-unknown-review.test.js:177:1",
+      "tests\\customer-notification-unknown-review.test.js:66:1",
+      "tests\\customer-notification-unknown-review.test.js:78:1",
+      "tests\\customer-notification-unknown-review.test.js:95:1",
+      "tests\\global-admin-authorization.unit.test.cjs:215:1",
+      "tests\\node20-runtime.test.cjs:111:1",
+      "tests\\node20-runtime.test.cjs:131:1",
+      "tests\\node20-runtime.test.cjs:148:1",
+      "tests\\node20-runtime.test.cjs:169:1",
+      "tests\\node20-runtime.test.cjs:182:1",
+      "tests\\node20-runtime.test.cjs:194:1",
+      "tests\\node20-runtime.test.cjs:200:1",
+      "tests\\node20-runtime.test.cjs:63:1",
+      "tests\\node20-runtime.test.cjs:80:1",
+      "tests\\node20-runtime.test.cjs:95:1",
+      "tests\\node20-runtime.test.cjs:99:1",
+      "tests\\organization-hierarchy-http.integration.test.js:171:1",
+      "tests\\organization-hierarchy-http.integration.test.js:405:1"
+    ],
+    "baselineFailingLocationsMatch": true
+  },
+  "browser": {
+    "checks": [
+      "Real login, hierarchy and dashboard",
+      "Inquiry created through UI and read back from backend",
+      "Dashboard KPI drilldown opens persisted inquiry details",
+      "Inquiry editing through UI and authoritative API readback",
+      "System settings screen and general tab load",
+      "Open/history boards, My Tasks, dashboard and control center navigation",
+      "Settings persist after full browser reload, verified by fresh API read",
+      "All four settings tabs render; saved template shown after reload",
+      "Independent room-user login and server-side settings write denial (403)",
+      "WebSocket transports actual ticket/settings invalidations; no page/import/asset errors"
+    ],
+    "pageErrors": [],
+    "failedAssets": [],
+    "socketEvents": [
+      "ticket:created",
+      "dashboard:invalidate",
+      "ticket:history:created",
+      "dashboard:invalidate",
+      "ticket:updated",
+      "dashboard:invalidate",
+      "ticket:history:created",
+      "dashboard:invalidate",
+      "settings:updated"
+    ]
+  },
+  "playwright": {
+    "fieldTypesPassed": 1,
+    "legacyParentValueCasesFailed": 2,
+    "legacyFailuresReproducedBefore": true
+  },
+  "build": [
+    {
+      "file": "assets/dashboardWorkbook-4aOvuOno.js",
+      "sha256": "2e0a6ecd349e4e5714e3811a5975bc2ea204ada12c9c653ff6fedb75fdeb0ed8",
+      "identicalToBefore": true
+    },
+    {
+      "file": "assets/index---ZTAfZb.css",
+      "sha256": "1c72cb82e140a796ad3b0ca760180045b809ef5916831604ee7b71cf4ae6d9d4",
+      "identicalToBefore": true
+    },
+    {
+      "file": "assets/index-B80YXRPZ.js",
+      "sha256": "fc02dc023646fe91841935ace5e87bb6def086c72b9cd902ffe38c1d4f10637a",
+      "identicalToBefore": true
+    },
+    {
+      "file": "index.html",
+      "sha256": "7f6b608215408929dcf577f40ed19778d6324975050e59ecb5cd5935c3c3317b",
+      "identicalToBefore": true
+    }
+  ],
+  "freshTerminal": [
+    {
+      "script": "dev:front",
+      "port": 39529,
+      "http": true,
+      "apiProxy": true,
+      "spaFallback": true,
+      "assets": 0
+    },
+    {
+      "script": "preview",
+      "port": 39530,
+      "http": true,
+      "apiProxy": true,
+      "spaFallback": true,
+      "assets": 2
+    }
+  ],
+  "integrity": {
+    "missing": [],
+    "runtimeChanged": [],
+    "dependencyVersionChanges": [],
+    "syntaxErrors": []
+  },
+  "evidenceDirectory": "C:/Users/nehor/AppData/Local/Tamar/FrontMigration/2026-10-22T17-38-20-978Z"
+}

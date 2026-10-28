@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { canManage } = require('../src/services/users/UserDeletionService.js');
+const { canManage } = require('../src/modules/users/services/UserDeletionService.js');
 const row = (role, systemId = 's1', environmentId = 'e1', subEnvironmentId = 'se1', roomId = 'r1') => ({ role, systemId, environmentId, subEnvironmentId, roomId });
-const access = (...memberships) => ({ memberships });
+const access = (...memberships) => ({ isActive: true, global: false, memberships });
 
 test('independent deletion authorization: system authority does not cross systems', () => {
   assert.equal(canManage(access(row('SUPER_ADMIN')), row('ROOM_USER')), true);

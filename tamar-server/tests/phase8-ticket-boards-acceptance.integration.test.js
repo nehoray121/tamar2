@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
 const TicketBoardCategory = require('../src/modules/tickets/boards/models/TicketBoardCategory.js');
 const TicketBoardItemState = require('../src/modules/tickets/boards/models/TicketBoardItemState.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const {
     clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase
 } = require('./helpers/testDatabase.js');
@@ -175,6 +175,7 @@ test('duplicate creation is concurrency-safe and archived references remain remo
         roomId: String(data.rooms.a._id),
         subject: 'Archived category assignment target',
         description: 'Archived categories cannot be newly assigned',
+        fieldValues: require('./helpers/ticketCustomerFields.js')(),
         priority: 'LOW'
     });
     await assert.rejects(

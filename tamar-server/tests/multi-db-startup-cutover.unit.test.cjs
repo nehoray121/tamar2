@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const databaseFile = path.resolve(__dirname, '../src/config/database.js');
+const databaseFile = path.resolve(__dirname, '../src/infrastructure/database/database.js');
 const clone = value => value == null ? value : structuredClone(value);
 const scalar = value => value instanceof Date ? +value : value;
 function matches(record, filter) {
@@ -73,7 +73,7 @@ function startupFixture(initialMarker, { raceBeforeAcceptance } = {}) {
         require(name) {
             if (name === 'mongoose') return mongoose;
             if (name === './requiredIndexes.js') return { async ensureRequiredIndexes() { calls.push('indexes.ensure'); } };
-            if (name === '../persistence/modelFactory.js') return factory;
+            if (name === './modelFactory.js') return factory;
             throw Error('Unexpected startup dependency: ' + name);
         }
     }, { filename: databaseFile });

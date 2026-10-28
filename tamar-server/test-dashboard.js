@@ -1,8 +1,8 @@
 const createApp = require('./src/app.js');
 const { loadEnvironment } = require('./src/config/env.js');
 const { createLogger } = require('./src/config/logger.js');
-const createServiceContainer = require('./src/services/createServiceContainer.js');
-const { connectToDatabase, disconnectFromDatabase } = require('./src/config/database.js');
+const createServiceContainer = require('./src/infrastructure/bootstrap/createServiceContainer.js');
+const { connectToDatabase, disconnectFromDatabase } = require('./src/infrastructure/database/database.js');
 const request = require('supertest');
 
 async function run() {

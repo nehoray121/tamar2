@@ -1,6 +1,6 @@
-const { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } = require('jose');
-const AccessTokenVerifier = require('../../src/auth/AccessTokenVerifier.js');
-const PersonalNumberService = require('../../src/auth/PersonalNumberService.js');
+let createLocalJWKSet, exportJWK, generateKeyPair, SignJWT;
+const AccessTokenVerifier = require('../../src/shared/auth/AccessTokenVerifier.js');
+const PersonalNumberService = require('../../src/shared/auth/PersonalNumberService.js');
 
 const ISSUER = 'https://sso.test.example/';
 const AUDIENCE = 'api://tamar-test';
@@ -19,6 +19,7 @@ const initializeAuthKeys = async () => {
     if (keys) return keys;
     if (!keyInitialization) {
         keyInitialization = (async () => {
+            ({ createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } = await import('jose'));
             const primary = await generateKeyPair('RS256', { extractable: true });
             const alternate = await generateKeyPair('RS256', { extractable: true });
             const publicJwk = await exportJWK(primary.publicKey);

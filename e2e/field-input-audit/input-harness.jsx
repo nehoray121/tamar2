@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import SystemFieldsCard from '../../src/features/inquiries/components/SystemFieldsCard.jsx';
-import { DynamicField } from '../../src/features/inquiries/components/RoomFieldsCard.jsx';
-import InquiryFormField from '../../src/features/inquiries/layout/InquiryFormField.jsx';
-import { LocalDevelopmentLogin } from '../../src/features/auth/local/LocalDevelopmentAuthUi.jsx';
-import { CreateItemFormPanel } from '../../src/pages/HierarchyPage/CreateItemModal.jsx';
-import InquiryCategoryDialog from '../../src/features/tickets/components/InquiryCategoryDialog.jsx';
-import CloseInquiryDialog from '../../src/features/tickets/components/CloseInquiryDialog.jsx';
-import DashboardFilterToolbar from '../../src/features/dashboard/components/DashboardFilterToolbar.jsx';
-import { CreateUserPanel } from '../../src/pages/UserManagementPage/UserManagementPage.jsx';
-import '../../src/styles.css';
+import SystemFieldsCard from '../../tamar-front/src/features/inquiries/components/SystemFieldsCard.jsx';
+import { DynamicField } from '../../tamar-front/src/features/inquiries/components/RoomFieldsCard.jsx';
+import InquiryFormField from '../../tamar-front/src/features/inquiries/layout/InquiryFormField.jsx';
+import { LocalDevelopmentLogin } from '../../tamar-front/src/features/auth/local/LocalDevelopmentAuthUi.jsx';
+import { CreateItemFormPanel } from '../../tamar-front/src/pages/HierarchyPage/CreateItemModal.jsx';
+import InquiryCategoryDialog from '../../tamar-front/src/features/tickets/components/InquiryCategoryDialog.jsx';
+import CloseInquiryDialog from '../../tamar-front/src/features/tickets/components/CloseInquiryDialog.jsx';
+import DashboardFilterToolbar from '../../tamar-front/src/features/dashboard/components/DashboardFilterToolbar.jsx';
+import { CreateUserPanel } from '../../tamar-front/src/pages/UserManagementPage/UserManagementPage.jsx';
+import '../../tamar-front/src/styles.css';
 
 function Harness() {
     const [fields, setFields] = useState({ personalId: '', customerName: '', phone: '', priority: 'נמוכה-3', description: '', customerId: '' });

@@ -1,12 +1,12 @@
 const assert = require('node:assert/strict');
 const { test, afterEach } = require('node:test');
 const mongoose = require('mongoose');
-const { connectToDatabase, disconnectFromDatabase } = require('../src/config/database.js');
-const OrganizationSetting = require('../src/models/OrganizationSetting.js');
+const { connectToDatabase, disconnectFromDatabase } = require('../src/infrastructure/database/database.js');
+const OrganizationSetting = require('../src/modules/settings/models/OrganizationSetting.js');
 const { createP1Fixture, logger } = require('./helpers/p1Fixture.js');
 const { TEST_MONGODB_URI: uri, TEST_DATABASE_NAME, assertTestIsolation,
     connectTestDatabase, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
-const Environment = require('../src/models/Environment.js');
+const Environment = require('../src/modules/organization/models/Environment.js');
 const config = { mongodbUri: uri, mongodbDatabase: TEST_DATABASE_NAME };
 let f;
 async function fresh() {

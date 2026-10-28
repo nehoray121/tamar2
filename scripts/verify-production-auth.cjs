@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const dist = path.resolve(__dirname, '..', 'dist');
+const dist = path.resolve(__dirname, '..', 'tamar-front/dist');
 if (!fs.existsSync(dist)) throw new Error('dist does not exist; run npm run build first');
 const assetsDirectory = path.join(dist, 'assets');
 const assetNames = fs.readdirSync(assetsDirectory).filter((name) => name.endsWith('.js'));

@@ -66,7 +66,7 @@
 
 | סוכן | בעלות ותוצאה |
 |---|---|
-| `creation_ui` | `src/features/users/**`, ‏`src/pages/UserManagementPage/**`, ‏`tests/user-management-frontend.test.js`: ולידציה, הודעות, שימור טיוטה, guard לשליחה כפולה, דיאלוג מחיקה. לאחר מכן סקירת שרת עצמאית בקריאה בלבד. |
+| `creation_ui` | `tamar-front/src/features/users/**`, ‏`tamar-front/src/pages/UserManagementPage/**`, ‏`tamar-front/tests/user-management-frontend.test.js`: ולידציה, הודעות, שימור טיוטה, guard לשליחה כפולה, דיאלוג מחיקה. לאחר מכן סקירת שרת עצמאית בקריאה בלבד. |
 | `deletion_backend` | `UserManagementService.js`, ‏`UserDeletionService.js`, ‏`UserLifecycleService.js`, ‏`users.routes.js`, המודלים `UserLifecycleLock` ו־`UserDeletionReceipt`: יצירה טרנזקציונית ומחיקה פיזית. |
 | `independent_qa` | `e2e/user-management-delete-create/**`: runtime מבודד, שחזור הבסיס, API, בדיקות דפדפן וקובצי ראיות. לא ערך מקור ייצור. |
 | המוביל | התאמת HTTP משותפת, שילוב מסך מנהל־על, session/revocation, סיכומי משתמשים היסטוריים, טרנזקציות שיוכים ובקשות גישה, נעילת יצירה/שיוך פניות, registry, guard להסרת מנהל אחרון, סקירה ודוח. |

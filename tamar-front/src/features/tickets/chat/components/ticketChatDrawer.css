@@ -1,0 +1,15 @@
+.ticket-chat-panel {
+  overflow: hidden;
+  animation: ticketChatEnter 200ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.ticket-chat-panel.is-closing { animation: ticketChatExit 180ms ease-in both; }
+.ticket-chat-backdrop { animation: ticketChatBackdropEnter 200ms ease-out both; }
+.ticket-chat-backdrop.is-closing { animation: ticketChatBackdropExit 180ms ease-in both; }
+.ticket-chat-send-icon { flex: 0 0 auto; transform: rotate(-90deg); }
+@keyframes ticketChatEnter { from { transform: translateX(-100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes ticketChatExit { from { transform: translateX(0); opacity: 1; } to { transform: translateX(-100%); opacity: 0; } }
+@keyframes ticketChatBackdropEnter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ticketChatBackdropExit { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ticket-chat-panel, .ticket-chat-backdrop { animation: none; }
+}

@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { TICKET_PRIORITIES, TICKET_PRIORITY_VALUES, TICKET_STATUSES, TICKET_STATUS_VALUES } = require('../domain/constants.js');
 const { isValidFieldValues } = require('../domain/fieldValues.js');
+const { externalActorSchema } = require('../domain/ticketClosureActor.js');
 
 const objectId = mongoose.Schema.Types.ObjectId;
 const ticketSchema = new mongoose.Schema({
@@ -25,6 +26,7 @@ const ticketSchema = new mongoose.Schema({
     createdBy: { type: objectId, ref: 'User', required: true, immutable: true },
     activeAssigneeIds: { type: [objectId], ref: 'User', default: [] },
     closedBy: { type: objectId, ref: 'User', default: null },
+    closedByExternal: { type: externalActorSchema, default: null },
     closedAt: { type: Date, default: null },
     closureSummary: { type: String, trim: true, minlength: 3, maxlength: 5000, default: null },
     activeTransferId: { type: objectId, ref: 'TicketTransfer', default: null },
@@ -41,8 +43,8 @@ ticketSchema.pre('validate', function validateTicketState() {
         throw new Error('visibleRoomIds must uniquely contain originalRoomId and currentRoomId');
     }
     const isClosed = this.status === TICKET_STATUSES.CLOSED;
-    if (isClosed && (!this.closedBy || !this.closedAt || !this.closureSummary)) throw new Error('Closed ticket requires closure metadata');
-    if (!isClosed && (this.closedBy || this.closedAt || this.closureSummary)) throw new Error('Open ticket cannot contain closure metadata');
+    if (isClosed && (Boolean(this.closedBy) === Boolean(this.closedByExternal) || !this.closedAt || !this.closureSummary)) throw new Error('Closed ticket requires exactly one closure actor and closure metadata');
+    if (!isClosed && (this.closedBy || this.closedByExternal || this.closedAt || this.closureSummary)) throw new Error('Open ticket cannot contain closure metadata');
 });
 
 ticketSchema.index({creationRequestKey:1},{name:'uniq_ticket_creation_request',unique:true,partialFilterExpression:{creationRequestKey:{$type:'string'}}});
@@ -61,6 +63,6 @@ for (const { key, ...options } of require('../../sla/slaSchemas.js').TICKET_SLA_
     ticketSchema.index(key, options);
 }
 
-const Ticket = require('../../../persistence/modelFactory.js').registerModel('Ticket', ticketSchema, {"database":"environment","collection":"tickets","route":"ticket"});
+const Ticket = require('../../../infrastructure/database/modelFactory.js').registerModel('Ticket', ticketSchema, {"database":"environment","collection":"tickets","route":"ticket"});
 
 module.exports = Ticket;

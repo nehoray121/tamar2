@@ -1,11 +1,12 @@
-const { definitions } = require('../../src/persistence/modelFactory.js');
-const { loadModelCatalog } = require('../../src/persistence/topology.js');
+const { definitions } = require('../../src/infrastructure/database/modelFactory.js');
+const { loadModelCatalog } = require('../../src/infrastructure/database/topology.js');
 const { createServer } = require('node:http');
 const { io: connectSocket } = require('socket.io-client');
 const createApp = require('../../src/app.js');
-const createServiceContainer = require('../../src/services/createServiceContainer.js');
-const { initializeSocket, closeSocket } = require('../../src/socket/initializeSocket.js');
+const createServiceContainer = require('../../src/infrastructure/bootstrap/createServiceContainer.js');
+const { initializeSocket, closeSocket } = require('../../src/infrastructure/socket/initializeSocket.js');
 const { createTestConfig, createVerifier, initializeAuthKeys, signToken } = require('./authFixture.js');
+const ticketCustomerFields = require('./ticketCustomerFields.js');
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -63,7 +64,7 @@ async function createP1Fixture() {
     const grant = (role, room, actor = target) => api(admin, `/api/users/${actor.id}/memberships`, 'POST', { role, scope: scope(role, room) });
     const revoke = (membership, actor = target) => api(admin, `/api/users/${actor.id}/memberships/${membership.id}`, 'DELETE', { reason: 'Synthetic P1 revocation' });
     const emit = async (room = rooms[1]) => {
-        const response = await api(admin, '/api/tickets', 'POST', { roomId: String(room._id), subject: 'P1 synthetic event', description: 'Isolated regression', priority: 'LOW' });
+        const response = await api(admin, '/api/tickets', 'POST', { roomId: String(room._id), subject: 'P1 synthetic event', description: 'Isolated regression', priority: 'LOW', fieldValues: ticketCustomerFields() });
         if (response.status !== 201) throw Error(`Ticket creation failed: ${response.status} ${JSON.stringify(response.body)}`);
         await wait(120);
         return response.body.data.id;

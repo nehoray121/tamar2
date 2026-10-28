@@ -7,14 +7,14 @@ const {
     ACCESS_REQUEST_TYPES,
     ROLES,
     SCOPE_TYPES
-} = require('../src/domain/access/constants.js');
-const OrganizationMembership = require('../src/models/OrganizationMembership.js');
-const UserRepository = require('../src/repositories/UserRepository.js');
-const OrganizationMembershipRepository = require('../src/repositories/OrganizationMembershipRepository.js');
-const AccessRequestRepository = require('../src/repositories/AccessRequestRepository.js');
-const ScopeResolver = require('../src/services/authorization/ScopeResolver.js');
-const AccessRequestApprovalPolicy = require('../src/services/accessRequests/AccessRequestApprovalPolicy.js');
-const AccessRequestService = require('../src/services/accessRequests/AccessRequestService.js');
+} = require('../src/shared/auth/policy/constants.js');
+const OrganizationMembership = require('../src/modules/memberships/models/OrganizationMembership.js');
+const UserRepository = require('../src/modules/users/repositories/UserRepository.js');
+const OrganizationMembershipRepository = require('../src/modules/memberships/repositories/OrganizationMembershipRepository.js');
+const AccessRequestRepository = require('../src/modules/accessRequests/repositories/AccessRequestRepository.js');
+const ScopeResolver = require('../src/shared/auth/authorization/ScopeResolver.js');
+const AccessRequestApprovalPolicy = require('../src/modules/accessRequests/services/AccessRequestApprovalPolicy.js');
+const AccessRequestService = require('../src/modules/accessRequests/services/AccessRequestService.js');
 const { createHierarchyFixture, roomScope } = require('./helpers/hierarchyFixture.js');
 const {
     clearTestCollections,

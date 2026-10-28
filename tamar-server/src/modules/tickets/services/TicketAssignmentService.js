@@ -1,4 +1,4 @@
-const { ROLES } = require('../../../domain/access/constants.js');
+const { ROLES } = require('../../../shared/auth/policy/constants.js');
 const {
     ASSIGNMENT_END_REASONS, ASSIGNMENT_SOURCES, BULK_ASSIGNMENT_OPERATIONS
 } = require('../domain/assignmentConstants.js');

@@ -19,7 +19,7 @@ class TicketTransferTargetService {
         if (ticket.activeTransferId) throw ticketError(409, 'TRANSFER_ALREADY_PENDING', 'A pending Transfer already exists');
         if (!this.authorizationService.canTransfer(access, ticket)) throw ticketError(403, 'TRANSFER_INITIATION_FORBIDDEN', 'You cannot transfer this Ticket');
         const search = query.search ? new RegExp(escapedRegex(query.search), 'iu') : undefined;
-        const result = await require('../../../../persistence/modelFactory.js').withDatabaseContext({
+        const result = await require('../../../../infrastructure/database/modelFactory.js').withDatabaseContext({
             systemTask: 'TRANSFER_TARGET_LOOKUP', systemIds: [String(ticket.systemId)]
         }, () => this.targetRepository.list({
             systemId: ticket.systemId,

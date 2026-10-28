@@ -1,13 +1,13 @@
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
-const Environment = require('../src/models/Environment.js');
-const OrganizationMembership = require('../src/models/OrganizationMembership.js');
-const Room = require('../src/models/Room.js');
-const SubEnvironment = require('../src/models/SubEnvironment.js');
-const System = require('../src/models/System.js');
-const User = require('../src/models/User.js');
-const { ROLES } = require('../src/domain/access/constants.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const Environment = require('../src/modules/organization/models/Environment.js');
+const OrganizationMembership = require('../src/modules/memberships/models/OrganizationMembership.js');
+const Room = require('../src/modules/organization/models/Room.js');
+const SubEnvironment = require('../src/modules/organization/models/SubEnvironment.js');
+const System = require('../src/modules/organization/models/System.js');
+const User = require('../src/modules/users/models/User.js');
+const { ROLES } = require('../src/shared/auth/policy/constants.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const {
     clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase
 } = require('./helpers/testDatabase.js');

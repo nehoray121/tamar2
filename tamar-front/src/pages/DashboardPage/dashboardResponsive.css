@@ -1,0 +1,236 @@
+/* Budget desktop rows from the remaining shell height. Long lists scroll
+   inside their cards; their record count must not enlarge the whole stage.
+   Keep real readable minima and the stage's scroll fallback on short screens. */
+@media (min-width: 1081px) {
+  .dashboard-page-v4b.dashboard-responsive .dashboard-main-v4b > .dashboard-stage-v4b {
+    --tamar-top-row-min: 260px !important;
+    --tamar-bottom-row-min: 174px !important;
+    --tamar-card-gap: 12px !important;
+    padding-bottom: 0 !important;
+    overflow-y: auto !important;
+  }
+
+  .dashboard-page-v4b.dashboard-responsive .dashboard-column-v4e:not(.dashboard-column-v4e--expanded) {
+    grid-template-rows: minmax(var(--tamar-top-row-min), 1.3fr) minmax(var(--tamar-bottom-row-min), 1fr) !important;
+  }
+
+  .dashboard-page-v4b.dashboard-responsive .dashboard-main-v4b .tamar-claude-dashboard-card[data-dashboard-panel] > .tamar-claude-workload-list,
+  .dashboard-page-v4b.dashboard-responsive .dashboard-main-v4b .tamar-claude-dashboard-card[data-dashboard-panel] > .tamar-claude-attention-list {
+    flex: 1 1 0 !important;
+    max-height: none !important;
+  }
+
+  .dashboard-page-v4b.dashboard-responsive .dashboard-main-v4b .tamar-claude-card > .tamar-claude-urgency-body {
+    padding-block: 8px !important;
+  }
+
+  /* Four 42px legend controls retain their size. Spend only spare body height
+     on the gaps, rather than pushing the final control below the card edge. */
+  .dashboard-page-v4b.dashboard-responsive .dashboard-main-v4b .tamar-claude-urgency-body > .tamar-claude-urgency-legend {
+    gap: clamp(4px, calc((100cqh - 172px) / 3), 12px) !important;
+  }
+}
+
+/* Recover spacing before making the chart area scroll, without reducing text
+   or control sizes. The flex stage still accounts for optional SLA/toolbars. */
+@media (min-width: 1081px) and (max-height: 900px) {
+  .dashboard-page-v4b.dashboard-responsive:has(> .dashboard-main-v4b) {
+    padding-block: 12px !important;
+    gap: 12px !important;
+  }
+
+  .dashboard-page-v4b.dashboard-responsive > .tamar-claude-page-header {
+    min-height: 54px !important;
+  }
+
+  .dashboard-page-v4b.dashboard-responsive > .dashboard-main-v4b {
+    gap: 12px !important;
+  }
+}
+
+/* Keep the existing legend/chart order, spacing and styling. A grid track may
+   shrink below the old 280px legend minimum instead of pushing the donut out. */
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-card > .tamar-claude-urgency-body {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 176px) !important;
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  container-type: size;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-body > .tamar-claude-urgency-legend {
+  max-height: 100% !important;
+  min-height: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-body .tamar-claude-donut {
+  /* The chart now sits in a column flex container. An old 150px flex-basis
+     otherwise fixes its height independently of its responsive width. */
+  flex: 0 0 auto !important;
+  width: min(176px, 100%, 100cqh) !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 100% !important;
+  max-height: 176px !important;
+  aspect-ratio: 1;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-body .tamar-claude-donut > svg {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+}
+
+/* Short cards scroll their chart body, never the entire desktop dashboard.
+   Reserve the existing peak-value chip's 21px height plus its 7px offset. */
+.dashboard-page-v4b.dashboard-responsive .dashboard-main-v4b .tamar-period-trend-v2 > .tamar-claude-chart-shell {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  /* Remove the trailing gap so shell padding alone cannot create a scrollbar
+     when all chart content fits. */
+  padding-bottom: 0 !important;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-period-trend-v2 .tamar-claude-chart-shell > .dashboard-chart-v4a {
+  flex: 1 0 auto !important;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-period-trend-v2 .dashboard-chart-v4a[data-chart-empty="false"] {
+  padding-top: 28px !important;
+}
+
+/* Expanded urgency keeps its existing panels and filters. Their intrinsic
+   height must stay reachable when the original 600px minimum exceeds the view. */
+.dashboard-page-v4b.dashboard-responsive:has(.tamar-claude-urgency-expanded) > .dashboard-primary-expanded-v4j-header {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+}
+
+.dashboard-page-v4b.dashboard-responsive .dashboard-primary-expanded-v4f:has(.tamar-claude-urgency-expanded) {
+  display: block !important;
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  overflow-y: auto !important;
+}
+
+.dashboard-page-v4b.dashboard-responsive .dashboard-primary-expanded-v4f > .tamar-claude-dashboard-card--expanded:has(.tamar-claude-urgency-expanded) {
+  flex: 1 0 auto !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-dashboard-card--expanded:has(.tamar-claude-urgency-expanded) > .tamar-claude-card-header {
+  flex: 0 0 auto !important;
+}
+
+/* Header and rows share horizontal movement; only the body scrolls vertically.
+   The intrinsic minimum includes 596px of fixed columns, a 224px subject,
+   60px of gaps, 24px of padding, and the browser's actual reserved gutter. */
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-drilldown__scroll {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-drilldown__table {
+  width: min-content;
+  min-width: 100%;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-drilldown__head,
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-drilldown__row {
+  grid-template-columns: 100px minmax(224px, 1fr) 106px 96px 132px 84px 78px;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-drilldown__head {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-drilldown__body {
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-period-trend-v2 .dashboard-chart-v4a > .dashboard-chart-v4a__plot {
+  flex: 1 0 112.5px !important;
+  min-height: 112.5px !important;
+}
+
+@media (max-width: 1180px) {
+  .dashboard-page-v4b.dashboard-responsive .tamar-claude-card > .tamar-claude-urgency-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 164px) !important;
+  }
+
+  .dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-body .tamar-claude-donut {
+    width: min(164px, 100%, 100cqh) !important;
+    max-height: 164px !important;
+  }
+}
+
+/* The approved single-column mobile layout needs document flow; preserve its
+   original KPI breakpoints and card rows rather than squeezing below the KPIs. */
+@media (max-width: 1080px) {
+  .dashboard-page-v4b.dashboard-responsive {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+
+  .dashboard-page-v4b.dashboard-responsive > .dashboard-main-v4b,
+  .dashboard-page-v4b.dashboard-responsive .dashboard-main-v4b > .dashboard-stage-v4b {
+    flex: 1 0 auto !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .dashboard-page-v4b.dashboard-responsive .tamar-claude-page-header,
+  .dashboard-page-v4b.dashboard-responsive .tamar-claude-page-header__actions {
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+}
+
+/* Wrapped expanded filters must not squeeze the title underneath their inputs. */
+@media (max-width: 768px) {
+  .dashboard-page-v4b.dashboard-responsive .tamar-claude-dashboard-card--expanded:has(.tamar-claude-urgency-expanded) > .tamar-claude-card-header {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+}
+
+@media (max-width: 520px) {
+  .dashboard-page-v4b.dashboard-responsive .tamar-claude-card > .tamar-claude-urgency-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 144px) !important;
+  }
+
+  .dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-body > .tamar-claude-urgency-legend {
+    scrollbar-gutter: auto !important;
+  }
+}
+
+/* Keep full urgency names and four-digit counts readable in the existing
+   side-by-side phone layout, without reducing the approved font sizes. */
+@media (max-width: 420px) {
+  .dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-body .tamar-claude-urgency-legend__row {
+    column-gap: 4px !important;
+    padding-inline: 10px !important;
+  }
+}
+.tamar-claude-kpi[data-clickable="true"] {position:relative; cursor:pointer;}
+.tamar-kpi-open {position:absolute; inset:0; z-index:1; border:0; border-radius:inherit; background:transparent; cursor:pointer;}
+.tamar-kpi-open:hover {box-shadow:inset 0 0 0 2px var(--color-primary);}
+.tamar-kpi-open:focus-visible {outline:3px solid var(--color-primary); outline-offset:-3px;}
+.tamar-claude-kpi[data-clickable="true"] .tamar-claude-kpi__action {z-index:2;}

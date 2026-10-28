@@ -2,11 +2,11 @@ const assert = require('node:assert/strict');
 const { before, beforeEach, after, test } = require('node:test');
 const mongoose = require('mongoose');
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
-const { withUserLifecycleTransaction } = require('../src/services/users/UserLifecycleService.js');
+const { withUserLifecycleTransaction } = require('../src/modules/users/services/UserLifecycleService.js');
 const { createP1Fixture } = require('./helpers/p1Fixture.js');
-const Room = require('../src/models/Room.js');
-const User = require('../src/models/User.js');
-const Membership = require('../src/models/OrganizationMembership.js');
+const Room = require('../src/modules/organization/models/Room.js');
+const User = require('../src/modules/users/models/User.js');
+const Membership = require('../src/modules/memberships/models/OrganizationMembership.js');
 
 before(connectTestDatabase);
 beforeEach(clearTestCollections);

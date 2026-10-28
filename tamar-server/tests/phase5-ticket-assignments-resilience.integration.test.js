@@ -1,11 +1,11 @@
 const syntheticPersonalNumber = require('./helpers/syntheticPersonalNumber.js');
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
-const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
+const { ROLES, SCOPE_TYPES } = require('../src/shared/auth/policy/constants.js');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
 const TicketAssignment = require('../src/modules/tickets/models/TicketAssignment.js');
 const TicketHistory = require('../src/modules/tickets/models/TicketHistory.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const { clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
@@ -32,7 +32,7 @@ const fixture = async () => {
     await addRoomMember(first, ROLES.ROOM_USER, graph);
     await addRoomMember(second, ROLES.ROOM_USER, graph);
     const ticket = await services.tickets.ticketService.create(actor._id, {
-        roomId: String(room._id), subject: 'Resilience ticket', description: 'Transaction coverage', priority: 'MEDIUM'
+        roomId: String(room._id), subject: 'Resilience ticket', description: 'Transaction coverage', priority: 'MEDIUM', fieldValues: require('./helpers/ticketCustomerFields.js')()
     });
     return { actor, first, second, ticket };
 };

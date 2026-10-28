@@ -40,6 +40,6 @@ categorySchema.index(
     { name: 'board_category_listing' }
 );
 
-const TicketBoardCategory = require('../../../../persistence/modelFactory.js').registerModel('TicketBoardCategory', categorySchema, {"database":"environment","collection":"boardCategories","route":"room"});
+const TicketBoardCategory = require('../../../../infrastructure/database/modelFactory.js').registerModel('TicketBoardCategory', categorySchema, {"database":"environment","collection":"boardCategories","route":"room"});
 
 module.exports = TicketBoardCategory;

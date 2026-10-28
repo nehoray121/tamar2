@@ -12,7 +12,7 @@
 
 ## א — שימור מידע מקומי
 
-עצרו את שרת Tamar ואת ספק ההזדהות המקומי בזמן ההסבה; קחו גיבוי מקומי פרטי לפי הצורך. אין להפעיל כותבים אחרים במהלך dry-run, apply ו־finalize. הכלי מחוץ ל־`src`, תחת `tamar-server/migrations/`, ונקרא רק בפקודת מנהל מפורשת.
+עצרו את שרת Tamar ואת ספק ההזדהות המקומי בזמן ההסבה; קחו גיבוי מקומי פרטי לפי הצורך. אין להפעיל כותבים אחרים במהלך dry-run, apply ו־finalize. הכלי מחוץ ל־`tamar-front/src`, תחת `tamar-server/migrations/`, ונקרא רק בפקודת מנהל מפורשת.
 
 הכינו קובץ JSON פרטי ממקור מוסמך: `version:1`, תיאור `source`, ומערך `users` של `{userId, personalNumber, externalIdentity:{provider,subject}}`. שמרו את מזהי הרשומות הקיימות ואת המספר המלא המדויק כמחרוזת. אין להשלים מספר מתוך ארבע ספרות או להמציא מספר חסר. אם בקשה ראשונית ישנה טרם יצרה User, אפשר לצרף `requests` של `{requestId, personalNumber, externalIdentity:{provider,subject}}` ממקור מוסמך לאותה זהות.
 

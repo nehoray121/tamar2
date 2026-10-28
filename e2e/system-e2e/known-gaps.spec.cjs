@@ -12,7 +12,7 @@ test('[SLA-01] manager can reach approved preview and activation after selecting
     await inspect(page, 'SLA-01-selected'); await shot(page, 'SLA-01-missing-actions');
     const preview = page.getByRole('button', { name: 'תצוגה מקדימה', exact: true });
     const activate = page.getByRole('button', { name: 'הפעלת מדיניות', exact: true });
-    record('SLA-01', { role: 'ROOM_MANAGER', roomId: runtime.roomId, sourceField: 'city', previewControls: await preview.count(), activationControls: await activate.count(), expected: 'visible usable preview/confirmation/activation', source: 'src/features/sla/SlaSettingsCard.jsx:61', classification: 'product failure if actions absent, not a passing negative test' });
+    record('SLA-01', { role: 'ROOM_MANAGER', roomId: runtime.roomId, sourceField: 'city', previewControls: await preview.count(), activationControls: await activate.count(), expected: 'visible usable preview/confirmation/activation', source: 'tamar-front/src/features/sla/SlaSettingsCard.jsx:61', classification: 'product failure if actions absent, not a passing negative test' });
     await expect(preview).toBeVisible(); await expect(activate).toBeVisible();
 });
 
@@ -31,7 +31,7 @@ test('[FORM-07] published inquiry exposes a usable manual assignment drawer with
     await page.getByRole('button', { name: /שיוך משתמשים/ }).click();
     const missingId = page.getByText(/יש לפרסם את הפנייה תחילה כדי לקבל מספר פנייה ולשמור שיוך משתמשים\./);
     await inspect(page, 'FORM-07-after-publication'); await shot(page, 'FORM-07-missing-ticket-id');
-    record('FORM-07', { role: 'ROOM_MANAGER', ticketId: created.id, roomId: runtime.roomId, persistedStatus: created.status, missingIdMessage: await missingId.count(), expected: 'select eligible users and save assignment after successful publication', source: 'src/features/inquiries/hooks/useInquiryForm.js:502,530' });
+    record('FORM-07', { role: 'ROOM_MANAGER', ticketId: created.id, roomId: runtime.roomId, persistedStatus: created.status, missingIdMessage: await missingId.count(), expected: 'select eligible users and save assignment after successful publication', source: 'tamar-front/src/features/inquiries/hooks/useInquiryForm.js:502,530' });
     await expect(missingId).toHaveCount(0);
     await expect(page.locator('aside[aria-hidden="false"]').getByRole('checkbox').first()).toBeVisible();
 });

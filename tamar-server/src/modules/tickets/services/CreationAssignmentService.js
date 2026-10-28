@@ -1,8 +1,8 @@
 const {createHmac,randomBytes,timingSafeEqual,createHash}=require('node:crypto');
-const Setting=require('../../../models/OrganizationSetting.js');
+const Setting=require('../../settings/models/OrganizationSetting.js');
 const Ticket=require('../models/Ticket.js');
 const {ticketError}=require('../domain/errors.js');
-const {roomWorkload,lockRoomWorkload}=require('../../../services/analytics/RoomWorkloadService.js');
+const {roomWorkload,lockRoomWorkload}=require('../../analytics/RoomWorkloadService.js');
 const signingKey=randomBytes(32);
 const stale=()=>ticketError(409,'ASSIGNMENT_RECOMMENDATION_STALE','ההמלצה השתנתה. יש לרענן ולאשר מחדש; הפנייה טרם נוצרה.');
 const stable=value=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().filter(k=>value[k]!==undefined).map(k=>[k,stable(value[k])])):value;

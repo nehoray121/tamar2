@@ -1,0 +1,10 @@
+'use strict';
+const fs=require('fs'),path=require('path'),crypto=require('crypto');
+const run=JSON.parse(fs.readFileSync(process.env.TAMAR_E2E_RUN_POINTER));
+const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const before=JSON.parse(fs.readFileSync(path.join(run.output,'manifests/production-before.json')));
+const changed=before.filter(r=>!fs.existsSync(path.join(run.root,r.path))||hash(path.join(run.root,r.path))!==r.sha256);
+const frozen=JSON.parse(fs.readFileSync(path.join(run.output,'manifests/candidate.json')));
+const drift=frozen.files.filter(r=>!fs.existsSync(path.join(run.candidate,r.path))||hash(path.join(run.candidate,r.path))!==r.sha256);
+const result={at:new Date().toISOString(),aggregate:run.aggregate,productionFiles:before.length,productionChanges:changed,candidateFiles:frozen.files.length,candidateDrift:drift,status:changed.length||drift.length?'FAIL':'PASS'};
+const file=path.join(run.output,'manifests/source-check-'+Date.now()+'.json');fs.writeFileSync(file,JSON.stringify(result,null,2));console.log(JSON.stringify({...result,file}));process.exitCode=result.status==='PASS'?0:1;

@@ -1,8 +1,8 @@
 'use strict';
-const Room = require('../../../../models/Room.js');
-const SubEnvironment = require('../../../../models/SubEnvironment.js');
-const Environment = require('../../../../models/Environment.js');
-const System = require('../../../../models/System.js');
+const Room = require('../../../organization/models/Room.js');
+const SubEnvironment = require('../../../organization/models/SubEnvironment.js');
+const Environment = require('../../../organization/models/Environment.js');
+const System = require('../../../organization/models/System.js');
 
 const compare = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const matches = (expression, value) => {

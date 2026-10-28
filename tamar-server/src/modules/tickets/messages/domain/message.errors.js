@@ -1,4 +1,4 @@
-const AppError = require('../../../../errors/AppError.js');
+const AppError = require('../../../../shared/errors/AppError.js');
 
 const messageError = (statusCode, code, message, fieldErrors = null) => new AppError({
     statusCode, code, message, fieldErrors

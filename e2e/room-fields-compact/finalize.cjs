@@ -3,7 +3,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const run = JSON.parse(fs.readFileSync(path.join(__dirname, 'active-run.json')));
-const files = ['src/styles.css', 'src/features/inquiries/components/roomFieldsCard.css', 'src/features/inquiries/components/RoomFieldsCard.jsx', 'src/features/inquiries/components/CheckboxGroup.jsx'];
+const files = ['tamar-front/src/styles.css', 'tamar-front/src/features/inquiries/components/roomFieldsCard.css', 'tamar-front/src/features/inquiries/components/RoomFieldsCard.jsx', 'tamar-front/src/features/inquiries/components/CheckboxGroup.jsx'];
 const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 let diff = '';
 const result = files.map(file => {
@@ -14,7 +14,7 @@ const result = files.map(file => {
 });
 fs.writeFileSync(path.join(run.output, 'THIS-TASK.diff'), diff);
 fs.writeFileSync(path.join(run.output, 'source-preservation.json'), JSON.stringify(result, null, 2));
-const postcss = require('postcss');
+const postcss = require('../../scripts/frontend-dependencies.cjs')('postcss');
 function rules(file) {
   const entries = new Map();
   postcss.parse(fs.readFileSync(file, 'utf8')).walkRules(rule => {
@@ -26,7 +26,7 @@ function rules(file) {
   return entries;
 }
 const oldRules = rules(path.join(run.output, 'baseline/roomFieldsCard.css'));
-const newRules = rules('src/features/inquiries/components/roomFieldsCard.css');
+const newRules = rules('tamar-front/src/features/inquiries/components/roomFieldsCard.css');
 const changedRules = [...new Set([...oldRules.keys(), ...newRules.keys()])].filter(key=>JSON.stringify(oldRules.get(key))!==JSON.stringify(newRules.get(key)))
   .map(key=>({before:oldRules.get(key)||null,after:newRules.get(key)||null}));
 fs.writeFileSync(path.join(run.output,'css-selectors.json'),JSON.stringify(changedRules,null,2));

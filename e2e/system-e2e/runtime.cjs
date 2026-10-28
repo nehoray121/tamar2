@@ -97,7 +97,7 @@ async function main() {
     start('backend', process.execPath, ['tamar-server/src/server.js'], env);
     await waitHttp(`http://127.0.0.1:${ports.backend}/api/health`);
     start('sla-worker', process.execPath, ['tamar-server/scripts/sla-worker.js'], { ...env, LOG_LEVEL: 'info' });
-    start('frontend', process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(ports.frontend), '--strictPort'], {
+    start('frontend', process.execPath, ['tamar-front/node_modules/vite/bin/vite.js', 'tamar-front', '--host', '127.0.0.1', '--port', String(ports.frontend), '--strictPort'], {
         ...env, VITE_API_PROXY_TARGET: `http://127.0.0.1:${ports.backend}`, VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN: 'true', VITE_TAMAR_LOCAL_AUTH_URL: auth
     });
     await waitHttp(origin);

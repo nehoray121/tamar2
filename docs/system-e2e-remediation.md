@@ -6,7 +6,7 @@
 
 [דוח מלא](../artifacts/system-e2e-revalidation/20261001T104437757Z-5139cc05/REPORT.md) · [כיסוי](../artifacts/system-e2e-revalidation/20261001T104437757Z-5139cc05/COVERAGE.json) · [תוצאות ויציאות](../artifacts/system-e2e-revalidation/20261001T104437757Z-5139cc05/RESULTS.json) · [מטריצת סגירה](../artifacts/system-e2e-revalidation/20261001T104437757Z-5139cc05/CLOSURE.json) · [ממצאים](../artifacts/system-e2e-revalidation/20261001T104437757Z-5139cc05/FINDINGS.md) · [אינדקס ראיות](../artifacts/system-e2e-revalidation/20261001T104437757Z-5139cc05/EVIDENCE-INDEX.md).
 
-השוואת השינויים היא לעץ העבודה המלא בתחילת המשימה, כולל קבצים לא שמורים וחדשים. רק שני קובצי מוצר השתנו: `InquiryCategoryDialog.jsx` ו־`InquiryCategoriesDropdown.jsx` תחת `src/features/tickets/components/`. העורך המרכזי, PortalMenu, חוזי הזהות, השרת ו־SLA נשמרו.
+השוואת השינויים היא לעץ העבודה המלא בתחילת המשימה, כולל קבצים לא שמורים וחדשים. רק שני קובצי מוצר השתנו: `InquiryCategoryDialog.jsx` ו־`InquiryCategoriesDropdown.jsx` תחת `tamar-front/src/features/tickets/components/`. העורך המרכזי, PortalMenu, חוזי הזהות, השרת ו־SLA נשמרו.
 
 **VIS-01:** כלל whitespace-nowrap בסרגל האב עבר בירושה אל input/textarea ברוחב מלא. האיפוס הקודם הוגבל ל־max-sm, ולכן ב־1600×900 נותרה חריגה של כ־49px/61px מעבר לשמאל הפאנל. איפוס מקומי בכל הרוחבים, גלילה אנכית ורגישות לשטח ההתראות תיקנו את ההכלה והנגישות, בלי לשנות גופן או רוחב פאנל. 14 בדיקות עברו בשני themes וברוחבי 420/639/640/767/768/1280/1600, כולל עריכה, שגיאות, ערכים ארוכים ו־focus.
 
@@ -106,7 +106,7 @@ Pre-freeze test failures remain in the preliminary attempt log. They exposed an 
 
 Relative to the recorded follow-up baseline, the exact 11 files are:
 
-- `src/features/tickets/components/InquiryCategoryDialog.jsx` — the only production edit.
+- `tamar-front/src/features/tickets/components/InquiryCategoryDialog.jsx` — the only production edit.
 - `e2e/system-e2e-remediation/event-collector.cjs`, `helpers.cjs`, `collector-coverage.spec.cjs`, `qa-auth-matrix.spec.cjs` — page coverage and explicit denial evidence.
 - `e2e/system-e2e-remediation/category-layout.spec.cjs`, `visual-surfaces.spec.cjs` — direct layout/validation/focus and screenshot checks.
 - `e2e/system-e2e-remediation/run.cjs`, `README.md` — bounded follow-up selection, source-preservation gate and reproduction instructions.
@@ -161,12 +161,12 @@ IR-04: שמירת `[]` לתבניות כבר עבדה, אך בורר התבני�
 
 21 קבצים, ולא החלפה של המימוש המאושר כולו:
 
-- `src/features/tickets/chat/components/TicketChatDrawer.jsx`, `hooks/useTicketMessages.js`, `domain/ticketMessageEdit.js` — בסיס עריכה, שימור draft ופתרון עימות.
-- `src/features/inquiries/hooks/useInquiryForm.js`, `domain/inquiryWorkflow.js`, `domain/inquiryShortcuts.js`, `domain/dependentRequiredness.js`, `components/CustomerHistoryDrawer.jsx`, `components/PublishActions.jsx`, `components/RoomFieldsCard.jsx` — הקשר פרסום/שיוך, היסטוריה, תלות וקיצורים.
-- `src/pages/NewInquiryPage/NewInquiryPage.jsx`, `src/pages/TicketListPage/TicketModal.jsx` — חיבור המנגנונים למסך ולפרטי הפנייה הקיימים.
-- `src/features/sla/SlaSettingsCard.jsx` — פעולות SLA וה־guards שלהן.
-- `src/features/auth/local/LocalDevelopmentAuthUi.jsx`, `src/components/layout/AppShell.jsx` — הכלת כפתור הפיתוח בזרימה המקומית.
-- `src/features/tickets/components/InquiryCategoriesDropdown.jsx` — מעבר מתפריט לחלון, יצירה ועריכה.
+- `tamar-front/src/features/tickets/chat/components/TicketChatDrawer.jsx`, `hooks/useTicketMessages.js`, `domain/ticketMessageEdit.js` — בסיס עריכה, שימור draft ופתרון עימות.
+- `tamar-front/src/features/inquiries/hooks/useInquiryForm.js`, `domain/inquiryWorkflow.js`, `domain/inquiryShortcuts.js`, `domain/dependentRequiredness.js`, `components/CustomerHistoryDrawer.jsx`, `components/PublishActions.jsx`, `components/RoomFieldsCard.jsx` — הקשר פרסום/שיוך, היסטוריה, תלות וקיצורים.
+- `tamar-front/src/pages/NewInquiryPage/NewInquiryPage.jsx`, `tamar-front/src/pages/TicketListPage/TicketModal.jsx` — חיבור המנגנונים למסך ולפרטי הפנייה הקיימים.
+- `tamar-front/src/features/sla/SlaSettingsCard.jsx` — פעולות SLA וה־guards שלהן.
+- `tamar-front/src/features/auth/local/LocalDevelopmentAuthUi.jsx`, `tamar-front/src/components/layout/AppShell.jsx` — הכלת כפתור הפיתוח בזרימה המקומית.
+- `tamar-front/src/features/tickets/components/InquiryCategoriesDropdown.jsx` — מעבר מתפריט לחלון, יצירה ועריכה.
 - `tamar-server/src/modules/tickets/domain/dependentFieldValidation.js`, `domain/typedFieldValidation.js`, `services/TicketService.js` — חוזה הילד שאינו ישים, בשינוי השרשרת הרלוונטית בלבד.
 - `tamar-server/src/modules/tickets/domain/ticketDescription.js`, `validation/ticketValidation.js` — תיאור רב־שורי ביצירה/עדכון.
 

@@ -24,7 +24,7 @@ test('[AUTH-05] no-token HTTP and socket access to synthetic protected data is d
     for (const url of ['/api/auth/me', `/api/settings/rooms/${runtime.roomId}`, `/api/rooms/${runtime.roomId}/boards/OPEN/items`, '/api/users', '/api/dashboard']) {
         const response = await request.get(runtime.origin + url); rows.push({ url, status: response.status() }); expect(response.status()).toBe(401);
     }
-    const { io } = require('socket.io-client'); const error = await new Promise(resolve => {
+    const { io } = require('../../scripts/frontend-dependencies.cjs')('socket.io-client'); const error = await new Promise(resolve => {
         const socket = io('http://127.0.0.1:38225', { transports: ['websocket'], reconnection: false, timeout: 4000 });
         socket.on('connect', () => { socket.close(); resolve('UNEXPECTED_CONNECTION'); }); socket.on('connect_error', e => {socket.close();resolve(e.message);});
     }); expect(error).not.toBe('UNEXPECTED_CONNECTION'); record('AUTH-05', { rows, unauthenticatedSocketError: error, evidenceType: 'REAL_UNAUTHENTICATED_HTTP_SOCKET' });

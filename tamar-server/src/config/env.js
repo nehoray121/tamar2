@@ -61,6 +61,7 @@ const parseUrl = (value, name, nodeEnv) => {
     let parsed;
     try { parsed = new URL(value); } catch { throw new Error(`${name} must be a valid URL`); }
     if (!['http:', 'https:'].includes(parsed.protocol) || (nodeEnv === 'production' && parsed.protocol !== 'https:')) throw new Error(`${name} must use HTTPS in production`);
+    if (nodeEnv === 'production' && isLoopbackHostname(parsed.hostname)) throw new Error(`${name} must not use a loopback host in production`);
     if (parsed.username || parsed.password || parsed.hash) throw new Error(`${name} must not contain credentials or a fragment`);
     return parsed.toString();
 };
@@ -84,8 +85,32 @@ const parseProviderKey = (value) => {
     return normalized;
 };
 const parseClaimName = (value, name) => {
-    if (!/^[A-Za-z0-9_.:/-]{1,128}$/.test(value) || ['__proto__', 'prototype', 'constructor'].includes(value)) throw new Error(`${name} contains an invalid claim name`);
+    if (!/^[A-Za-z0-9_.:/-]{1,128}$/.test(value)
+        || value.split('.').some(part => !part || ['__proto__', 'prototype', 'constructor'].includes(part))) {
+        throw new Error(`${name} contains an invalid claim name`);
+    }
     return value;
+};
+const parseTokenContract = (source) => {
+    const tokenType = optionalValue(source, 'SSO_TOKEN_TYPE');
+    if (tokenType && !/^(?:application\/)?[A-Za-z0-9][A-Za-z0-9.+-]{0,127}$/.test(tokenType)) {
+        throw new Error('SSO_TOKEN_TYPE must be an explicit JWT media type');
+    }
+    const scopeClaim = optionalValue(source, 'SSO_SCOPE_CLAIM');
+    const scopeValue = optionalValue(source, 'SSO_REQUIRED_SCOPES');
+    if (Boolean(scopeClaim) !== Boolean(scopeValue)) {
+        throw new Error('SSO_SCOPE_CLAIM and SSO_REQUIRED_SCOPES must be configured together');
+    }
+    if (scopeValue && !/^[\x21\x23-\x5B\x5D-\x7E]+(?: [\x21\x23-\x5B\x5D-\x7E]+)*$/.test(scopeValue)) {
+        throw new Error('SSO_REQUIRED_SCOPES must contain space-separated OAuth scope names');
+    }
+    const requiredScopes = scopeValue ? scopeValue.split(' ') : [];
+    if (new Set(requiredScopes).size !== requiredScopes.length) throw new Error('SSO_REQUIRED_SCOPES must be unique');
+    return {
+        tokenType: tokenType || null,
+        scopeClaim: scopeClaim ? parseClaimName(scopeClaim, 'SSO_SCOPE_CLAIM') : null,
+        requiredScopes: Object.freeze(requiredScopes)
+    };
 };
 const parsePattern = (value) => {
     try { return new RegExp(value, 'u'); } catch { throw new Error('SSO_PERSONAL_NUMBER_PATTERN must be a valid JavaScript regular expression'); }
@@ -112,9 +137,18 @@ const loadEnvironment = ({ source = process.env, loadDotenv = true } = {}) => {
     const authMode = requireValue(source, 'AUTH_MODE');
     if (authMode !== 'access_token') throw new Error('AUTH_MODE must be access_token');
     const runtimeMode = parseRuntimeMode(source, nodeEnv);
+    const clientOrigins = parseOrigins(requireValue(source, 'CLIENT_ORIGINS'));
+    if (nodeEnv === 'production' && clientOrigins.some(origin => {
+        const url = new URL(origin);
+        return url.protocol !== 'https:' || isLoopbackHostname(url.hostname);
+    })) throw new Error('CLIENT_ORIGINS must use non-loopback HTTPS origins in production');
     const emailClaim = optionalValue(source, 'SSO_EMAIL_CLAIM', 'email');
     const issuer = parseUrl(requireValue(source, 'SSO_ISSUER'), 'SSO_ISSUER', nodeEnv);
     const jwksUri = parseUrl(requireValue(source, 'SSO_JWKS_URI'), 'SSO_JWKS_URI', nodeEnv);
+    const providerKey = parseProviderKey(requireValue(source, 'SSO_PROVIDER_KEY'));
+    if (nodeEnv === 'production' && providerKey === 'local-development') {
+        throw new Error('SSO_PROVIDER_KEY must not select the local development provider in production');
+    }
     if (runtimeMode === AUTH_RUNTIME_MODES.LOCAL_PERSONAL_NUMBER) {
         assertLocalAuthUrl(issuer, 'SSO_ISSUER');
         assertLocalAuthUrl(jwksUri, 'SSO_JWKS_URI');
@@ -122,19 +156,22 @@ const loadEnvironment = ({ source = process.env, loadDotenv = true } = {}) => {
     return Object.freeze({
         nodeEnv,
         port: parsePort(requireValue(source, 'PORT')),
-        clientOrigins: Object.freeze(parseOrigins(requireValue(source, 'CLIENT_ORIGINS'))),
+        clientOrigins: Object.freeze(clientOrigins),
         mongodbUri: validateMongoUri(requireValue(source, 'MONGODB_URI')),
         mongodbDatabase: validateDatabaseName(requireValue(source, 'MONGODB_DATABASE'), nodeEnv),
         logLevel: validateLogLevel(requireValue(source, 'LOG_LEVEL')),
         jsonBodyLimit: '256kb',
         shutdownTimeoutMs: 10000,
+        itzi: require('../modules/itzi/config.js').readItziConfig(source, nodeEnv),
+        customerEmail: require('../modules/customerNotifications/config.js').readCustomerEmailConfig(source, nodeEnv),
         auth: Object.freeze({
             mode: authMode,
             runtimeMode,
             issuer,
             audience: requireValue(source, 'SSO_AUDIENCE'),
             jwksUri,
-            providerKey: parseProviderKey(requireValue(source, 'SSO_PROVIDER_KEY')),
+            providerKey,
+            ...parseTokenContract(source),
             allowedAlgorithms: parseAlgorithms(requireValue(source, 'SSO_ALLOWED_ALGORITHMS')),
             subjectClaim: parseClaimName(optionalValue(source, 'SSO_SUBJECT_CLAIM', 'sub'), 'SSO_SUBJECT_CLAIM'),
             personalNumberClaim: parseClaimName(requireValue(source, 'SSO_PERSONAL_NUMBER_CLAIM'), 'SSO_PERSONAL_NUMBER_CLAIM'),

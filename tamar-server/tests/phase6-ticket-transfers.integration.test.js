@@ -1,12 +1,13 @@
 const syntheticPersonalNumber = require('./helpers/syntheticPersonalNumber.js');
 const assert = require('node:assert/strict');
+const ticketCustomerFields = require('./helpers/ticketCustomerFields.js');
 const { after, before, beforeEach, test } = require('node:test');
-const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
+const { ROLES, SCOPE_TYPES } = require('../src/shared/auth/policy/constants.js');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
 const TicketAssignment = require('../src/modules/tickets/models/TicketAssignment.js');
 const TicketHistory = require('../src/modules/tickets/models/TicketHistory.js');
 const TicketTransfer = require('../src/modules/tickets/transfers/models/TicketTransfer.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const {
     clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase
 } = require('./helpers/testDatabase.js');
@@ -62,7 +63,7 @@ const fixture = async () => {
     ]);
     const ticket = await services.tickets.ticketService.create(sourceManager._id, {
         roomId: String(a.room._id), subject: 'Transfer lifecycle',
-        description: 'Sequential ownership test', priority: 'HIGH'
+        description: 'Sequential ownership test', priority: 'HIGH', fieldValues: ticketCustomerFields()
     });
     return { a, b, c, sourceManager, destinationManager, destinationUser, thirdManager, assignee, ticket };
 };

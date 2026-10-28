@@ -1,4 +1,4 @@
-import config from '../../vite.config.js';
+import config from '../../tamar-front/vite.config.js';
 
 // Acceptance artifacts from concurrent workstreams may be locked on Windows.
 // They are not application modules and must not be watched by this test server.

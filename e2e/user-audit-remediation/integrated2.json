@@ -1,0 +1,12 @@
+{
+  "runId": "20261011T125002322Z-93008fe4",
+  "root": "C:\\Users\\nehor\\Desktop\\tamar",
+  "output": "C:\\Users\\nehor\\Desktop\\tamar\\artifacts\\user-audit-remediation\\20261011T125002322Z-93008fe4\\attempts\\integrated2",
+  "baseline": "C:\\Users\\nehor\\AppData\\Local\\Temp\\tamar-remediation-baseline-eAFH2f",
+  "candidate": "C:\\Users\\nehor\\AppData\\Local\\Temp\\tamar-remediation-candidate-HeuYIf",
+  "aggregate": "85fe76743a8013469e8ec5545f915f565e43505a5891c7c742563dea4e682375",
+  "startedAt": "2026-10-11T12:50:03.026Z",
+  "phase": "integrated2",
+  "parentOutput": "C:\\Users\\nehor\\Desktop\\tamar\\artifacts\\user-audit-remediation\\20261011T125002322Z-93008fe4",
+  "frozenAt": "2026-10-11T13:15:27.542Z"
+}

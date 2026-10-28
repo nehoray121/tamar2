@@ -4,13 +4,13 @@ const { execFileSync } = require('node:child_process');
 const parser = require('@babel/parser');
 const audit = JSON.parse(fs.readFileSync(path.join(__dirname, 'active-run.json')));
 const families = {
-    AUTH: ['authentication', 'docs/local-development-auth.md'], USER: ['user_management', 'src/features/users/constants/userRoles.js'],
+    AUTH: ['authentication', 'docs/local-development-auth.md'], USER: ['user_management', 'tamar-front/src/features/users/constants/userRoles.js'],
     ACCESS: ['access_requests', 'tamar-server/docs/access-request-api-phase2b.md'], HIER: ['hierarchy', 'tamar-server/docs/organization-hierarchy-phase3a.md'],
     SET: ['settings', 'docs/central-field-editor-tabs-and-height.md'], FORM: ['new_complaint', 'tamar-server/docs/typed-fields.md'],
     BOARD: ['boards', 'docs/phase9-frontend-board-integration.md'], TICKET: ['ticket_details', 'tamar-server/docs/phase4-ticket-core.md'],
     XFER: ['external', 'tamar-server/docs/phase6-ticket-transfers.md'], DASH: ['dashboard', 'docs/workload-manager-confirmation.md'],
-    SLA: ['sla', 'src/features/sla/SlaSettingsCard.jsx'], CHAT: ['chat', 'docs/phase10-ticket-chat-frontend.md'],
-    CTRL: ['super_admin', 'src/features/superAdmin/constants.js'], VIS: ['visual_accessibility', 'docs/central-field-editor-tabs-and-height.md'],
+    SLA: ['sla', 'tamar-front/src/features/sla/SlaSettingsCard.jsx'], CHAT: ['chat', 'docs/phase10-ticket-chat-frontend.md'],
+    CTRL: ['super_admin', 'tamar-front/src/features/superAdmin/constants.js'], VIS: ['visual_accessibility', 'docs/central-field-editor-tabs-and-height.md'],
     RES: ['resilience', 'docs/runtime-integration-verification-matrix.md'], JOURNEY: ['connected_journey', 'user request section 6']
 };
 // A row is a business scenario, not an assertion, screenshot or test execution.
@@ -130,7 +130,7 @@ JOURNEY-03|built frontend smoke with real backend|supported signed local identit
         expectedApiPersistenceAndUi: 'UI action reaches authorized contract; assert outgoing request, fresh read/database where applicable, and downstream UI',
         primaryWorkflow: true, status: 'NOT_RUN', evidenceType: 'NONE', attempts: [], omissions: [] };
 });
-const files = execFileSync('rg', ['--files', 'src'], { encoding: 'utf8' }).trim().split(/\r?\n/).map(file => file.replaceAll('\\', '/'));
+const files = execFileSync('rg', ['--files', 'tamar-front/src'], { encoding: 'utf8' }).trim().split(/\r?\n/).map(file => file.replaceAll('\\', '/'));
 const surfaces = [];
 for (const file of files.filter(file => file.endsWith('.jsx'))) {
     const source = fs.readFileSync(file, 'utf8'); const ast = parser.parse(source, { sourceType: 'module', plugins: ['jsx'] }); const actions = [];

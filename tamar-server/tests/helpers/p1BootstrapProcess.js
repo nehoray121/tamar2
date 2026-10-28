@@ -1,4 +1,4 @@
-const { connectToDatabase, disconnectFromDatabase } = require('../../src/config/database.js');
+const { connectToDatabase, disconnectFromDatabase } = require('../../src/infrastructure/database/database.js');
 const { assertTestIsolation, TEST_DATABASE_NAME, TEST_MONGODB_URI } = require('./testDatabase.js');
 assertTestIsolation();
 const logger = { info() {}, warn() {}, error() {} };

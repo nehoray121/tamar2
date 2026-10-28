@@ -9,23 +9,23 @@ test('Phase 5R architecture verifier enforces CommonJS and centralized HTTP rout
     const verifyArchitecture = require('../scripts/verify-architecture.js');
     const result = verifyArchitecture();
     assert.equal(result.result, 'PASS');
-    assert.equal(result.centralRegistry, 'src/routes/index.js');
+    assert.equal(result.centralRegistry, 'src/api/routes/index.js');
     assert.equal(result.canonicalBulkRoute, '/api/tickets/bulk/assignees');
 });
 
-test('critical backend modules and JOSE load directly through CommonJS require', () => {
-    const jose = require('jose');
+test('CommonJS backend loads JOSE through dynamic import on Node 20.11.1', async () => {
+    const jose = await import('jose');
     assert.equal(typeof jose.createRemoteJWKSet, 'function');
     assert.equal(typeof jose.jwtVerify, 'function');
     assert.equal(typeof require('../src/app.js'), 'function');
-    assert.equal(typeof require('../src/routes/index.js'), 'function');
-    assert.equal(typeof require('../src/services/createServiceContainer.js'), 'function');
-    assert.equal(typeof require('../src/auth/AccessTokenVerifier.js'), 'function');
+    assert.equal(typeof require('../src/api/routes/index.js'), 'function');
+    assert.equal(typeof require('../src/infrastructure/bootstrap/createServiceContainer.js'), 'function');
+    assert.equal(typeof require('../src/shared/auth/AccessTokenVerifier.js'), 'function');
     assert.ok(require('../src/modules/tickets/models/TicketAssignment.js').modelName);
 });
 
 test('route registry and OpenAPI agree on the canonical bulk assignment endpoint', () => {
-    const routeSource = fs.readFileSync(path.join(projectRoot, 'src/routes/ticketAssignments.routes.js'), 'utf8');
+    const routeSource = fs.readFileSync(path.join(projectRoot, 'src/api/routes/ticketAssignments.routes.js'), 'utf8');
     const openApi = JSON.parse(fs.readFileSync(path.join(projectRoot, 'docs/openapi/tickets-phase5-assignments.yaml'), 'utf8'));
     const routeMap = fs.readFileSync(path.join(projectRoot, 'docs/api-route-map.md'), 'utf8');
     assert.match(routeSource, /router\.post\('\/bulk\/assignees'/);
@@ -39,7 +39,7 @@ test('route registry and OpenAPI agree on the canonical bulk assignment endpoint
 
 test('canonical bulk route is mounted while the obsolete route remains absent', async () => {
     const createApp = require('../src/app.js');
-    const createServiceContainer = require('../src/services/createServiceContainer.js');
+    const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
     const { createTestConfig, initializeAuthKeys } = require('./helpers/authFixture.js');
     await initializeAuthKeys();
     const config = createTestConfig();

@@ -1,0 +1,62 @@
+{
+  "at": "2026-10-12T21:08:40.160Z",
+  "url": "https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&family=Assistant:wght@400;500;600;700;800&display=swap",
+  "originalCssSha256": "50d6c0f65916bb9e87128bf2053742ac8584a1a8906e0c0070240113c259f6ec",
+  "localCssSha256": "2dd1186b6063c5487a82e2f7514c3b3d3934c87e264a39c36655f08535a16724",
+  "fonts": [
+    {
+      "remote": "https://fonts.gstatic.com/s/assistant/v24/2sDcZGJYnIjSi6H75xkzamW5O7w.woff2",
+      "name": "f9805e7a16e108bcf670.woff2",
+      "bytes": 7312,
+      "sha256": "f9805e7a16e108bcf6701e6a623fcf560bff3f28522fa94d310e833b3bd60400"
+    },
+    {
+      "remote": "https://fonts.gstatic.com/s/assistant/v24/2sDcZGJYnIjSi6H75xkzZmW5O7w.woff2",
+      "name": "5e2544c15529ea4e9d1e.woff2",
+      "bytes": 11132,
+      "sha256": "5e2544c15529ea4e9d1e9a8b074cab8013bc0c144b0fd9af9259eae94131a52c"
+    },
+    {
+      "remote": "https://fonts.gstatic.com/s/assistant/v24/2sDcZGJYnIjSi6H75xkzaGW5.woff2",
+      "name": "26b77cc3179a17ab4cf9.woff2",
+      "bytes": 22096,
+      "sha256": "26b77cc3179a17ab4cf970985d5e51f06c472abcc6415f9bff6651e9285f21c2"
+    },
+    {
+      "remote": "https://fonts.gstatic.com/s/rubik/v31/iJWKBXyIfDnIV7nErXyi0A.woff2",
+      "name": "f5052e4870bf211fc22d.woff2",
+      "bytes": 32468,
+      "sha256": "f5052e4870bf211fc22df5b85e791a292a77b9baef8cef1dc5a8e62a783ea1e0"
+    },
+    {
+      "remote": "https://fonts.gstatic.com/s/rubik/v31/iJWKBXyIfDnIV7nMrXyi0A.woff2",
+      "name": "35e30483bb79be6fd8de.woff2",
+      "bytes": 12388,
+      "sha256": "35e30483bb79be6fd8de0fec4e038fda9e637fc7337f6ff61418c7d08077878b"
+    },
+    {
+      "remote": "https://fonts.gstatic.com/s/rubik/v31/iJWKBXyIfDnIV7nFrXyi0A.woff2",
+      "name": "bdb2b33ab916e9e7b42e.woff2",
+      "bytes": 15112,
+      "sha256": "bdb2b33ab916e9e7b42edb61f8aea5f5dd83ad773d6ee4e9b55665daf8954ce8"
+    },
+    {
+      "remote": "https://fonts.gstatic.com/s/rubik/v31/iJWKBXyIfDnIV7nDrXyi0A.woff2",
+      "name": "197b6dbe5c6bec7276c5.woff2",
+      "bytes": 9348,
+      "sha256": "197b6dbe5c6bec7276c59b02d70a16ee6acd44322fc2f8d0226c07f8d57976c2"
+    },
+    {
+      "remote": "https://fonts.gstatic.com/s/rubik/v31/iJWKBXyIfDnIV7nPrXyi0A.woff2",
+      "name": "09472f217ad1ebb61a76.woff2",
+      "bytes": 19400,
+      "sha256": "09472f217ad1ebb61a7669cf532f9f2f80685e07652ee862fde9a79665aef479"
+    },
+    {
+      "remote": "https://fonts.gstatic.com/s/rubik/v31/iJWKBXyIfDnIV7nBrXw.woff2",
+      "name": "691cd1d9b4c0cdf31a1d.woff2",
+      "bytes": 35348,
+      "sha256": "691cd1d9b4c0cdf31a1dcf04259c86f92c85e69f6622abab7964d81e36890691"
+    }
+  ]
+}

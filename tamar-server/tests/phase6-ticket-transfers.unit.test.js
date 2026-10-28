@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const mongoose = require('mongoose');
-const { ROLES } = require('../src/domain/access/constants.js');
+const { ROLES } = require('../src/shared/auth/policy/constants.js');
 const TicketTransfer = require('../src/modules/tickets/transfers/models/TicketTransfer.js');
 const TicketAuthorizationService = require('../src/modules/tickets/services/TicketAuthorizationService.js');
 const TicketCapabilityService = require('../src/modules/tickets/services/TicketCapabilityService.js');

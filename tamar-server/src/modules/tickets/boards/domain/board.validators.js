@@ -1,6 +1,6 @@
 const {
     assertExactKeys, parsePositiveInteger, requireEnum, requireObjectId
-} = require('../../../../validation/strictValidation.js');
+} = require('../../../../shared/validation/strictValidation.js');
 const {
     BOARD_TYPE_VALUES, CATEGORY_MODES, PIN_MODES, TICKET_BOARD_TYPES
 } = require('./board.constants.js');

@@ -1,5 +1,5 @@
 const syntheticPersonalNumber = require('./syntheticPersonalNumber.js');
-const { ROLES, ROLE_SCOPE_TYPES } = require('../../src/domain/access/constants.js');
+const { ROLES, ROLE_SCOPE_TYPES } = require('../../src/shared/auth/policy/constants.js');
 
 let counter = 0;
 
@@ -76,6 +76,7 @@ const createPhase7aFixture = async (services, label = 'fixture') => {
         roomId: String(rooms.a._id),
         subject: 'Continuous text chat',
         description: 'Phase 7A ticket chat fixture',
+        fieldValues: require('./ticketCustomerFields.js')(),
         priority: 'MEDIUM'
     });
     return { system, environment, subEnvironment, rooms, users, ticket };

@@ -1,6 +1,6 @@
 const {
     assertExactKeys, optionalObjectId, parsePositiveInteger, requireEnum, requireObjectId, requireString, validationError
-} = require('../../../validation/strictValidation.js');
+} = require('../../../shared/validation/strictValidation.js');
 const { sanitizeFieldValues } = require('../domain/fieldValues.js');
 const { requireTicketDescription } = require('../domain/ticketDescription.js');
 const {
@@ -34,6 +34,16 @@ const parsePriority = (value) => {
 const parseTicketId = (request, _response, next) => {
     try { request.ticketId = requireObjectId(request.params.id, 'id'); next(); } catch (error) { next(error); }
 };
+const parseNotificationRetry = (request, _response, next) => {
+    try {
+        assertExactKeys(request.body ?? {}, []);
+        if (!/^customer-email:[a-f0-9]{64}$/.test(request.params.notificationId || '')) {
+            throw validationError('Invalid notification identifier');
+        }
+        request.notificationId = request.params.notificationId;
+        next();
+    } catch (error) { next(error); }
+};
 const parseIfMatch = (request, _response, next) => {
     try {
         const value = request.get('If-Match');
@@ -58,7 +68,13 @@ const parseCreateTicket = (request, _response, next) => {
         if (request.body && typeof request.body === 'object' && Object.hasOwn(request.body, 'status')) {
             throw ticketError(400, 'INVALID_TICKET_STATUS', 'Ticket status cannot be supplied during creation');
         }
-        assertExactKeys(request.body, ['roomId', 'subject', 'description', 'priority', 'fieldValues', 'reservationId', 'clientRequestId', 'assignmentConfirmation']);
+        assertExactKeys(request.body, ['roomId', 'subject', 'description', 'priority', 'fieldValues', 'reservationId', 'clientRequestId', 'assignmentConfirmation', 'publishAndClose', 'closureSummary']);
+        if (request.body.publishAndClose !== undefined && typeof request.body.publishAndClose !== 'boolean') {
+            throw validationError('publishAndClose must be a boolean');
+        }
+        if (request.body.closureSummary !== undefined && request.body.publishAndClose !== true) {
+            throw validationError('closureSummary requires publishAndClose');
+        }
         request.ticketInput = {
             clientRequestId: request.body.clientRequestId === undefined ? undefined : requireString(request.body.clientRequestId,'clientRequestId',{maxLength:128}),
             assignmentConfirmation: request.body.assignmentConfirmation === undefined ? undefined : requireString(request.body.assignmentConfirmation,'assignmentConfirmation',{maxLength:4096}),
@@ -70,6 +86,12 @@ const parseCreateTicket = (request, _response, next) => {
             fieldValues: sanitizeFieldValues(request.body.fieldValues)
         };
         if (request.ticketInput.subject.length < 3) throw validationError('subject must contain at least 3 characters');
+        if (request.body.publishAndClose === true) {
+            const closureSummary = requireString(request.body.closureSummary, 'closureSummary', { maxLength: 5000 });
+            if (closureSummary.length < 3) throw validationError('closureSummary must contain at least 3 characters');
+            request.ticketInput.publishAndClose = true;
+            request.ticketInput.closureSummary = closureSummary;
+        }
         next();
     } catch (error) { next(error); }
 };
@@ -93,10 +115,11 @@ const parseUpdateTicket = (request, _response, next) => {
 };
 const parseCloseTicket = (request, _response, next) => {
     try {
-        assertExactKeys(request.body, ['closureSummary']);
+        assertExactKeys(request.body, ['closureSummary', 'treatmentReport']);
         const closureSummary = requireString(request.body.closureSummary, 'closureSummary', { maxLength: 5000 });
         if (closureSummary.length < 3) throw validationError('closureSummary must contain at least 3 characters');
         request.ticketInput = { closureSummary };
+        if (request.body.treatmentReport !== undefined) request.ticketInput.treatmentReport = require('../../itzi/operationsReportLifecycle.js').parseTreatmentReportReference(request.body.treatmentReport);
         next();
     } catch (error) { next(error); }
 };
@@ -157,4 +180,4 @@ const parseTicketHistoryQuery = (request, _response, next) => {
     }
 };
 
-module.exports = { parseReserveTicketNumber, parseTicketId, parseIfMatch, parseCreateTicket, parseUpdateTicket, parseCloseTicket, parseReopenTicket, parseTicketListQuery, parseTicketHistoryQuery };
+module.exports = { parseNotificationRetry, parseReserveTicketNumber, parseTicketId, parseIfMatch, parseCreateTicket, parseUpdateTicket, parseCloseTicket, parseReopenTicket, parseTicketListQuery, parseTicketHistoryQuery };

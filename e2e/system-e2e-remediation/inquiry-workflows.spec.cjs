@@ -62,6 +62,9 @@ test('[REM-F02] creation → manual assignment retry → another user My Tasks �
     await page.getByRole('button', { name: 'פרסם פנייה', exact: true }).click();
     const ticket = await createdFrom(await pending);
     const drawer = page.locator('aside[aria-hidden="false"]').filter({ has: page.getByRole('heading', { name: 'שיוך משתמשים', exact: true }) });
+    await expect(page.locator('.inquiry-tab-button--active')).toHaveText('טופס');
+    await expect(drawer).toHaveCount(0);
+    await page.getByRole('button', {name: /^שיוך משתמשים/}).click();
     await expect(drawer).toContainText(f.room.name);
     await drawer.getByRole('button').filter({ hasText: f.user.name }).click();
     let fail = true;
@@ -296,13 +299,22 @@ test('[REM-F07] text slash, template selection, invalid and pending Ctrl Enter, 
     await fill(page, { ...f, customer: uniqueNumber(), label: `${f.label} CtrlS` });
     await description(page).press('Control+s');
     await expect(page.getByText('לפרסם ולסגור?', { exact: true })).toBeVisible();
+    // Current approved contract closes the inquiry atomically and requires the
+    // normal closure summary; the old screen-only close contract is obsolete.
+    const closureSummary = `סיכום טיפול לביקורת קיצור מקלדת ${f.label}`;
+    await page.getByRole('textbox', { name: 'סיכום טיפול פנימי', exact: true }).fill(closureSummary);
     const closing = creationResponse(page);
     await page.getByRole('button', { name: 'אישור', exact: true }).click();
     const second = await createdFrom(await closing);
     await expect(page.getByRole('heading', { name: `פניות פתוחות - ${f.room.name}`, exact: true })).toBeVisible();
-    expect((await api(page, `/api/tickets/${second.id}`)).data.description).toBe(`טיוטת ${f.label} CtrlS`);
+    const secondFresh = (await api(page, `/api/tickets/${second.id}`)).data;
+    expect(secondFresh.description).toBe(`טיוטת ${f.label} CtrlS`);
+    expect(secondFresh.status).toBe('CLOSED');
+    const secondPersisted = await dbRead('tickets', { _id: new ObjectId(second.id) }, { status: 1, closure: 1 });
+    expect(secondPersisted).toHaveLength(1);
+    expect(secondPersisted[0].status).toBe('CLOSED');
     await page.keyboard.press('Control+Enter'); expect(writes).toHaveLength(2);
-    record(`REM-F07-${ticket.id}`, { ticketId: ticket.id, ctrlSTicketId: second.id, creationRequests: writes.length, listenerBeforeAction: true, templateSelectedAndPublished: true, templateDescription, beforeUpdate, afterUpdate, textSlashPreserved: true, pendingGuard: true, ctrlSExplicitConfirmation: true, unmounted: true });
+    record(`REM-F07-${ticket.id}`, { ticketId: ticket.id, ctrlSTicketId: second.id, secondFresh, secondPersisted, creationRequests: writes.length, listenerBeforeAction: true, templateSelectedAndPublished: true, templateDescription, beforeUpdate, afterUpdate, textSlashPreserved: true, pendingGuard: true, ctrlSExplicitConfirmation: true, unmounted: true });
     await shot(page, `REM-F07-${ticket.id}-after-unmount`);
 });
 
@@ -312,6 +324,9 @@ test('[REM-F02-CANCEL] dismissing post-publication assignment retains the create
     await page.getByRole('button', { name: 'פרסם פנייה', exact: true }).click();
     const ticket = await createdFrom(await pending);
     const drawer = page.locator('aside[aria-hidden="false"]').filter({ has: page.getByRole('heading', { name: 'שיוך משתמשים', exact: true }) });
+    await expect(page.locator('.inquiry-tab-button--active')).toHaveText('טופס');
+    await expect(drawer).toHaveCount(0);
+    await page.getByRole('button', {name: /^שיוך משתמשים/}).click();
     await drawer.getByRole('button', { name: 'ביטול', exact: true }).click();
     await expect(drawer).toHaveCount(0);
     await page.getByRole('textbox', { name: 'שם הלקוח', exact: true }).fill('טיוטה נפרדת לאחר ביטול שיוך');

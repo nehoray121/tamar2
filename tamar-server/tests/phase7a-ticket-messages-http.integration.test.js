@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { after, before, beforeEach, test } = require('node:test');
-const User = require('../src/models/User.js');
+const User = require('../src/modules/users/models/User.js');
 const createApp = require('../src/app.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const {
     clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase
 } = require('./helpers/testDatabase.js');

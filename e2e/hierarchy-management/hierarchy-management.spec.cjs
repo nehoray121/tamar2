@@ -72,8 +72,8 @@ const stopTree = async (child) => {
 };
 const cleanupOwnedRecords = async () => {
     const mongoose = require(path.join(ROOT, 'tamar-server/node_modules/mongoose'));
-    const Room = require(path.join(ROOT, 'tamar-server/src/models/Room.js'));
-    const SubEnvironment = require(path.join(ROOT, 'tamar-server/src/models/SubEnvironment.js'));
+    const Room = require(path.join(ROOT, 'tamar-server/src/modules/organization/models/Room.js'));
+    const SubEnvironment = require(path.join(ROOT, 'tamar-server/src/modules/organization/models/SubEnvironment.js'));
     await mongoose.connect('mongodb://127.0.0.1:27017/?replicaSet=rs0', { dbName: 'tamar_dev', serverSelectionTimeoutMS: 8000 });
     if (mongoose.connection.db?.databaseName !== 'tamar_dev') throw new Error('Refusing hierarchy E2E cleanup outside tamar_dev');
     await Room.deleteMany({

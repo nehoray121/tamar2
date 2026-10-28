@@ -1,11 +1,11 @@
 const syntheticPersonalNumber = require('./helpers/syntheticPersonalNumber.js');
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
-const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
+const { ROLES, SCOPE_TYPES } = require('../src/shared/auth/policy/constants.js');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
 const TicketHistory = require('../src/modules/tickets/models/TicketHistory.js');
 const TicketSequence = require('../src/modules/tickets/models/TicketSequence.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const { clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
@@ -33,7 +33,7 @@ const setup = async () => {
 };
 const create = (fixture, subject = 'Resilience ticket') => services.tickets.ticketService.create(fixture.user._id, {
     roomId: String(fixture.room._id), subject, description: `Description for ${subject}`,
-    priority: 'MEDIUM', fieldValues: {}
+    priority: 'MEDIUM', fieldValues: require('./helpers/ticketCustomerFields.js')()
 });
 const query = (overrides = {}) => ({ view: 'OPEN', page: 1, limit: 100, sortBy: 'sequenceNumber', sortDirection: 'asc', ...overrides });
 

@@ -1,0 +1,40 @@
+/* The control center can exceed either dimension at mobile widths or browser
+   zoom. Keep one page scroll boundary and let the overview cards size to their
+   contents instead of dividing a fixed remainder of the viewport. */
+.tamar-control-center-page.inquiry-page-surface {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+}
+
+.tamar-control-center-page > * {
+    flex-shrink: 0;
+}
+
+.tamar-control-center-page > main {
+    flex: 0 0 auto;
+    overflow: visible;
+}
+
+.tamar-control-center-page .tamar-control-center-overview {
+    height: auto;
+    min-height: min-content;
+    overflow: visible;
+}
+
+.tamar-control-center-overview > .grid {
+    flex: 0 0 auto;
+    min-width: 0;
+    min-height: min-content;
+}
+
+.tamar-control-center-overview > .grid > section {
+    height: auto;
+    min-width: 0;
+    min-height: min-content;
+    overflow: visible;
+}
+
+.tamar-control-center-overview > .grid > section > .flex-1 {
+    flex: 0 0 auto;
+    min-height: min-content;
+}

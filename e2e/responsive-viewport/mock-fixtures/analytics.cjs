@@ -1,0 +1,39 @@
+'use strict';
+// Synthetic UI input only. These are not outputs of real analytics/authorization.
+// DTO keys verified against AnalyticsService.js and current React consumers.
+const labels={HIGH:'גבוהה-1',CRITICAL:'גבוהה-1',MEDIUM:'בינונית-2',LOW:'נמוכה-3'};
+const colors={HIGH:'#F97316',CRITICAL:'#EF4444',MEDIUM:'#F59E0B',LOW:'#10B981'};
+function inquiry(ticket,roomId){const priority=ticket.priority||'LOW';return{id:ticket.ticketNumber||ticket.id,ticketId:ticket.id||String(ticket._id),requester:'נציג סינתטי',assignee:'לא משויך',priority:labels[priority],priorityKey:priority,priorityLevel:{CRITICAL:0,HIGH:1,MEDIUM:2,LOW:3}[priority],priorityColor:'text-emerald-600',chartColor:colors[priority],date:new Date(ticket.createdAt||'2026-10-12T08:00:00.000Z').toISOString().slice(0,10),status:(ticket.status||'OPEN').toLowerCase(),subject:ticket.subject||'פנייה סינתטית',description:ticket.description||'נתוני UI בלבד',phone:'לא זמין',location:'',currentRoomId:ticket.currentRoomId||ticket.roomId||roomId,createdAt:ticket.createdAt||'2026-10-12T08:00:00.000Z',closedAt:ticket.closedAt||null,sla:{enabled:false,status:'none'}};}
+function dashboardData({tickets=[],roomId,query=new URLSearchParams(),workload=[]}={}){
+ let selected=tickets.filter(t=>!roomId||String(t.currentRoomId||t.roomId||roomId)===roomId);
+ const sla=query.get('slaStatus');if(sla&&sla!=='all'&&sla!=='none'&&sla!=='missing')selected=[];
+ const from=query.get('dateFrom'),to=query.get('dateTo');selected=selected.filter(t=>{const d=(t.createdAt||'2026-10-12T08:00:00.000Z').slice(0,10);return(!from||d>=from)&&(!to||d<=to)});
+ const items=selected.map(t=>inquiry(t,roomId));const open=items.filter(t=>t.status==='open'),closed=items.filter(t=>t.status==='closed');
+ const metrics={total:items.length,open:open.length,closed:closed.length,overdue:0,urgentOpen:open.filter(t=>['HIGH','CRITICAL','MEDIUM'].includes(t.priorityKey)).length,unassigned:open.length,recentlyHandled:closed.length,openedToday:items.length,averageHandlingHours:0};
+ const grouping=query.get('grouping')||'monthly';const grouped=new Map();for(const item of items){const key=grouping==='daily'?item.createdAt.slice(0,10):grouping==='weekly'?'שבוע 42':item.createdAt.slice(0,7);if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(item);}
+ const trend=[...grouped].map(([key,items])=>({label:key,sortKey:key,total:items.length,items}));
+ const priorities=[...new Set(items.map(t=>t.priorityKey))].map(key=>({key,label:labels[key],rawLabel:labels[key],value:items.filter(t=>t.priorityKey===key).length,color:colors[key]}));
+ const field=query.get('groupField'),categories=new Map();if(field)for(let i=0;i<selected.length;i++){const key=String(selected[i].fieldValues?.[field]||'ללא ערך');if(!categories.has(key))categories.set(key,[]);categories.get(key).push(items[i]);}
+ return{evaluatedAt:'2026-10-12T08:00:00.000Z',attentionTotal:metrics.urgentOpen,definitions:{overdueHours:24,recentlyHandledDays:7,urgentPriorities:['HIGH','CRITICAL','MEDIUM']},metrics,trend,categoryTrend:[...categories].map(([key,items])=>({label:key,sortKey:key,total:items.length,items})),activityTrend:[{label:'2026-10-12',opened:items.length,closed:closed.length}],priorityData:priorities,workload,attention:open.filter(t=>['HIGH','CRITICAL','MEDIUM'].includes(t.priorityKey)),inquiries:items,loads:{environments:[],subEnvironments:[],rooms:[]}};
+}
+function controlData({options,tickets=[],users=[],query=new URLSearchParams()}={}){
+ const rooms=(options.rooms||[]).map(r=>({...r,kind:'room',envId:r.environmentId}));const defaultRoom=rooms[0];const roomId=query.get('roomId')||defaultRoom?.id;
+ const dashboard=dashboardData({tickets,roomId,query});
+ const checks=[{id:'unassigned',severity:'critical',category:'פניות',title:'פניות ללא מטפל',entity:defaultRoom?.name||'Room A',detectedAt:'12.10.2026',explanation:'ממצא סינתטי עבור בדיקת ממשק בלבד',action:'בדיקת שיוך מטפל'}];
+ const load=rows=>rows.map(r=>({...r,value:dashboard.metrics.open,label:r.name}));
+ const organization={...options,rooms,scope:{environmentId:query.get('environmentId')||'',subEnvironmentId:query.get('subEnvironmentId')||'',roomId:query.get('roomId')||''},selected:defaultRoom,visibleItems:rooms,environmentLoad:load(options.environments||[]),subEnvironmentLoad:load(options.subEnvironments||[]),roomLoad:load(rooms)};
+ const kpis=[['open','פניות פתוחות כעת',dashboard.metrics.open],['overdue','פניות באיחור',0],['unassigned','פניות ללא מטפל',dashboard.metrics.open],['avg','זמן טיפול ממוצע','0 ש׳'],['rooms','חדרים עם פניות פתוחות',1],['users','משתמשים פעילים',users.length]].map(([id,title,value])=>({id,title,value,trend:'',status:'תקין',icon:'layers'}));
+ return{scopeLabel:defaultRoom?.name||'כל המערכת',overview:{kpis,trend:[{label:'2026-09-01',opened:1,closed:0},{label:'2026-10-12',opened:dashboard.metrics.open,closed:0}],trendSubtitle:'נתוני UI סינתטיים',trendBounds:{minDate:'2026-09-01',maxDate:'2026-10-12'},attention:checks},performance:{workload:[],environmentLoad:organization.environmentLoad,subEnvironmentLoad:organization.subEnvironmentLoad,roomLoad:organization.roomLoad,categories:dashboard.priorityData.map(p=>({label:p.label,value:p.value})),assignment:[],assignmentFailures:0,response:[{id:'averageHandlingHours',type:'duration',unit:'hours',label:'זמן טיפול ממוצע',value:0},{id:'overdue',type:'count',unit:'count',label:'פניות באיחור',value:0},{id:'recentlyHandled',type:'count',unit:'count',label:'טופלו לאחרונה',value:0}],openVsClosed:[{label:'נפתחו',value:dashboard.metrics.open},{label:'נסגרו',value:dashboard.metrics.closed}]},organization,users:{rows:users.map(u=>({id:u.id,name:u.name||u.displayName,status:'פעיל',primaryRole:'ROOM_USER',roleLabel:'משתמש חדר',scopeLabel:defaultRoom?.name,lastActivity:'2026-10-12T08:00:00.000Z',anomalies:0})),kpis:[{title:'סה״כ משתמשים',value:users.length,tone:'neutral'}]},checks,auditEvents:tickets.map((t,i)=>({id:'mock-audit-'+i,type:'TICKET_CREATED',action:'TICKET_CREATED',actor:'נציג סינתטי',timestamp:t.createdAt||'2026-10-12T08:00:00.000Z',date:'12.10.2026,11:00',result:'הושלם',entity:t.ticketNumber,scope:defaultRoom?.name||'Room A',details:'פנייה סינתטית לצורך בדיקת UI'}))};
+}
+function install(state,{getTickets=()=>state.qaTickets||[],getUsers=()=>state.qaUsers||[],getOptions=()=>state.options,getWorkload=()=>state.qaWorkload||[]}={}){
+ state.overrides.unshift(async({url,method,reply})=>{if(method!=='GET')return false;if(url.pathname==='/api/dashboard'){await reply(dashboardData({tickets:getTickets(),roomId:url.searchParams.get('roomId'),query:url.searchParams,workload:getWorkload()}));return true;}if(url.pathname==='/api/control-center'){await reply(controlData({options:getOptions(),tickets:getTickets(),users:getUsers(),query:url.searchParams}));return true;}return false;});
+}
+function configureOriginalControlScope(state){
+ const system=state.options.systems[0],environment=state.options.environments[0],sub=state.options.subEnvironments[0],first=state.options.rooms[0];
+ system.name='System A';environment.name='Environment E1';sub.name='SubEnvironment SE1';first.name='Room A';
+ for(const [id,name]of [['bbbbbbbbbbbbbbbbbbbbbbbb','Room B'],['cccccccccccccccccccccccc','Room C']])if(!state.options.rooms.some(r=>r.id===id))state.options.rooms.push({...first,id,name});
+ state.auth.memberships=[{id:'mock-super-membership',role:'SUPER_ADMIN',scopeType:'SYSTEM',scopeId:system.id,systemId:system.id,isActive:true}];
+ state.auth.effectiveAccess={systemIds:[system.id],environmentIds:[environment.id],subEnvironmentIds:[sub.id],roomIds:state.options.rooms.map(r=>r.id)};
+ return{system:system.id,environment:environment.id,subEnvironment:sub.id,roomA:first.id,roomB:'bbbbbbbbbbbbbbbbbbbbbbbb',roomC:'cccccccccccccccccccccccc'};
+}
+module.exports={inquiry,dashboardData,controlData,install,configureOriginalControlScope};

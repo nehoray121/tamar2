@@ -3,10 +3,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { after, before, beforeEach, test } = require('node:test');
 const createApp = require('../src/app.js');
-const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
-const Environment = require('../src/models/Environment.js');
-const OrganizationMembership = require('../src/models/OrganizationMembership.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const { ROLES, SCOPE_TYPES } = require('../src/shared/auth/policy/constants.js');
+const Environment = require('../src/modules/organization/models/Environment.js');
+const OrganizationMembership = require('../src/modules/memberships/models/OrganizationMembership.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const { clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
 const { createTestConfig, createVerifier, initializeAuthKeys, signToken } = require('./helpers/authFixture.js');
 
@@ -95,7 +95,7 @@ const createActor = async (hierarchy, role = ROLES.SUPER_ADMIN, suffix) => {
 
 test('hierarchy route map and OpenAPI document both canonical authenticated creation endpoints', () => {
     const projectRoot = path.resolve(__dirname, '..');
-    const routeSource = fs.readFileSync(path.join(projectRoot, 'src/routes/organizationHierarchy.routes.js'), 'utf8');
+    const routeSource = fs.readFileSync(path.join(projectRoot, 'src/api/routes/organizationHierarchy.routes.js'), 'utf8');
     const routeMap = fs.readFileSync(path.join(projectRoot, 'docs/api-route-map.md'), 'utf8');
     const openApi = JSON.parse(fs.readFileSync(path.join(projectRoot, 'docs/openapi/organization-hierarchy-management.yaml'), 'utf8'));
     assert.ok(routeSource.includes("'/environments/:environmentId/sub-environments'"));
@@ -236,7 +236,10 @@ test('hierarchy creation honors the current scoped role matrix', async () => {
                 body: { name: 'Managed room ' + actor.user.displayName }
             }
         );
-        assert.equal(result.response.status, 201);
+        // A room grant cannot authorize creation of a sibling room. The
+        // sub-environment administrator owns the destination parent scope.
+        assert.equal(result.response.status, actor === systemAdmin ? 201 : 403);
+        if (actor === roomManager) assert.equal(result.body.error.code, 'ORGANIZATION_HIERARCHY_MANAGEMENT_FORBIDDEN');
     }
 
     const userRoom = await requestJson(
@@ -316,9 +319,9 @@ test('removing the real MongoDB SUPER_ADMIN membership removes hierarchy capabil
 });
 
 test('R02 selective copy is atomic, independent and idempotent under concurrent HTTP retry', async () => {
-    const Room = require('../src/models/Room.js');
-    const Setting = require('../src/models/OrganizationSetting.js');
-    const {createDefaultRoomSettings} = require('../src/services/settings/defaultRoomSettings.js');
+    const Room = require('../src/modules/organization/models/Room.js');
+    const Setting = require('../src/modules/settings/models/OrganizationSetting.js');
+    const {createDefaultRoomSettings} = require('../src/modules/settings/services/defaultRoomSettings.js');
     await Setting.syncIndexes();
     const h=await createHierarchy(),a=await createActor(h,ROLES.ENVIRONMENT_ADMIN);
     const value=createDefaultRoomSettings(h.room._id);
@@ -348,7 +351,7 @@ test('R02 selective copy is atomic, independent and idempotent under concurrent 
 
 test('ROOM-FIELDS-01/10 missing and empty selections persist exactly zero; invalid falsy payloads fail', async () => {
     const h=await createHierarchy(), actor=await createActor(h);
-    const Room=require('../src/models/Room.js'), Setting=require('../src/models/OrganizationSetting.js');
+    const Room=require('../src/modules/organization/models/Room.js'), Setting=require('../src/modules/settings/models/OrganizationSetting.js');
     const endpoint='/api/sub-environments/'+h.subEnvironment._id+'/rooms';
     for (const [suffix, selection] of [['missing',undefined],['empty',[]]]) {
         const created=await requestJson(endpoint,{token:actor.token,method:'POST',body:{name:'ROOM-FIELDS-zero-'+suffix,...(selection===undefined?{}:{fieldCopies:selection})}});
@@ -373,8 +376,8 @@ test('ROOM-FIELDS-01/10 missing and empty selections persist exactly zero; inval
 
 test('ROOM-FIELDS-07 field-copy failure after room insert rolls back room and settings; retry and replay are unique', async () => {
     const h=await createHierarchy(), actor=await createActor(h);
-    const Room=require('../src/models/Room.js'), Setting=require('../src/models/OrganizationSetting.js');
-    const {RoomFieldCopyService}=require('../src/services/organization/RoomFieldCopyService.js');
+    const Room=require('../src/modules/organization/models/Room.js'), Setting=require('../src/modules/settings/models/OrganizationSetting.js');
+    const {RoomFieldCopyService}=require('../src/modules/organization/services/RoomFieldCopyService.js');
     const build=RoomFieldCopyService.prototype.build;
     const roomsBefore=await Room.countDocuments({}),settingsBefore=await Setting.countDocuments({});
     let attemptedRoomId;
@@ -403,16 +406,21 @@ test('ROOM-FIELDS-07 field-copy failure after room insert rolls back room and se
 });
 
 test('R02 source management is rechecked after preview, including revocation and no eligible sources', async () => {
-    const h=await createHierarchy(),a=await createActor(h,ROLES.ROOM_MANAGER);
-    const h2=await services.organization.managementService.createRoom({systemId:h.system._id,environmentId:h.environment._id,subEnvironmentId:h.subEnvironment._id,key:'destination-authority',name:'Destination authority'});
-    await services.membershipRepository.create({userId:a.user._id,role:ROLES.ROOM_MANAGER,scopeType:SCOPE_TYPES.ROOM,scopeId:h2._id,systemId:h.system._id,environmentId:h.environment._id,subEnvironmentId:h.subEnvironment._id,roomId:h2._id,isActive:true,assignedBy:a.user._id});
-    const endpoint='/api/sub-environments/'+h.subEnvironment._id;
+    const h=await createHierarchy();
+    // Keep destination creation authority while revoking a separate source
+    // room grant; ROOM_MANAGER alone no longer creates sibling rooms.
+    const destinationSub=await services.organization.managementService.createSubEnvironment({systemId:h.system._id,environmentId:h.environment._id,key:'destination-sub',name:'Destination sub'});
+    const h2=await services.organization.managementService.createRoom({systemId:h.system._id,environmentId:h.environment._id,subEnvironmentId:destinationSub._id,key:'destination-authority',name:'Destination authority'});
+    const a=await createActor({...h,subEnvironment:destinationSub,room:h2},ROLES.SYSTEM_ADMIN);
+    const sourceGrant=await services.membershipRepository.create({userId:a.user._id,role:ROLES.ROOM_MANAGER,scopeType:SCOPE_TYPES.ROOM,scopeId:h.room._id,systemId:h.system._id,environmentId:h.environment._id,subEnvironmentId:h.subEnvironment._id,roomId:h.room._id,isActive:true,assignedBy:a.user._id});
+    const endpoint='/api/sub-environments/'+destinationSub._id;
     const listed=await requestJson(endpoint+'/field-copy-sources',{token:a.token});assert.equal(listed.response.status,200);
     const source=listed.body.data.find(s=>s.roomId===String(h.room._id));assert.ok(source);
-    await OrganizationMembership.updateOne({_id:a.membership._id},{$set:{isActive:false,revokedAt:new Date(),revokedBy:a.user._id}});
+    await OrganizationMembership.updateOne({_id:sourceGrant._id},{$set:{isActive:false,revokedAt:new Date(),revokedBy:a.user._id}});
     const denied=await requestJson(endpoint+'/rooms',{token:a.token,method:'POST',body:{name:'Revoked source copy',fieldCopies:[{roomId:String(h.room._id),fieldId:'city',destinationName:'City copy',version:source.version}]}});
     assert.equal(denied.response.status,403);
     await services.organization.roomRepository.updateById(h2._id,{isActive:false});
+    await OrganizationMembership.updateOne({_id:a.membership._id},{$set:{isActive:false,revokedAt:new Date(),revokedBy:a.user._id}});
     const deniedAfterAllRevoked=await requestJson(endpoint+'/field-copy-sources',{token:a.token});assert.equal(deniedAfterAllRevoked.response.status,403);
     await services.organization.roomRepository.updateById(h.room._id,{isActive:false});
     const creator=await createActor(h,ROLES.ENVIRONMENT_ADMIN);

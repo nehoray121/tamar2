@@ -26,6 +26,6 @@ ticketNumberReservationSchema.index(
     { name: 'ticket_number_reservation_expiry', expireAfterSeconds: 0 }
 );
 
-const TicketNumberReservation = require('../../../persistence/modelFactory.js').registerModel('TicketNumberReservation', ticketNumberReservationSchema, {"database":"management","collection":"runtime","recordKind":"NUMBER_RESERVATION"});
+const TicketNumberReservation = require('../../../infrastructure/database/modelFactory.js').registerModel('TicketNumberReservation', ticketNumberReservationSchema, {"database":"management","collection":"runtime","recordKind":"NUMBER_RESERVATION"});
 
 module.exports = TicketNumberReservation;

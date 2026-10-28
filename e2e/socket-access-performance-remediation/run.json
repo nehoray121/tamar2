@@ -1,0 +1,28 @@
+{
+  "runId": "20261012T083631442Z-8029dde9",
+  "root": "C:\\Users\\nehor\\Desktop\\tamar",
+  "workspace": "C:\\Users\\nehor\\AppData\\Local\\Temp\\tamar-remediation-kMf5p2",
+  "output": "C:\\Users\\nehor\\Desktop\\tamar\\artifacts\\socket-access-performance-remediation\\20261012T083631442Z-8029dde9",
+  "startedAt": "2026-10-12T08:36:31.946Z",
+  "baselineHash": "acb73a0d97a7e74ed3490a8b61c0b21c8cc78f7ff970f9e71ac1b0c5982393a2",
+  "customerEmailExcluded": true,
+  "candidate": "C:\\Users\\nehor\\AppData\\Local\\Temp\\tamar-remediation-v2-exgyaW",
+  "candidateHash": "b4ba57402d06765a91ae0a91f5d4b7560ddfeb577cbbff90b8444f5a46e8dacf",
+  "integratedAt": "2026-10-12T08:51:30.719Z",
+  "frozenAt": "2026-10-12T08:54:24.114Z",
+  "previousCandidates": [
+    {
+      "candidate": "C:\\Users\\nehor\\AppData\\Local\\Temp\\tamar-remediation-final-NabVXT",
+      "hash": "c84f245a71eac5a040ebc1f96ff2feb9f1ef5dd350b5fb05c64458c083ea2c7a",
+      "manifest": "manifests/candidate-revision1.json",
+      "failure": "Windows runner path then missing email-preview peripheral test fixture",
+      "frontend": {
+        "tests": 459,
+        "pass": 448,
+        "fail": 11
+      },
+      "productionChangesSince": 0
+    }
+  ],
+  "revision": 2
+}

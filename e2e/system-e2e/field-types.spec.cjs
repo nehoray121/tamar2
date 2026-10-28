@@ -14,7 +14,7 @@ test('[SET-02] configure every exposed field template through explicit Save and 
     await page.reload();await h.openSettings(page);for(const f of rows){await h.choose(page,f.name);await expect(h.name(page)).toHaveValue(f.name);}
     await navigate(page,'פנייה חדשה');await expect(page.getByRole('heading',{name:'פנייה חדשה - Room A',exact:true})).toBeVisible();
     for(const f of rows)await expect(page.getByRole(f.type==='checkboxes'?'group':f.type==='select'?'combobox':'textbox',{name:f.name,exact:true})).toBeVisible();
-    record('SET-02',{fields:rows,realUiCreation:true,dbEqual:true,availableTemplateTypes:types.map(x=>x[0]),notExposedForCreation:['multiselect','link'],source:'src/pages/SettingsPage/SettingsPage.jsx compactFieldTemplates'});await inspect(page,'FORM-all-types');await shot(page,'SET-02-all-created-in-form');
+    record('SET-02',{fields:rows,realUiCreation:true,dbEqual:true,availableTemplateTypes:types.map(x=>x[0]),notExposedForCreation:['multiselect','link'],source:'tamar-front/src/pages/SettingsPage/SettingsPage.jsx compactFieldTemplates'});await inspect(page,'FORM-all-types');await shot(page,'SET-02-all-created-in-form');
 });
 test('[FORM-02] all six created types submit through real inquiry UI and survive API database and details',async({page})=>{
     const fields=require(path.join(audit.output,'assertions/SET-02.json')).fields;

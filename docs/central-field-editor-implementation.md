@@ -12,21 +12,21 @@ Paths below are relative to the repository root.
 
 | File | Change |
 | --- | --- |
-| `src/pages/SettingsPage/SettingsPage.jsx` | Replaced only the old selected-field editor and its obsolete option/dependency components. Connected field/tab/template actions to the draft guard. Template creation now starts an unsaved draft. Retained the existing confirmed deletion path and LinkSettings controls. |
-| `src/features/settings/components/CentralFieldEditor.jsx` | Native editor, required control, basic properties, exclusive sections, independent/dependent mode, parent selection, mapping search/pagination, and real-control preview. Earlier ancestors appear above the direct parent/child pair. |
-| `src/features/settings/components/FieldOptionTiles.jsx` | Temporary stable UI keys over persisted strings; full-tile dragging with a six-pixel threshold, RTL row geometry, insertion feedback, cancellation, keyboard reordering, renaming, independent deletion, three-row summary and searchable full-list dialog. |
-| `src/features/settings/components/FieldEditorDialog.jsx` | Reuses the application Modal; adds editor-owned focus trapping/restoration, inert background, Escape handling and Save/Discard/Keep Editing choices. |
-| `src/features/settings/styles/centralFieldEditor.css` | Styles scoped to the editor and its dialogs. Shrinkable scrolling body, normal-flow footer, responsive controls and mapping grid. |
-| `src/features/settings/hooks/useFieldEditorDraft.js` | Draft lifecycle, validation state, save lock, retained errors/drafts, pending navigation and native unload protection. |
-| `src/features/settings/services/fieldEditorDraft.js` | Option/reference transformations, eligibility/cycle checks, validation, fresh-server property merge and explicit versioned saving. Conflicting properties are rejected. |
-| `src/features/settings/services/settingsNavigationGuard.js` | Registers the editor's guard for explicit application/context transitions. |
-| `src/features/settings/hooks/useRoomSettings.js` | Adds `commitFieldDraft`, coordinates with the existing save queue, updates committed state/version on acknowledgement and prevents older realtime reads from replacing newer results. Other sections retain autosave. |
-| `src/features/inquiries/domain/fieldDependencies.js` | Extracts the existing option lookup without changing its semantics; adds preview-only transitive selection pruning. |
-| `src/features/inquiries/components/RoomFieldsCard.jsx` | Exports the existing `DynamicField` and uses the extracted lookup. Its real form controls are reused by the preview. |
-| `src/store/session.store.js` | Nonvisual guard wrappers around navigation, room/environment/sub-environment selection, environment switching and local logout. |
-| `src/features/settings/__tests__/fieldEditorDraft.test.js` | New draft, merge/conflict, option-reference, validation, preview-chain and navigation tests. |
-| `src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs` | Updates obsolete old-editor source assertions to the new integration/layout boundaries. Browser tests now cover the interactions. |
-| `src/features/tickets/boards/__tests__/externalPriority.v4ao.test.js` | Updates its editor-layout assertion to the new component; ticket-priority tests are retained. |
+| `tamar-front/src/pages/SettingsPage/SettingsPage.jsx` | Replaced only the old selected-field editor and its obsolete option/dependency components. Connected field/tab/template actions to the draft guard. Template creation now starts an unsaved draft. Retained the existing confirmed deletion path and LinkSettings controls. |
+| `tamar-front/src/features/settings/components/CentralFieldEditor.jsx` | Native editor, required control, basic properties, exclusive sections, independent/dependent mode, parent selection, mapping search/pagination, and real-control preview. Earlier ancestors appear above the direct parent/child pair. |
+| `tamar-front/src/features/settings/components/FieldOptionTiles.jsx` | Temporary stable UI keys over persisted strings; full-tile dragging with a six-pixel threshold, RTL row geometry, insertion feedback, cancellation, keyboard reordering, renaming, independent deletion, three-row summary and searchable full-list dialog. |
+| `tamar-front/src/features/settings/components/FieldEditorDialog.jsx` | Reuses the application Modal; adds editor-owned focus trapping/restoration, inert background, Escape handling and Save/Discard/Keep Editing choices. |
+| `tamar-front/src/features/settings/styles/centralFieldEditor.css` | Styles scoped to the editor and its dialogs. Shrinkable scrolling body, normal-flow footer, responsive controls and mapping grid. |
+| `tamar-front/src/features/settings/hooks/useFieldEditorDraft.js` | Draft lifecycle, validation state, save lock, retained errors/drafts, pending navigation and native unload protection. |
+| `tamar-front/src/features/settings/services/fieldEditorDraft.js` | Option/reference transformations, eligibility/cycle checks, validation, fresh-server property merge and explicit versioned saving. Conflicting properties are rejected. |
+| `tamar-front/src/features/settings/services/settingsNavigationGuard.js` | Registers the editor's guard for explicit application/context transitions. |
+| `tamar-front/src/features/settings/hooks/useRoomSettings.js` | Adds `commitFieldDraft`, coordinates with the existing save queue, updates committed state/version on acknowledgement and prevents older realtime reads from replacing newer results. Other sections retain autosave. |
+| `tamar-front/src/features/inquiries/domain/fieldDependencies.js` | Extracts the existing option lookup without changing its semantics; adds preview-only transitive selection pruning. |
+| `tamar-front/src/features/inquiries/components/RoomFieldsCard.jsx` | Exports the existing `DynamicField` and uses the extracted lookup. Its real form controls are reused by the preview. |
+| `tamar-front/src/store/session.store.js` | Nonvisual guard wrappers around navigation, room/environment/sub-environment selection, environment switching and local logout. |
+| `tamar-front/src/features/settings/__tests__/fieldEditorDraft.test.js` | New draft, merge/conflict, option-reference, validation, preview-chain and navigation tests. |
+| `tamar-front/src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs` | Updates obsolete old-editor source assertions to the new integration/layout boundaries. Browser tests now cover the interactions. |
+| `tamar-front/src/features/tickets/boards/__tests__/externalPriority.v4ao.test.js` | Updates its editor-layout assertion to the new component; ticket-priority tests are retained. |
 | `e2e/field-editor/field-editor.spec.cjs` | Full-application Chrome tests using isolated API fixtures, screenshots and pre-task outer-region comparisons. |
 | `e2e/field-editor/vite.config.js` | Test-only Vite setup and optional pre-task editor source loader for screenshot comparisons. |
 | `playwright.field-editor.config.cjs` | Local Chrome runner, isolated port, screenshots and JSON results. |
@@ -50,10 +50,10 @@ Run from `C:/Users/nehor/Desktop/tamar`:
 ```powershell
 npm run build
 npm test
-node --test --experimental-test-isolation=none src/features/settings/__tests__/fieldEditorDraft.test.js src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs src/features/tickets/boards/__tests__/externalPriority.v4ao.test.js tests/typed-fields.test.js
+node --test --experimental-test-isolation=none tamar-front/src/features/settings/__tests__/fieldEditorDraft.test.js tamar-front/src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs tamar-front/src/features/tickets/boards/__tests__/externalPriority.v4ao.test.js tests/typed-fields.test.js
 npx playwright test --config=playwright.field-editor.config.cjs
 npx playwright test --config=playwright.field-editor.config.cjs --grep "reference viewport" --reporter=line
-git diff --check -- src/pages/SettingsPage/SettingsPage.jsx src/features/settings/hooks/useRoomSettings.js src/store/session.store.js src/features/inquiries/components/RoomFieldsCard.jsx src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs src/features/tickets/boards/__tests__/externalPriority.v4ao.test.js
+git diff --check -- tamar-front/src/pages/SettingsPage/SettingsPage.jsx tamar-front/src/features/settings/hooks/useRoomSettings.js tamar-front/src/store/session.store.js tamar-front/src/features/inquiries/components/RoomFieldsCard.jsx tamar-front/src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs tamar-front/src/features/tickets/boards/__tests__/externalPriority.v4ao.test.js
 ```
 
 Build: passed, with Vite's warning about a minified chunk larger than 500 kB. Existing suite: 112 passed. Focused/regression command: 30 passed. Full browser suite: 14 passed, recorded in `artifacts/field-editor/results.json`. The additional reference-size check and whitespace check passed. Windows sandbox subprocess restrictions required approved execution for Vite, Node test workers and Chrome. The installed Chrome was used; no browser or dependency upgrade was needed.
@@ -140,10 +140,10 @@ Executed from the repository root (logs in `artifacts/field-editor/acceptance/`)
 node e2e/field-editor/live-runtime.cjs
 npx playwright test --config=playwright.field-editor-live.config.cjs
 npx playwright test --config=playwright.field-editor.config.cjs
-node --test --experimental-test-isolation=none src/features/settings/__tests__/fieldEditorDraft.test.js src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs src/features/tickets/boards/__tests__/externalPriority.v4ao.test.js tests/typed-fields.test.js
+node --test --experimental-test-isolation=none tamar-front/src/features/settings/__tests__/fieldEditorDraft.test.js tamar-front/src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs tamar-front/src/features/tickets/boards/__tests__/externalPriority.v4ao.test.js tests/typed-fields.test.js
 npm test
 npm run build
-git diff --check -- src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs
+git diff --check -- tamar-front/src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs
 ```
 
 Final results: 9/9 live browser/API/database tests (52.5 s), 14/14 fixture browser regressions (55.8 s), 31/31 focused tests, 112/112 existing tests, build passed. The existing Vite bundle-size warning remains. Sandbox EPERM failures for subprocess launch were retried with approved execution. No dependency or browser installation was required. Early acceptance-harness issues (a selector, collection-name casing, login readiness, and concurrent use of the same identity) were corrected without modifying authentication code.

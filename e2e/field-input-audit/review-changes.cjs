@@ -9,7 +9,7 @@ for (const [file, before] of Object.entries(initial)) {
 }
 fs.writeFileSync('artifacts/field-input-audit/changed-existing-files.json', JSON.stringify(changed, null, 2));
 console.log(JSON.stringify(changed, null, 2));
-const production = changed.filter(file => file.startsWith('src/'));
+const production = changed.filter(file => file.startsWith('tamar-front/src/'));
 let diff = '';
 const { execFileSync } = require('node:child_process');
 for (const file of production) {
@@ -18,7 +18,7 @@ for (const file of production) {
     try { diff += execFileSync('git', ['diff', '--no-index', '--no-ext-diff', '--', backup, file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
     catch (error) { if (error.status !== 1) throw error; diff += error.stdout; }
 }
-for (const file of ['src/utils/personalNumberSearch.js', 'src/components/ui/PersonalNumberSearchInput.jsx']) {
+for (const file of ['tamar-front/src/utils/personalNumberSearch.js', 'tamar-front/src/components/ui/PersonalNumberSearchInput.jsx']) {
     if (Object.hasOwn(initial, file)) throw Error(`Expected a newly added file: ${file}`);
     const lines = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
     diff += `diff --git a/${file} b/${file}\nnew file mode 100644\n--- /dev/null\n+++ b/${file}\n@@ -0,0 +1,${lines.length} @@\n${lines.map(line => `+${line}`).join('\n')}\n`;

@@ -2,8 +2,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { BSON, ObjectId } = require('mongoose').mongo;
-const { createMapper, canonical, digest, LEGACY_COLLECTIONS } = require('../src/persistence/migration/mapping.js');
-const { validateOptions, inspect, acquireMigrationLease } = require('../src/persistence/migration/engine.js');
+const { createMapper, canonical, digest, LEGACY_COLLECTIONS } = require('../src/infrastructure/database/migrations/mapping.js');
+const { validateOptions, inspect, acquireMigrationLease } = require('../src/infrastructure/database/migrations/engine.js');
 const { parseArguments } = require('../scripts/migrate-multi-db.js');
 
 const id = n => new ObjectId(n.toString(16).padStart(24, '0'));
@@ -69,7 +69,7 @@ function fixture() {
 const topology = {
     DATABASES: { users: 'tamar_users', management: 'tamar_management' },
     COLLECTIONS: { users: ['users', 'memberships', 'accessRequests', 'userLifecycle'], management: ['organizationRegistry', 'ticketDirectory', 'runtime', 'auditEvents'], environment: ['organizationNodes', 'settings', 'tickets', 'ticketMessages', 'events', 'boardCategories', 'userBoardState', 'slaPolicies', 'runtime'] },
-    environmentDatabaseName: require('../src/persistence/environmentDatabaseName.js').environmentDatabaseName
+    environmentDatabaseName: require('../src/infrastructure/database/environmentDatabaseName.js').environmentDatabaseName
 };
 const mapperFor = docs => createMapper({ source: memorySource(docs), environmentDatabaseName: topology.environmentDatabaseName });
 const planFor = docs => inspect({ client: { db: name => name === 'admin' ? { command: async () => ({ setName: 'synthetic' }) } : memorySource(docs) }, topology,

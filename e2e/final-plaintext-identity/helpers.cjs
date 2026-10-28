@@ -3,8 +3,11 @@ const path = require('node:path');
 const mongoose = require('../../tamar-server/node_modules/mongoose');
 const { test: base, expect } = require('@playwright/test');
 const audit = JSON.parse(fs.readFileSync(process.env.TAMAR_E2E_RUN_POINTER || path.resolve('artifacts/final-plaintext-identity/active-run.json')));
-const runtime = JSON.parse(fs.readFileSync(path.join(audit.output, 'private/runtime.json')));
+// Discovery metadata is valid only for Playwright --list; execution retains ownership checks.
+const enumerating = process.env.TAMAR_E2E_ENUMERATE === '1' && process.argv.includes('--list');
+const runtime = enumerating ? { runId: audit.runId, ids: { users: {} } } : JSON.parse(fs.readFileSync(path.join(audit.output, 'private/runtime.json')));
 function ownership() {
+  if (enumerating) return;
   if (process.env.TAMAR_FULL_ACCEPTANCE === '1') return require('../full-system-acceptance/ownership.cjs')(audit, runtime);
   const owner = JSON.parse(fs.readFileSync(path.join(runtime.temporary, 'owner.json')));
   if (owner.runId !== audit.runId || owner.pid !== runtime.pid || runtime.runId !== audit.runId || runtime.origin !== 'http://127.0.0.1:38926' || !runtime.uri.startsWith('mongodb://127.0.0.1:38923/?replicaSet=finalidentity_')) throw Error('Unsafe user-management runtime');
@@ -19,7 +22,9 @@ function safe(value) {
 }
 function record(name, value) {
   fs.mkdirSync(path.join(audit.output, 'assertions'), { recursive: true });
-  fs.writeFileSync(path.join(audit.output, 'assertions', `${name.replace(/[^a-zA-Z0-9_.-]/g, '_')}.json`), JSON.stringify(safe({ recordedAt: new Date().toISOString(), ...value }), null, 2));
+  const safeValue = safe({ recordedAt: new Date().toISOString(), ...value });
+  if (process.env.TAMAR_FULL_ACCEPTANCE === '1') return require('../system-e2e-remediation/helpers.cjs').record(name, safeValue);
+  fs.writeFileSync(path.join(audit.output, 'assertions', `${name.replace(/[^a-zA-Z0-9_.-]/g, '_')}.json`), JSON.stringify(safeValue, null, 2));
 }
 async function shot(page, name) {
   fs.mkdirSync(path.join(audit.output, 'screenshots'), { recursive: true });
@@ -33,21 +38,48 @@ const test = (process.env.TAMAR_FULL_ACCEPTANCE === '1' ? require('../system-e2e
   record(`${info.title}-${Date.now()}`, { status: info.status, requests, browserErrors: errors });
   if (info.status !== info.expectedStatus) { await shot(page, `failure-${Date.now()}`).catch(() => {}); record(`dom-${Date.now()}`, { dom: await page.locator('body').ariaSnapshot().catch(() => 'unavailable') }); }
 } });
+async function waitForOrganizationEntry(page) {
+  const dialog = page.getByRole('dialog', { name: 'בחירת סביבה', exact: true });
+  const destination = page.getByRole('heading', { name: /^(בחירת תת־סביבה|בחירת חדר|דשבורד|בקשת גישה לחדר|ניהול בקשות גישה|מרכז שליטה מערכתי|ניהול משתמשי הסביבה)$/ });
+  // The authenticated shell renders these only after the complete organization load.
+  // Waiting for absence of a spinner can finish before that shell has mounted.
+  await expect(dialog.or(destination).first()).toBeVisible();
+  if (await dialog.isVisible()) {
+    await dialog.getByRole('button', { name: /^Environment E1 / }).click();
+    await dialog.getByRole('button', { name: 'אשר מעבר', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  await expect(destination.first()).toBeVisible();
+  await expect(page.getByTestId('organization-context-loading')).toHaveCount(0);
+  await expect(page.getByText('טוען מבנה ארגוני…', { exact: true })).toHaveCount(0);
+}
 async function login(page, number = '990000005') {
   await page.goto(runtime.origin);
   const input = page.locator('input[name="local-development-personal-number"]'); await expect(input).toBeVisible(); await input.fill(number);
   const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/auth/me' && r.ok());
   await page.locator('form button[type="submit"]').click(); await response; await expect(input).toHaveCount(0);
-  await expect(page.getByTestId('organization-context-loading')).toHaveCount(0);
-  await expect(page.getByText('טוען מבנה ארגוני…', { exact: true })).toHaveCount(0);
-  const dialog = page.getByRole('dialog', { name: 'בחירת סביבה', exact: true });
-  if (await dialog.count()) { await dialog.getByRole('button', { name: /^Environment E1 / }).click(); await dialog.getByRole('button', { name: 'אשר מעבר', exact: true }).click(); await expect(dialog).toHaveCount(0); }
+  await waitForOrganizationEntry(page);
 }
 async function openUsers(page) {
+  await waitForOrganizationEntry(page);
+  const management = page.getByRole('heading', { name: 'ניהול משתמשי הסביבה', exact: true });
+  const menu = page.getByRole('button', { name: 'פתיחת תפריט ניווט', exact: true });
+  if (await page.getByRole('heading', { name: 'מרכז שליטה מערכתי', exact: true }).isVisible()) {
+    if (await menu.isVisible()) await menu.click();
+    await page.getByRole('button', { name: 'חזור לסביבה', exact: true }).click();
+    await waitForOrganizationEntry(page);
+  }
+  if (await page.getByRole('heading', { name: 'דשבורד', exact: true }).isVisible()) {
+    if (await menu.isVisible()) await menu.click();
+    await page.getByRole('button', { name: 'חזרה לבחירת חדרים', exact: true }).click();
+    await waitForOrganizationEntry(page);
+  }
   const sub = page.locator('article').filter({ has: page.getByRole('heading', { name: 'SubEnvironment SE1', exact: true }) });
-  if (await sub.count()) await sub.getByTestId('organization-entity-open').click();
-  await page.getByRole('button', { name: 'משתמשים', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'ניהול משתמשי הסביבה', exact: true })).toBeVisible();
+  const users = page.getByRole('button', { name: 'משתמשים', exact: true });
+  await expect(sub.or(users).or(management).first()).toBeVisible();
+  if (await sub.isVisible()) await sub.getByTestId('organization-entity-open').click();
+  if (!(await management.isVisible())) await users.click();
+  await expect(management).toBeVisible();
   await expect(page.getByText('טוען משתמשים ממסד הנתונים…', { exact: true })).toHaveCount(0);
 }
 async function api(page, url, method = 'GET', body, version) {

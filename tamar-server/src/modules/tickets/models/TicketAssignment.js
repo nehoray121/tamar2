@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const AppError = require('../../../errors/AppError.js');
+const AppError = require('../../../shared/errors/AppError.js');
 const {
     ASSIGNMENT_END_REASONS, ASSIGNMENT_END_REASON_VALUES, ASSIGNMENT_SOURCE_VALUES
 } = require('../domain/assignmentConstants.js');
@@ -86,6 +86,6 @@ ticketAssignmentSchema.index({ roomId: 1, isActive: 1, assignedAt: 1 }, { name: 
 ticketAssignmentSchema.index({ ticketId: 1, assignedAt: 1, _id: 1 }, { name: 'assignment_ticket_history' });
 ticketAssignmentSchema.index({ assignedBy: 1, assignedAt: 1 }, { name: 'assignment_actor_chronology' });
 
-const TicketAssignment = require('../../../persistence/modelFactory.js').registerModel('TicketAssignment', ticketAssignmentSchema, {"database":"environment","collection":"events","recordKind":"ASSIGNMENT","route":"ticket"});
+const TicketAssignment = require('../../../infrastructure/database/modelFactory.js').registerModel('TicketAssignment', ticketAssignmentSchema, {"database":"environment","collection":"events","recordKind":"ASSIGNMENT","route":"ticket"});
 
 module.exports = TicketAssignment;

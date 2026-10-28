@@ -5,18 +5,18 @@ const {
     ROLES,
     ROLE_SCOPE_TYPES,
     SCOPE_TYPES
-} = require('../src/domain/access/constants.js');
+} = require('../src/shared/auth/policy/constants.js');
 const {
     assertRoleScopeCompatibility
-} = require('../src/domain/access/validators.js');
+} = require('../src/shared/auth/policy/validators.js');
 const OrganizationHierarchyAuthorizationService = require(
-    '../src/services/authorization/OrganizationHierarchyAuthorizationService.js'
+    '../src/shared/auth/authorization/OrganizationHierarchyAuthorizationService.js'
 );
 const TicketAuthorizationService = require(
     '../src/modules/tickets/services/TicketAuthorizationService.js'
 );
 const SettingsService = require(
-    '../src/services/settings/SettingsService.js'
+    '../src/modules/settings/services/SettingsService.js'
 );
 const TicketBoardAuthorizationService = require(
     '../src/modules/tickets/boards/services/TicketBoardAuthorizationService.js'
@@ -137,13 +137,14 @@ test('hierarchy creation follows the requested role matrix', async () => {
     for (const actor of [
         'super',
         'environment',
-        'sub',
-        'room-manager'
+        'sub'
     ]) {
         await assert.doesNotReject(
             service.assertCanCreateRoom(actor, IDS.subEnvironment)
         );
     }
+    await assert.rejects(service.assertCanCreateRoom('room-manager', IDS.subEnvironment),
+        { code: 'ORGANIZATION_HIERARCHY_MANAGEMENT_FORBIDDEN' });
     await assert.rejects(
         service.assertCanCreateRoom('room-user', IDS.subEnvironment),
         { code: 'ORGANIZATION_HIERARCHY_MANAGEMENT_FORBIDDEN' }

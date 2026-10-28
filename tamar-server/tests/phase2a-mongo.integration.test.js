@@ -5,14 +5,14 @@ const mongoose = require('mongoose');
 const {
     ACCESS_REQUEST_TYPES,
     ROLES
-} = require('../src/domain/access/constants.js');
-const User = require('../src/models/User.js');
-const OrganizationMembership = require('../src/models/OrganizationMembership.js');
-const AccessRequest = require('../src/models/AccessRequest.js');
-const UserRepository = require('../src/repositories/UserRepository.js');
-const OrganizationMembershipRepository = require('../src/repositories/OrganizationMembershipRepository.js');
-const AccessRequestRepository = require('../src/repositories/AccessRequestRepository.js');
-const ScopeResolver = require('../src/services/authorization/ScopeResolver.js');
+} = require('../src/shared/auth/policy/constants.js');
+const User = require('../src/modules/users/models/User.js');
+const OrganizationMembership = require('../src/modules/memberships/models/OrganizationMembership.js');
+const AccessRequest = require('../src/modules/accessRequests/models/AccessRequest.js');
+const UserRepository = require('../src/modules/users/repositories/UserRepository.js');
+const OrganizationMembershipRepository = require('../src/modules/memberships/repositories/OrganizationMembershipRepository.js');
+const AccessRequestRepository = require('../src/modules/accessRequests/repositories/AccessRequestRepository.js');
+const ScopeResolver = require('../src/shared/auth/authorization/ScopeResolver.js');
 const { createHierarchyFixture, roomScope, subEnvironmentScope } = require('./helpers/hierarchyFixture.js');
 const {
     clearTestCollections,

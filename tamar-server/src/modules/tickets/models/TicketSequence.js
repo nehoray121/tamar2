@@ -6,7 +6,7 @@ const ticketSequenceSchema = new mongoose.Schema({
 }, { collection: 'ticketSequences', timestamps: true, strict: 'throw', versionKey: false });
 
 ticketSequenceSchema.index({ systemId: 1 }, { name: 'uniq_ticket_sequence_system', unique: true });
-const TicketSequence = require('../../../persistence/modelFactory.js').registerModel('TicketSequence', ticketSequenceSchema, {"database":"management","collection":"runtime","recordKind":"TICKET_SEQUENCE"});
+const TicketSequence = require('../../../infrastructure/database/modelFactory.js').registerModel('TicketSequence', ticketSequenceSchema, {"database":"management","collection":"runtime","recordKind":"TICKET_SEQUENCE"});
 
 module.exports = TicketSequence;
 

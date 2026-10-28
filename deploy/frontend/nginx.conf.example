@@ -1,0 +1,15 @@
+# Template only. Substitute host, certificate and filesystem placeholders.
+# Adapt to the actual approved proxy; no installation is performed by Tamar.
+server {
+    listen 443 ssl;
+    server_name FRONTEND_HOST;
+    ssl_certificate FRONTEND_CERTIFICATE_PATH;
+    ssl_certificate_key FRONTEND_PRIVATE_KEY_PATH;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    root FRONTEND_DIST_PATH;
+    index index.html;
+
+    location /assets/ { try_files $uri =404; }
+    location = /index.html { add_header Cache-Control "no-cache"; }
+    location / { try_files $uri $uri/ /index.html; }
+}

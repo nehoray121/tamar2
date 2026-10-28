@@ -3,11 +3,11 @@ const assert = require('node:assert/strict');
 const { before, beforeEach, after, test } = require('node:test');
 const mongoose = require('mongoose');
 const { randomUUID } = require('node:crypto');
-const createServices = require('../src/services/createServiceContainer.js');
-const factory = require('../src/persistence/modelFactory.js');
+const createServices = require('../src/infrastructure/bootstrap/createServiceContainer.js');
+const factory = require('../src/infrastructure/database/modelFactory.js');
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
 const { addMembership, createUser } = require('./helpers/phase7aFixture.js');
-const { ROLES } = require('../src/domain/access/constants.js');
+const { ROLES } = require('../src/shared/auth/policy/constants.js');
 const { SlaPolicy } = require('../src/modules/sla/slaSchemas.js');
 const core = require('../src/modules/sla/slaCore.js');
 const actor = (user, work) => factory.withActorDatabaseContext(user._id, work);
@@ -35,7 +35,7 @@ async function fixture() {
 }
 async function createTicket(a, suffix = '') {
     return actor(a.user, () => services.tickets.ticketService.create(a.user._id, {
-        roomId: String(a.room._id), subject: `Origin ticket ${suffix}`, description: 'Canonical workflow payload', priority: 'HIGH'
+        roomId: String(a.room._id), subject: `Origin ticket ${suffix}`, description: 'Canonical workflow payload', priority: 'HIGH', fieldValues: require('./helpers/ticketCustomerFields.js')()
     }));
 }
 
@@ -44,9 +44,9 @@ test('source-only and destination-only actors transfer canonical origin data, pr
     const assignee = await createUser(services, `Assigned room user ${serial}`);
     await addMembership(services, assignee, ROLES.ROOM_USER, a);
     assert.notEqual(String(assignee._id), String(a.user._id));
-    const policy = core.normalizePolicy({ mode: 'select', fieldId: 'priority', options: [
-        { value: 'גבוהה-1', duration: { value: 1, unit: 'days' } }, { value: 'בינונית-2', duration: { value: 2, unit: 'days' } }
-    ] }, { fields: [{ id: 'priority', name: 'Priority', type: 'select', options: ['גבוהה-1', 'בינונית-2'] }] });
+    const policy = core.normalizePolicy({ mode: 'select', fieldId: 'priority', options:
+        ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map(value => ({ value, duration: { value: ['HIGH', 'CRITICAL'].includes(value) ? 1 : 2, unit: 'days' } }))
+    }, { fields: [] });
     await SlaPolicy.create({ _id: a.room._id, roomId: a.room._id, version: 1, policy });
     let ticket = await createTicket(a);
     const canonical = await factory.modelForEnvironment('Ticket', a.environment._id);
@@ -174,7 +174,7 @@ test('deep transfer page streams beyond the former 16 MiB per-origin facet envel
         direction: 'OUTGOING', page: 901, limit: 1, sortBy: 'initiatedAt', sortDirection: 'asc'
     }));
     assert.equal(result.pagination.totalItems, 951); assert.equal(result.items.length, 1);
-    const aggregate = require('../src/persistence/distributedAggregate.js');
+    const aggregate = require('../src/infrastructure/database/distributedAggregate.js');
     const [global] = await aggregate({ models: [tickets], pipeline: [{ $match: { _id: { $in: payloads.map(row => row._id) } } },
         { $sort: { sequenceNumber: 1 } }, { $facet: { items: [{ $skip: 900 }, { $limit: 1 }],
             metrics: [{ $group: { _id: null, count: { $sum: 1 }, mean: { $avg: '$sequenceNumber' } } }] } }] });

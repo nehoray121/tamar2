@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
 const createApp = require('../src/app.js');
-const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const { ROLES, SCOPE_TYPES } = require('../src/shared/auth/policy/constants.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const { clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
 const { createTestConfig, createVerifier, initializeAuthKeys, signToken } = require('./helpers/authFixture.js');
 
@@ -63,8 +63,8 @@ const createBody = (fixture, overrides = {}) => ({
     subject: 'HTTP core ticket',
     description: 'Created through the authenticated HTTP route',
     priority: 'MEDIUM',
-    fieldValues: { channel: 'http' },
-    ...overrides
+    ...overrides,
+    fieldValues: require('./helpers/ticketCustomerFields.js')(overrides.fieldValues === undefined ? { channel: 'http' } : overrides.fieldValues)
 });
 
 before(async () => {
@@ -87,11 +87,11 @@ const crypto=require('node:crypto');
 const Ticket=require('../src/modules/tickets/models/Ticket.js');
 const Assignment=require('../src/modules/tickets/models/TicketAssignment.js');
 const History=require('../src/modules/tickets/models/TicketHistory.js');
-const User=require('../src/models/User.js');
-const Membership=require('../src/models/OrganizationMembership.js');
-const Setting=require('../src/models/OrganizationSetting.js');
-const {createDefaultRoomSettings}=require('../src/services/settings/defaultRoomSettings.js');
-const {roomWorkload}=require('../src/services/analytics/RoomWorkloadService.js');
+const User=require('../src/modules/users/models/User.js');
+const Membership=require('../src/modules/memberships/models/OrganizationMembership.js');
+const Setting=require('../src/modules/settings/models/OrganizationSetting.js');
+const {createDefaultRoomSettings}=require('../src/modules/settings/services/defaultRoomSettings.js');
+const {roomWorkload}=require('../src/modules/analytics/RoomWorkloadService.js');
 const person=async(f,role='ROOM_USER',active=true)=>{
     const id=++counter,subject='recommend-person-'+id,number='7'+String(id).padStart(6,'0'),canonicalNumber = services.auth.personalNumberService.normalize(number);
     const user=await services.userRepository.create({externalIdentity:{provider:config.auth.providerKey,subject},personalNumber: canonicalNumber,displayName:'Agent '+id,isActive:active});
@@ -168,9 +168,145 @@ test('R14 no candidate allows unassigned creation and all-busy candidates still 
     const f=await createFixture();await enable(f);assert.equal((await recommend(f)).body.data.candidate,null);assert.deepEqual((await post(f)).body.data.activeAssigneeIds,[]);const a=await person(f),b=await person(f);await load(f,a.user,7);await load(f,b.user,8);const rec=(await recommend(f)).body.data;assert.equal(rec.candidate.userId,String(a.user._id));assert.equal(rec.candidate.total,7);
 });
 test('R13 authoritative workload follows close/reopen and unassignment; independent of page and date/SLA filters',async()=>{
-    const threshold=Number(require('node:fs').readFileSync(require('node:path').join(__dirname,'../../src/features/dashboard/constants/dashboard.constants.js'),'utf8').match(/WORKLOAD_BUSY_OPEN_TICKETS_THRESHOLD\s*=\s*(\d+)/)[1]);
+    const threshold=Number(require('node:fs').readFileSync(require('node:path').join(__dirname,'../../tamar-front/src/features/dashboard/constants/dashboard.constants.js'),'utf8').match(/WORKLOAD_BUSY_OPEN_TICKETS_THRESHOLD\s*=\s*(\d+)/)[1]);
     const f=await createFixture(),u=await person(f);await enable(f);const tickets=await load(f,u.user,threshold+1),id=String(u.user._id);assert.equal((await counts(f)).find(r=>r.userId===id).total,threshold+1);
     const closed=await services.tickets.ticketService.close(f.user._id,tickets[0].id,tickets[0].version,'Synthetic closure');assert.equal((await counts(f))[0].total,threshold);const reopened=await services.tickets.ticketService.reopen(f.user._id,closed.id,closed.version);assert.equal((await counts(f))[0].total,threshold+1);await services.tickets.assignmentService.replace(f.user._id,reopened.id,reopened.version,[]);assert.equal((await counts(f))[0].total,threshold);
     const existing=await Ticket.findById(tickets[1].id).lean();delete existing._id;delete existing.__v;const batch=Array.from({length:260},(_,i)=>({...existing,ticketNumber:'FIXTURE-'+i,sequenceNumber:10000+i,activeAssigneeIds:[u.user._id,u.user._id]}));await Ticket.insertMany(batch);const full=await counts(f);assert.equal(full[0].total,threshold+260);
     const res=await requestJson('/api/dashboard?roomId='+f.room._id+'&dateFrom=2099-01-01&dateTo=2099-01-02&slaStatus=none',{token:f.token});assert.equal(res.response.status,200);assert.equal(res.body.data.workload.find(r=>r.userId===id).total,threshold+260);
+});
+
+// Additional real HTTP/persistence invariants; the existing suite's owned-replica guard applies.
+const Reservation = require('../src/modules/tickets/models/TicketNumberReservation.js');
+const Sequence = require('../src/modules/tickets/models/TicketSequence.js');
+const { SlaEvent, SlaPolicy } = require('../src/modules/sla/slaSchemas.js');
+const invariantRequest = async (route, { token, method = 'GET', body } = {}) => {
+    const response = await fetch(`${baseUrl}${route}`, {
+        method, signal: AbortSignal.timeout(10000),
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) })
+    });
+    return { response, body: await response.json() };
+};
+const persistedBusinessState = async () => JSON.parse(JSON.stringify(await Promise.all(
+    [Ticket, Assignment, History, Sequence, SlaEvent, SlaPolicy].map(model => model.find({}).sort({ _id: 1 }).lean().exec())
+)));
+const reserveThroughHttp = async f => {
+    const result = await invariantRequest('/api/tickets/number-reservations', {
+        token: f.token, method: 'POST', body: { roomId: String(f.room._id) }
+    });
+    assert.equal(result.response.status, 201, JSON.stringify(result.body));
+    return result.body.data;
+};
+const createWithReservation = (f, reservationId, clientRequestId = crypto.randomUUID()) =>
+    invariantRequest('/api/tickets', { token: f.token, method: 'POST',
+        body: createBody(f, { reservationId, clientRequestId }) });
+
+test('reservation reuses only its own live allocation, consumes once and preserves same-request replay', { timeout: 60000 }, async () => {
+    const f = await createFixture(), reservation = await reserveThroughHttp(f);
+    const initial = JSON.parse(JSON.stringify(await Reservation.findById(reservation.id).lean()));
+    const beforeReuse = await persistedBusinessState();
+    const reused = await reserveThroughHttp(f);
+    assert.equal(reused.id, reservation.id); assert.equal(reused.ticketNumber, reservation.ticketNumber);
+    assert.deepEqual(await persistedBusinessState(), beforeReuse);
+    assert.deepEqual(JSON.parse(JSON.stringify(await Reservation.findById(reservation.id).lean())), initial);
+    const clientRequestId = crypto.randomUUID();
+    const created = await createWithReservation(f, reservation.id, clientRequestId);
+    assert.equal(created.response.status, 201, JSON.stringify(created.body));
+    assert.equal(created.body.data.ticketNumber, reservation.ticketNumber);
+    const consumed = JSON.parse(JSON.stringify(await Reservation.findById(reservation.id).lean()));
+    assert.ok(Number.isFinite(Date.parse(consumed.consumedAt)));
+    const committed = await persistedBusinessState();
+    const replay = await createWithReservation(f, reservation.id, clientRequestId);
+    assert.equal(replay.response.status, 201, JSON.stringify(replay.body));
+    assert.equal(replay.body.data.id, created.body.data.id);
+    assert.deepEqual(await persistedBusinessState(), committed);
+    const reuse = await createWithReservation(f, reservation.id);
+    assert.equal(reuse.response.status, 409); assert.equal(reuse.body.error.code, 'TICKET_NUMBER_RESERVATION_INVALID');
+    assert.deepEqual(await persistedBusinessState(), committed);
+    assert.deepEqual(JSON.parse(JSON.stringify(await Reservation.findById(reservation.id).lean())), consumed);
+});
+
+test('reservation rejects another authorized actor and another accessible room without consuming or writing business records', { timeout: 60000 }, async () => {
+    const f = await createFixture(), otherActor = await person(f), otherRoom = await createFixture();
+    // Same actor has genuine authorization in both rooms, isolating reservation binding from route authorization.
+    await services.membershipRepository.create({ userId: f.user._id, role: 'ROOM_USER', scopeType: 'ROOM',
+        scopeId: otherRoom.room._id, systemId: otherRoom.system._id, environmentId: otherRoom.environment._id,
+        subEnvironmentId: otherRoom.subEnvironment._id, roomId: otherRoom.room._id, isActive: true, assignedBy: otherRoom.user._id });
+    const reservation = await reserveThroughHttp(f);
+    for (const attempt of [ { fixture: { ...f, token: otherActor.token } },
+        { fixture: { ...otherRoom, token: f.token } } ]) {
+        const before = await persistedBusinessState();
+        const reserved = JSON.parse(JSON.stringify(await Reservation.find({}).sort({ _id: 1 }).lean()));
+        const result = await createWithReservation(attempt.fixture, reservation.id);
+        assert.equal(result.response.status, 409, JSON.stringify(result.body));
+        assert.equal(result.body.error.code, 'TICKET_NUMBER_RESERVATION_INVALID');
+        assert.deepEqual(await persistedBusinessState(), before);
+        assert.deepEqual(JSON.parse(JSON.stringify(await Reservation.find({}).sort({ _id: 1 }).lean())), reserved);
+    }
+    const valid = await createWithReservation(f, reservation.id);
+    assert.equal(valid.response.status, 201, JSON.stringify(valid.body));
+});
+
+test('expired reservation cannot create a ticket or consume a number', { timeout: 60000 }, async () => {
+    const f = await createFixture(), reservation = await reserveThroughHttp(f);
+    // Expiry is immutable in normal application operations; only this guarded synthetic fixture changes it.
+    await Reservation.collection.updateOne({ _id: new (require('mongoose').Types.ObjectId)(reservation.id) },
+        { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    const before = await persistedBusinessState();
+    const result = await createWithReservation(f, reservation.id);
+    assert.equal(result.response.status, 409, JSON.stringify(result.body));
+    assert.equal(result.body.error.code, 'TICKET_NUMBER_RESERVATION_INVALID');
+    assert.deepEqual(await persistedBusinessState(), before);
+    const retained = await Reservation.findById(reservation.id).lean();
+    // MongoDB's existing TTL index may legitimately remove an expired fixture; consumption must never occur.
+    if (retained) { assert.equal(retained.consumedAt, null); assert.ok(retained.expiresAt.getTime() < Date.now()); }
+});
+
+test('SLA event HTTP history authenticates, conceals inaccessible tickets, paginates real events and performs no business writes', { timeout: 60000 }, async () => {
+    const f = await createFixture(), outsider = await createFixture();
+    const settings = createDefaultRoomSettings(f.room._id);
+    settings.fields = [{ id: 'history-deadline', name: 'תאריך בדיקת הרשאות היסטוריה', type: 'date',
+        required: false, active: true, visible: true, group: 'room' }];
+    await Setting.findOneAndUpdate({ scopeType: 'ROOM', scopeId: f.room._id, namespace: 'room-settings' },
+        { $set: { value: settings, systemId: f.system._id, environmentId: f.environment._id,
+            subEnvironmentId: f.subEnvironment._id, roomId: f.room._id, updatedBy: f.user._id }, $inc: { version: 1 } },
+        { upsert: true, returnDocument: 'after' });
+    const policy = { mode: 'date', fieldId: 'history-deadline', duration: { value: 1, unit: 'days' } };
+    const preview = await invariantRequest(`/api/sla/rooms/${f.room._id}/preview`, { token: f.token, method: 'POST', body: { policy } });
+    assert.equal(preview.response.status, 200, JSON.stringify(preview.body));
+    const activation = await invariantRequest(`/api/sla/rooms/${f.room._id}`, { token: f.token, method: 'PUT',
+        body: { policy, expectedVersion: preview.body.data.expectedVersion, settingsVersion: preview.body.data.settingsVersion,
+            previewToken: preview.body.data.previewToken } });
+    assert.equal(activation.response.status, 200, JSON.stringify(activation.body));
+    const created = await post(f, { fieldValues: { 'history-deadline': '2099-01-01' } });
+    assert.equal(created.response.status, 201, JSON.stringify(created.body));
+    const ticketId = created.body.data.id;
+    await services.tickets.ticketService.close(f.user._id, ticketId, created.body.data.version, 'Synthetic history access verification');
+    const events = await SlaEvent.find({ ticketId }).sort({ processedAt: -1, _id: 1 }).lean();
+    assert.equal(events.length, 2); assert.deepEqual(events.map(event => event.kind).sort(), ['CLOSED', 'CREATED']);
+    const before = await persistedBusinessState(), route = `/api/sla/tickets/${ticketId}/events`;
+    const anonymous = await invariantRequest(route);
+    assert.equal(anonymous.response.status, 401); assert.equal(anonymous.body.error.code, 'AUTHENTICATION_REQUIRED');
+    for (const page of [1, 2]) {
+        const allowed = await invariantRequest(`${route}?page=${page}&limit=1`, { token: f.token });
+        assert.equal(allowed.response.status, 200, JSON.stringify(allowed.body));
+        assert.equal(allowed.body.data.page, page); assert.equal(allowed.body.data.totalItems, 2);
+        assert.equal(allowed.body.data.totalPages, 2); assert.equal(allowed.body.data.items.length, 1);
+        assert.equal(allowed.body.data.items[0]._id, events[page - 1]._id);
+        assert.equal(allowed.body.data.items[0].kind, events[page - 1].kind);
+    }
+    const denied = await invariantRequest(route, { token: outsider.token });
+    const absent = await invariantRequest(`/api/sla/tickets/${new (require('mongoose').Types.ObjectId)()}/events`, { token: outsider.token });
+    for (const result of [denied, absent]) {
+        assert.equal(result.response.status, 404); assert.equal(result.body.error.code, 'TICKET_NOT_FOUND');
+        assert.equal(Object.hasOwn(result.body, 'data'), false); assert.equal(Object.hasOwn(result.body, 'items'), false);
+        assert.match(result.body.error.requestId, /^[a-f0-9-]{36}$/);
+        assert.equal(result.body.error.requestId, result.response.headers.get('x-request-id'));
+    }
+    const { requestId: deniedRequestId, ...deniedError } = denied.body.error;
+    const { requestId: absentRequestId, ...absentError } = absent.body.error;
+    assert.notEqual(deniedRequestId, absentRequestId);
+    assert.deepEqual(deniedError, absentError);
+    assert.deepEqual(await persistedBusinessState(), before);
 });

@@ -1,0 +1,188 @@
+/* Confined to the metric editor; dashboard cards and shared icons keep their layout. */
+.tamar-kpi-editor-overlay.tamar-kpi-editor-overlay--compact {
+    padding: 16px;
+}
+
+.tamar-kpi-editor.tamar-kpi-editor--compact {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    width: min(1024px, 100%);
+    max-height: calc(100dvh - 32px);
+    min-height: 0;
+    border-radius: 20px;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor__header {
+    min-height: 0;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 20px;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor__header h2 {
+    font-size: 18px;
+    line-height: 1.4;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor__body {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    padding: 16px 20px;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-section + .tamar-kpi-editor-section {
+    margin-top: 18px;
+    padding-top: 16px;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+    grid-auto-rows: 1fr;
+    gap: 12px;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-card {
+    min-height: 120px;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 14px;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-card:hover {
+    transform: none;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-card__top {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    gap: 8px;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-card__icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-card__copy strong,
+.tamar-kpi-editor--compact .tamar-kpi-editor-card__copy small,
+.tamar-kpi-editor--compact .tamar-kpi-editor-available__copy strong,
+.tamar-kpi-editor--compact .tamar-kpi-editor-available__copy small {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    line-height: 1.45;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-card__copy strong {
+    font-size: 12px;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-card__copy small {
+    font-size: 10.5px;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-card__value {
+    align-self: start;
+    font-size: 24px;
+    line-height: 1.2;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-card__controls {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    margin-top: auto;
+    padding: 8px 0 0;
+    border-top: 1px solid var(--color-border);
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-position {
+    flex: 1 0 auto;
+    font-size: 10.5px;
+    line-height: 1.4;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-move {
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-move button {
+    height: 32px;
+    justify-content: center;
+    flex-shrink: 0;
+    gap: 4px;
+    padding: 0 7px;
+    font-size: 10.5px;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-order-arrow {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-move button:disabled {
+    opacity: .5;
+    background: var(--color-surface-muted);
+    color: var(--color-text-muted);
+    border-style: dashed;
+    cursor: not-allowed;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-remove {
+    position: static;
+    display: inline-flex;
+    flex: 0 0 32px;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, var(--color-danger) 35%, var(--color-border));
+    border-radius: 9px;
+    color: var(--color-danger);
+    background: color-mix(in srgb, var(--color-danger) 8%, var(--color-surface));
+    cursor: pointer;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-remove:hover {
+    background: color-mix(in srgb, var(--color-danger) 16%, var(--color-surface));
+}
+
+.tamar-kpi-editor--compact button:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor-available-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor__footer {
+    min-height: 0;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 20px;
+}
+
+.tamar-kpi-editor--compact .tamar-kpi-editor__footer > [role="alert"] {
+    flex-basis: 100%;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+    .tamar-kpi-editor-overlay.tamar-kpi-editor-overlay--compact { padding: 8px; }
+    .tamar-kpi-editor.tamar-kpi-editor--compact { max-height: calc(100dvh - 16px); }
+    .tamar-kpi-editor--compact .tamar-kpi-editor__header,
+    .tamar-kpi-editor--compact .tamar-kpi-editor__body,
+    .tamar-kpi-editor--compact .tamar-kpi-editor__footer { padding-inline: 12px; }
+}

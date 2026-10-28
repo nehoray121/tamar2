@@ -1,4 +1,5 @@
 const { toSlaDto } = require('../../sla/slaCore.js');
+const { publicExternalActor } = require('../domain/ticketClosureActor.js');
 const id = (value) => value ? String(value) : null;
 
 const toTicketDto = (ticket, capabilities, activeAssignees = [], now = new Date()) => ({
@@ -24,6 +25,7 @@ const toTicketDto = (ticket, capabilities, activeAssignees = [], now = new Date(
     closure: ticket.status === 'CLOSED'
         ? {
             closedBy: id(ticket.closedBy),
+            ...(ticket.closedByExternal ? { source: 'ITZI', actor: publicExternalActor(ticket.closedByExternal) } : {}),
             closedAt: ticket.closedAt,
             summary: ticket.closureSummary
         }
@@ -84,13 +86,14 @@ const toHistoryDto = (entry) => ({
     eventType: entry.eventType,
     actor: {
         ...actorSummary(entry.actorUserId),
+        ...(entry.externalActor ? publicExternalActor(entry.externalActor) : {}),
         roleContext: entry.actorRoleContext
     },
     versionBefore: entry.versionBefore,
     versionAfter: entry.versionAfter,
     changedFields: entry.changedFields,
     changes: entry.changes || {},
-    metadata: entry.metadata || {},
+    metadata: Object.fromEntries(Object.entries(entry.metadata || {}).filter(([key]) => key !== 'professionalClose')),
     createdAt: entry.createdAt
 });
 

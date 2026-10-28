@@ -1,11 +1,11 @@
 'use strict';
 const mongoose = require('mongoose');
 const { randomUUID, createHash } = require('node:crypto');
-const AppError = require('../../errors/AppError.js');
-const OrganizationSetting = require('../../models/OrganizationSetting.js');
+const AppError = require('../../shared/errors/AppError.js');
+const OrganizationSetting = require('../settings/models/OrganizationSetting.js');
 const Ticket = require('../tickets/models/Ticket.js');
-const { createDefaultRoomSettings } = require('../../services/settings/defaultRoomSettings.js');
-const { removeRetiredSystemFields } = require('../../services/settings/retiredSystemFields.js');
+const { createDefaultRoomSettings } = require('../settings/services/defaultRoomSettings.js');
+const { removeRetiredSystemFields } = require('../settings/services/retiredSystemFields.js');
 const { SlaPolicy, SlaEvent, SlaRuntime } = require('./slaSchemas.js');
 const core = require('./slaCore.js');
 const conflict = message => new AppError({ statusCode: 409, code: 'SLA_VERSION_CONFLICT', message });
@@ -24,10 +24,10 @@ class SlaService {
         return { value: removeRetiredSystemFields(stored?.value || createDefaultRoomSettings(roomId)), version: stored?.version || 0 };
     }
     policyValue(document, roomId) {
-        return { ...disabled(), ...(document?.policy || {}), roomId: String(roomId), version: document?.version || 0 };
+        return { ...disabled(), ...core.upgradeLegacyPriorityPolicy(document?.policy || {}), roomId: String(roomId), version: document?.version || 0 };
     }
     async policyModel(storageEnvironmentId, session) {
-        return storageEnvironmentId ? require('../../persistence/modelFactory.js')
+        return storageEnvironmentId ? require('../../infrastructure/database/modelFactory.js')
             .modelForEnvironment('TamarSlaPolicy', storageEnvironmentId, { session }) : SlaPolicy;
     }
     async readPolicy(roomId, session, storageEnvironmentId) {
@@ -58,7 +58,7 @@ class SlaService {
         catch (error) { if (error.statusCode !== 403) throw error; }
         const context = await this.settingsContext(roomId);
         const policy = await this.readPolicy(roomId);
-        const runtimeModel = canManage ? await require('../../persistence/modelFactory.js')
+        const runtimeModel = canManage ? await require('../../infrastructure/database/modelFactory.js')
             .modelForEnvironment('TamarSlaRuntime', lineage.environment._id) : null;
         const runtime = runtimeModel ? await runtimeModel.findOne({ _id: 'sla-worker-v1', recordKind: 'SLA_WORKER' }).lean().exec() : null;
         return { policy, fields: core.eligibleFields(context.value), settingsVersion: context.version, canManage,
@@ -169,10 +169,10 @@ class SlaService {
         await this.record({ ...ticket, version: ticket.version + 1, sla: next }, 'TARGET_CHANGED', userId, session,
             { before: ticket.sla || null, after: next }, now);
     }
-    async forClose(ticket, closedAt, userId, session) {
+    async forClose(ticket, closedAt, userId, session, attribution) {
         const snapshot = core.closeSnapshot(ticket, closedAt);
         if (snapshot) await this.record({ ...ticket, version: ticket.version + 1, sla: snapshot }, 'CLOSED', userId, session,
-            { snapshot }, closedAt);
+            { snapshot, ...(attribution || {}) }, closedAt);
         return snapshot;
     }
     async forReopen(ticket, userId, session) {

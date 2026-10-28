@@ -1,6 +1,6 @@
 # עומס והמלצת שיוך באישור מנהל (R13/R14)
 
-סף תצוגה יחיד: WORKLOAD_BUSY_OPEN_TICKETS_THRESHOLD בתוך src/features/dashboard/constants/dashboard.constants.js. מצב עמוס הוא assignedOpenCount > threshold; דחיפות וחריגת SLA אינם קובעים את המצב. אין מגבלת קיבולת.
+סף תצוגה יחיד: WORKLOAD_BUSY_OPEN_TICKETS_THRESHOLD בתוך tamar-front/src/features/dashboard/constants/dashboard.constants.js. מצב עמוס הוא assignedOpenCount > threshold; דחיפות וחריגת SLA אינם קובעים את המצב. אין מגבלת קיבולת.
 
 הספירה הקנונית היא distinct OPEN tickets לפי currentRoomId ו-System, עם setUnion של activeAssigneeIds המנוהלים יחד עם רשומות השיוך. פניות סגורות, ללא שיוך והיסטוריית העברות אינן נספרות. העברה מעבירה את החדר הנוכחי ומנקה שיוכים לפי ההתנהגות הקיימת. הספירה אינה תלויה ב-pagination, חיפוש, תאריכים או SLA filter. נציגים זכאים בעלי אפס נשמרים.
 

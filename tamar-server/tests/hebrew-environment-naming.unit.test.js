@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { environmentDatabaseName: name, sanitizeEnvironmentName: safe, isEnvironmentDatabaseName: valid, allocateEnvironmentDatabaseNames: allocate } = require('../src/persistence/environmentDatabaseName.js');
+const { environmentDatabaseName: name, sanitizeEnvironmentName: safe, isEnvironmentDatabaseName: valid, allocateEnvironmentDatabaseNames: allocate } = require('../src/infrastructure/database/environmentDatabaseName.js');
 const id = '6ac514426aa993ff96ce042e';
 
 test('Hebrew naming has the exact local contract and neutral fallback', () => {

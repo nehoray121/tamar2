@@ -53,6 +53,6 @@ stateSchema.index({ ticketId: 1, roomId: 1, boardType: 1 }, { name: 'board_state
 // Supports Transfer-state lookup across sent/received contexts.
 stateSchema.index({ transferId: 1, roomId: 1, boardType: 1 }, { name: 'board_state_transfer_lookup' });
 
-const TicketBoardItemState = require('../../../../persistence/modelFactory.js').registerModel('TicketBoardItemState', stateSchema, {"database":"environment","collection":"userBoardState","recordKind":"ROOM_BOARD_ITEM","route":"room"});
+const TicketBoardItemState = require('../../../../infrastructure/database/modelFactory.js').registerModel('TicketBoardItemState', stateSchema, {"database":"environment","collection":"userBoardState","recordKind":"ROOM_BOARD_ITEM","route":"room"});
 
 module.exports = TicketBoardItemState;

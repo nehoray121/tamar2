@@ -51,7 +51,7 @@ function evidence(source, target) {
     put(target, Buffer.from(sanitized + '\n'), bytes);
 }
 const changes = candidate.files.filter(file => prior.get(file.path)?.sha256 !== file.sha256);
-const scoped = changes.filter(file => /^(?:src\/|tamar-server\/(?:src|scripts|tests|migrations)\/|scripts\/|e2e\/|tests\/)/.test(file.path)
+const scoped = changes.filter(file => /^(?:tamar-front\/src\/|tamar-server\/(?:src|scripts|tests|migrations)\/|scripts\/|e2e\/|tests\/)/.test(file.path)
     || ['docs/multi-db-migration.md', 'docs/local-auth-verification-matrix.md', 'tamar-server/.env.example', 'package.json', 'tamar-server/package.json'].includes(file.path));
 let diff = '';
 for (const file of scoped) {

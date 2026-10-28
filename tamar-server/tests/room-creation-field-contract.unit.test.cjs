@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { copyDefinitions, RoomFieldCopyService } = require('../src/services/organization/RoomFieldCopyService.js');
-const { createDefaultRoomSettings } = require('../src/services/settings/defaultRoomSettings.js');
+const { copyDefinitions, RoomFieldCopyService } = require('../src/modules/organization/services/RoomFieldCopyService.js');
+const { createDefaultRoomSettings } = require('../src/modules/settings/services/defaultRoomSettings.js');
 const defaults = () => createDefaultRoomSettings('destination');
 const source = { roomId: 'source', fields: 'ABCDE'.split('').map(id => ({ id, name: `Field ${id}`, type: 'select', options: ['Z','A','B'], required: id === 'D', active: true, visible: true, showInNewInquiry: true, showInDetails: false, showInRow: false, width: 'שליש רוחב', placeholder: '', helpText: 'help', min: 1, max: 9 })) };
 const select = (...ids) => ids.map(fieldId => ({ roomId: 'source', fieldId }));

@@ -20,37 +20,37 @@ scope = set()
 for file in (ROOT / 'tamar-server/tests').glob('user-management-delete-create*'):
     if file.is_file():
         scope.add(file.relative_to(ROOT).as_posix())
-for folder in ('src/features/users', 'src/pages/UserManagementPage', 'e2e/user-management-delete-create'):
+for folder in ('tamar-front/src/features/users', 'tamar-front/src/pages/UserManagementPage', 'e2e/user-management-delete-create'):
     for file in (ROOT / folder).rglob('*'):
         if file.is_file() and file.suffix in {'.js', '.jsx', '.cjs', '.css', '.md'}:
             scope.add(file.relative_to(ROOT).as_posix())
 scope.update('''
-src/features/tickets/boards/api/authenticatedHttpClient.js
-src/features/superAdmin/components/UsersPermissionsTab.jsx
-tamar-server/src/models/User.js
-tamar-server/src/models/AccessRequest.js
-tamar-server/src/models/DeletedUserIdentity.js
-tamar-server/src/models/UserLifecycleLock.js
-tamar-server/src/models/UserDeletionReceipt.js
-tamar-server/src/auth/PersonalNumberService.js
-tamar-server/src/auth/IdentityClaimsMapper.js
-tamar-server/src/auth/AuthenticatedIdentityService.js
-tamar-server/src/auth/DeletedIdentityRevocation.js
-tamar-server/src/repositories/UserRepository.js
-tamar-server/src/services/users/UserManagementService.js
-tamar-server/src/services/users/UserDeletionService.js
-tamar-server/src/services/users/UserLifecycleService.js
-tamar-server/src/services/users/LastAdministratorGuard.js
-tamar-server/src/routes/users.routes.js
-tamar-server/src/services/authorization/AuthorizationService.js
-tamar-server/src/services/memberships/MembershipService.js
-tamar-server/src/services/memberships/ProtectedRoleAssignmentService.js
-tamar-server/src/services/accessRequests/AccessRequestService.js
+tamar-front/src/features/tickets/boards/api/authenticatedHttpClient.js
+tamar-front/src/features/superAdmin/components/UsersPermissionsTab.jsx
+tamar-server/src/modules/users/models/User.js
+tamar-server/src/modules/accessRequests/models/AccessRequest.js
+tamar-server/src/modules/users/models/DeletedUserIdentity.js
+tamar-server/src/modules/users/models/UserLifecycleLock.js
+tamar-server/src/modules/users/models/UserDeletionReceipt.js
+tamar-server/src/shared/auth/PersonalNumberService.js
+tamar-server/src/shared/auth/IdentityClaimsMapper.js
+tamar-server/src/shared/auth/AuthenticatedIdentityService.js
+tamar-server/src/shared/auth/DeletedIdentityRevocation.js
+tamar-server/src/modules/users/repositories/UserRepository.js
+tamar-server/src/modules/users/services/UserManagementService.js
+tamar-server/src/modules/users/services/UserDeletionService.js
+tamar-server/src/modules/users/services/UserLifecycleService.js
+tamar-server/src/modules/users/services/LastAdministratorGuard.js
+tamar-server/src/api/routes/users.routes.js
+tamar-server/src/shared/auth/authorization/AuthorizationService.js
+tamar-server/src/modules/memberships/services/MembershipService.js
+tamar-server/src/modules/memberships/services/ProtectedRoleAssignmentService.js
+tamar-server/src/modules/accessRequests/services/AccessRequestService.js
 tamar-server/src/modules/tickets/services/TicketService.js
 tamar-server/src/modules/tickets/services/TicketAssignmentService.js
 tamar-server/src/modules/tickets/domain/assignmentConstants.js
-tamar-server/src/config/requiredIndexes.js
-tamar-server/src/services/createServiceContainer.js
+tamar-server/src/infrastructure/database/requiredIndexes.js
+tamar-server/src/infrastructure/bootstrap/createServiceContainer.js
 tamar-server/scripts/local-auth/persistentSessions.js
 tamar-server/scripts/local-auth/server.js
 tamar-server/scripts/local-auth/sessionRevocation.js
@@ -62,12 +62,36 @@ docs/user-management-delete-create.md
 '''.strip().splitlines())
 
 overlap = {
-    'tamar-server/src/models/User.js', 'tamar-server/src/models/AccessRequest.js',
-    'tamar-server/src/auth/PersonalNumberService.js', 'tamar-server/src/auth/IdentityClaimsMapper.js',
-    'tamar-server/src/auth/AuthenticatedIdentityService.js', 'tamar-server/src/auth/DeletedIdentityRevocation.js',
-    'tamar-server/src/models/DeletedUserIdentity.js', 'tamar-server/src/repositories/UserRepository.js',
-    'tamar-server/src/services/users/UserManagementService.js', 'tamar-server/src/services/users/UserDeletionService.js',
+    'tamar-server/src/modules/users/models/User.js', 'tamar-server/src/modules/accessRequests/models/AccessRequest.js',
+    'tamar-server/src/shared/auth/PersonalNumberService.js', 'tamar-server/src/shared/auth/IdentityClaimsMapper.js',
+    'tamar-server/src/shared/auth/AuthenticatedIdentityService.js', 'tamar-server/src/shared/auth/DeletedIdentityRevocation.js',
+    'tamar-server/src/modules/users/models/DeletedUserIdentity.js', 'tamar-server/src/modules/users/repositories/UserRepository.js',
+    'tamar-server/src/modules/users/services/UserManagementService.js', 'tamar-server/src/modules/users/services/UserDeletionService.js',
     'tamar-server/scripts/local-auth/sessionRevocation.js'
+}
+
+historical_source_paths = {
+    "tamar-server/src/shared/auth/AuthenticatedIdentityService.js": "tamar-server/src/auth/AuthenticatedIdentityService.js",
+    "tamar-server/src/shared/auth/DeletedIdentityRevocation.js": "tamar-server/src/auth/DeletedIdentityRevocation.js",
+    "tamar-server/src/shared/auth/IdentityClaimsMapper.js": "tamar-server/src/auth/IdentityClaimsMapper.js",
+    "tamar-server/src/shared/auth/PersonalNumberService.js": "tamar-server/src/auth/PersonalNumberService.js",
+    "tamar-server/src/infrastructure/database/requiredIndexes.js": "tamar-server/src/config/requiredIndexes.js",
+    "tamar-server/src/modules/accessRequests/models/AccessRequest.js": "tamar-server/src/models/AccessRequest.js",
+    "tamar-server/src/modules/users/models/DeletedUserIdentity.js": "tamar-server/src/models/DeletedUserIdentity.js",
+    "tamar-server/src/modules/users/models/User.js": "tamar-server/src/models/User.js",
+    "tamar-server/src/modules/users/models/UserDeletionReceipt.js": "tamar-server/src/models/UserDeletionReceipt.js",
+    "tamar-server/src/modules/users/models/UserLifecycleLock.js": "tamar-server/src/models/UserLifecycleLock.js",
+    "tamar-server/src/modules/users/repositories/UserRepository.js": "tamar-server/src/repositories/UserRepository.js",
+    "tamar-server/src/api/routes/users.routes.js": "tamar-server/src/routes/users.routes.js",
+    "tamar-server/src/modules/accessRequests/services/AccessRequestService.js": "tamar-server/src/services/accessRequests/AccessRequestService.js",
+    "tamar-server/src/shared/auth/authorization/AuthorizationService.js": "tamar-server/src/services/authorization/AuthorizationService.js",
+    "tamar-server/src/infrastructure/bootstrap/createServiceContainer.js": "tamar-server/src/services/createServiceContainer.js",
+    "tamar-server/src/modules/memberships/services/MembershipService.js": "tamar-server/src/services/memberships/MembershipService.js",
+    "tamar-server/src/modules/memberships/services/ProtectedRoleAssignmentService.js": "tamar-server/src/services/memberships/ProtectedRoleAssignmentService.js",
+    "tamar-server/src/modules/users/services/LastAdministratorGuard.js": "tamar-server/src/services/users/LastAdministratorGuard.js",
+    "tamar-server/src/modules/users/services/UserDeletionService.js": "tamar-server/src/services/users/UserDeletionService.js",
+    "tamar-server/src/modules/users/services/UserLifecycleService.js": "tamar-server/src/services/users/UserLifecycleService.js",
+    "tamar-server/src/modules/users/services/UserManagementService.js": "tamar-server/src/services/users/UserManagementService.js"
 }
 
 def digest(data):
@@ -97,13 +121,14 @@ for name in sorted(scope):
     data = file.read_bytes()
     observed_bytes[name] = digest(data)
     entries['source/' + name] = data
-    old = (baseline / name).read_bytes() if (baseline / name).is_file() else b''
+    historical_name = historical_source_paths.get(name, name)
+    old = (baseline / historical_name).read_bytes() if (baseline / historical_name).is_file() else b''
     source_manifest.append({'path': name, 'size': len(data), 'sha256': digest(data),
                             'baselineSha256': digest(old) if old else None,
                             'provenance': 'OVERLAPPING_EXTERNAL_IDENTITY_EDITS_NOT_ACCEPTED' if name in overlap else 'SCOPED_WORKING_TREE_OBSERVATION'})
     if old != data:
         diff = ''.join(difflib.unified_diff(decode(old).splitlines(True), decode(data).splitlines(True),
-                                          fromfile='baseline/' + name, tofile='observed/' + name))
+                                          fromfile='baseline/' + historical_name, tofile='observed/' + name))
         entries['diffs/' + name + '.patch'] = diff.encode('utf-8')
 
 for folder in ('logs', 'before', 'candidate'):

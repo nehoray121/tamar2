@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {isTimeValue,typedFieldError,orderCheckboxValues} from '../src/features/inquiries/domain/typedFieldValues.js';
+import {isTimeValue,typedFieldError,orderCheckboxValues} from '../tamar-front/src/features/inquiries/domain/typedFieldValues.js';
 const require=createRequire(import.meta.url),server=require('../tamar-server/src/modules/tickets/domain/typedFieldValidation.js');
 const fields=[{id:'time',name:'שעה',type:'time',required:true},{id:'checks',name:'סימונים',type:'checkboxes',options:['A, punctuation','B','C'],required:true}];
 test('R11 time client/server agree on minute-only canonical values',()=>{

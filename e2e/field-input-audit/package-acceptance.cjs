@@ -8,21 +8,21 @@ const previous = JSON.parse(fs.readFileSync('artifacts/field-input-audit/changed
 const current = JSON.parse(fs.readFileSync(`${output}/changed-files.json`, 'utf8'));
 const followupOutput = 'artifacts/field-input-audit/review-followup';
 const followup = JSON.parse(fs.readFileSync(`${followupOutput}/changed-files.json`, 'utf8'));
-for (const file of [...previous, ...current.production, ...current.added, ...followup.production, ...followup.addedTests, 'src/utils/personalNumberSearch.js', 'src/components/ui/PersonalNumberSearchInput.jsx']) files.add(file);
+for (const file of [...previous, ...current.production, ...current.added, ...followup.production, ...followup.addedTests, 'tamar-front/src/utils/personalNumberSearch.js', 'tamar-front/src/components/ui/PersonalNumberSearchInput.jsx']) files.add(file);
 for (const file of fs.readdirSync('e2e/field-input-audit')) if (/\.(cjs|jsx|html|ps1)$/.test(file)) files.add(`e2e/field-input-audit/${file}`);
 for (const file of [
-    'src/features/inquiries/__tests__/personalNumberInput.test.js', 'src/features/inquiries/__tests__/fieldInputAudit.test.js',
+    'tamar-front/src/features/inquiries/__tests__/personalNumberInput.test.js', 'tamar-front/src/features/inquiries/__tests__/fieldInputAudit.test.js',
     'e2e/field-editor/live-helpers.cjs', 'e2e/field-editor/live-runtime.cjs', 'e2e/field-editor/field-editor.spec.cjs',
     'playwright.field-editor.config.cjs', 'playwright.field-input-audit.config.cjs', 'playwright.field-input-audit-live.config.cjs',
-    'src/features/sla/SlaSettingsCard.jsx', 'src/features/sla/__tests__/sla-contracts.v1.test.js',
-    'tamar-server/src/validation/strictValidation.js', 'tamar-server/src/modules/tickets/validation/ticketValidation.js',
+    'tamar-front/src/features/sla/SlaSettingsCard.jsx', 'tamar-front/src/features/sla/__tests__/sla-contracts.v1.test.js',
+    'tamar-server/src/shared/validation/strictValidation.js', 'tamar-server/src/modules/tickets/validation/ticketValidation.js',
     'package.json', 'e2e/field-editor/vite.config.js',
-    'src/features/settings/constants/settingsDefaults.js', 'src/features/settings/utils/retiredSystemFields.js',
-    'src/features/settings/services/fieldEditorDraft.js', 'src/features/settings/api/settingsApi.js',
-    'src/features/tickets/boards/api/authenticatedHttpClient.js', 'src/features/tickets/boards/api/boardApiErrors.js',
-    'src/features/notifications/notificationBus.js', 'src/features/notifications/GlobalToastViewport.jsx',
-    'tamar-server/src/services/settings/SettingsService.js', 'tamar-server/src/routes/settings.routes.js',
-    'tamar-server/src/models/OrganizationSetting.js'
+    'tamar-front/src/features/settings/constants/settingsDefaults.js', 'tamar-front/src/features/settings/utils/retiredSystemFields.js',
+    'tamar-front/src/features/settings/services/fieldEditorDraft.js', 'tamar-front/src/features/settings/api/settingsApi.js',
+    'tamar-front/src/features/tickets/boards/api/authenticatedHttpClient.js', 'tamar-front/src/features/tickets/boards/api/boardApiErrors.js',
+    'tamar-front/src/features/notifications/notificationBus.js', 'tamar-front/src/features/notifications/GlobalToastViewport.jsx',
+    'tamar-server/src/modules/settings/services/SettingsService.js', 'tamar-server/src/api/routes/settings.routes.js',
+    'tamar-server/src/modules/settings/models/OrganizationSetting.js'
 ]) files.add(file);
 // Select only the follow-up evidence files in this known directory. Never
 // recurse into baseline source snapshots or collect a live runtime manifest.

@@ -1,7 +1,8 @@
 'use strict';
 // Tamar SLA V1. Pure functions: no database, timers, environment or network access.
 const { createHash } = require('node:crypto');
-const AppError = require('../../errors/AppError.js');
+const AppError = require('../../shared/errors/AppError.js');
+const { TICKET_PRIORITY_VALUES } = require('../tickets/domain/constants.js');
 const INTERVAL_MS = 300000;
 const WARNING_MS = 6 * 60 * 60 * 1000;
 // Dashboard attention is a separate, inclusive two-hour window. Global SLA states are unchanged.
@@ -27,9 +28,9 @@ function exactKeys(object, keys, name) {
     if (Object.keys(object).some(key => !keys.includes(key))) throw failure(`${name} contains unsupported keys`);
 }
 function eligibleFields(settings) {
-    return (Array.isArray(settings?.fields) ? settings.fields : []).filter(field => (
+    const roomFields = (Array.isArray(settings?.fields) ? settings.fields : []).filter(field => (
         field && typeof field.id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(field.id)
-        && ['date', 'select'].includes(field.type) && !INELIGIBLE.has(field.id)
+        && field.id !== 'priority' && ['date', 'select'].includes(field.type) && !INELIGIBLE.has(field.id)
         && field.active !== false && field.visible !== false
     )).map(field => ({
         id: field.id, name: String(field.name || field.id), type: field.type,
@@ -39,6 +40,22 @@ function eligibleFields(settings) {
         parentId: field.parentId || null,
         dependencyMap: field.parentId ? Object.fromEntries(Object.entries(field.dependencyMap || {}).sort(([a], [b]) => a.localeCompare(b)).map(([key, values]) => [key, Array.isArray(values) ? [...new Set(values.filter(value => typeof value === 'string'))].sort() : []])) : {}
     }));
+    // This describes the existing top-level ticket property; it is never a room field.
+    return [{ id: 'priority', name: 'דחיפות', type: 'select', source: 'system',
+        options: [...TICKET_PRIORITY_VALUES], optionLabels: { ...PRIORITY_LABELS },
+        parentId: null, dependencyMap: {} }, ...roomFields];
+}
+function upgradeLegacyPriorityPolicy(policy) {
+    if (policy?.mode !== 'select' || policy.fieldId !== 'priority') return policy;
+    const labels = [...new Set(Object.values(PRIORITY_LABELS))];
+    const rows = policy.options;
+    if (!Array.isArray(rows) || rows.length !== labels.length
+        || labels.some(label => rows.filter(row => row.value === label).length !== 1)) return policy;
+    // Old policies keyed by the three display labels gave HIGH and CRITICAL the same
+    // duration. Preserve those targets while exposing the four actual stored values.
+    return { ...policy, fieldName: 'דחיפות', options: TICKET_PRIORITY_VALUES.map(value => ({
+        value, duration: { ...rows.find(row => row.value === PRIORITY_LABELS[value]).duration }
+    })) };
 }
 function normalizeDuration(duration, mode) {
     exactKeys(duration, ['value', 'unit'], 'duration');
@@ -76,11 +93,13 @@ function normalizePolicy(input, settings) {
     return normalized;
 }
 function policyInput(policy) {
+    policy = upgradeLegacyPriorityPolicy(policy);
     return { mode: policy?.mode || 'disabled', fieldId: policy?.fieldId || null,
         duration: policy?.duration || null, options: (policy?.options || []).map(row => ({ value: row.value, duration: row.duration })) };
 }
 function assertPolicyFieldPreserved(policy, settings) {
     if (!policy || policy.mode === 'disabled') return;
+    policy = upgradeLegacyPriorityPolicy(policy);
     const normalized = normalizePolicy(policyInput(policy), settings);
     const byValue = rows => [...rows].sort((a, b) => a.value.localeCompare(b.value));
     if (hash(normalized.dependency || null) !== hash(policy.dependency || null)) throw failure('Update or disable SLA before changing its field dependencies', 'SLA_FIELD_IN_USE');
@@ -120,13 +139,14 @@ function dateAtEight(value, duration = { value: 0, unit: 'days' }) {
     return null; // Never guess through an unexpected/nonexistent local wall-clock time.
 }
 function fieldValue(ticket, policy) {
-    if (policy.fieldId === 'priority') return PRIORITY_LABELS[ticket.priority] || null;
+    if (policy.fieldId === 'priority') return typeof ticket.priority === 'string' && ticket.priority ? ticket.priority : null;
     if (policy.fieldId === 'openDate') return localDateString(ticket.createdAt);
     const value = ticket.fieldValues?.[policy.fieldId];
     return typeof value === 'string' ? value.trim() : null;
 }
 function computeTarget(ticket, policy) {
     if (!policy || policy.mode === 'disabled') return { enabled: false, sourceValue: null, baseAt: null, dueAt: null, duration: null, reason: null };
+    policy = upgradeLegacyPriorityPolicy(policy);
     const value = fieldValue(ticket, policy);
     const target = { enabled: true, sourceValue: value, baseAt: null, dueAt: null, duration: null, reason: null };
     if (!value) return { ...target, reason: 'missing_value' };
@@ -240,6 +260,6 @@ function requiresAttentionMatch(now = new Date(), prefix = '') {
     ] };
 }
 module.exports = { INTERVAL_MS, WARNING_MS, ATTENTION_MS, TIME_ZONE, BASE_TIME, FILTERS, DURATION_MS, hash, iso, asDate,
-    eligibleFields, normalizeDuration, normalizePolicy, policyInput, assertPolicyFieldPreserved,
+    eligibleFields, normalizeDuration, normalizePolicy, policyInput, assertPolicyFieldPreserved, upgradeLegacyPriorityPolicy,
     localDateString, parseDateOnly, dateAtEight, fieldValue, computeTarget, takeSnapshot, closeSnapshot,
     statusOf, toSlaDto, parseSlaFilter, slaMatch, requiresAttentionMatch, failure };

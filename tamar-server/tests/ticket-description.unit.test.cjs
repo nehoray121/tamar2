@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { requireTicketDescription } = require('../src/modules/tickets/domain/ticketDescription.js');
 const { parseCreateTicket, parseUpdateTicket } = require('../src/modules/tickets/validation/ticketValidation.js');
-const { requireString } = require('../src/validation/strictValidation.js');
+const { requireString } = require('../src/shared/validation/strictValidation.js');
 
 const parse = (middleware, body) => {
     const request = { body };

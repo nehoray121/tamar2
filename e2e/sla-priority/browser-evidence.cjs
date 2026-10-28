@@ -1,0 +1,20 @@
+'use strict';
+const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+const out = process.env.TAMAR_REPAIR_OUTPUT, phase = process.argv[2] || 'initial';
+const run = JSON.parse(fs.readFileSync(path.join(out, 'runtime.json')));
+if (run.api !== 'http://127.0.0.1:39422') throw Error('Isolated API required');
+const get = async route => { const r = await fetch(run.api + '/api' + route, { headers: { Authorization: 'Bearer ' + run.actors.room.token } }); assert.equal(r.status, 200); return (await r.json()).data; };
+(async () => {
+    const items = await get('/tickets?view=OPEN&roomId=' + run.rooms[0].id + '&limit=100');
+    const row = items.items.find(t => t.description?.startsWith('SLA-PRIORITY-QA בדיקת דפדפן') || t.subject?.startsWith('SLA-PRIORITY-QA בדיקת דפדפן'));
+    assert.ok(row, 'Browser-created inquiry must exist'); const ticket = await get('/tickets/' + row.id);
+    const meta = await get('/sla/rooms/' + run.rooms[0].id), settings = await get('/settings/rooms/' + run.rooms[0].id);
+    assert.equal(meta.policy.fieldId, 'priority'); assert.deepEqual(settings.value.fields, []);
+    assert.equal(ticket.sla.sourceValue, ticket.priority);
+    const expected = meta.policy.options.find(option => option.value === ticket.priority).duration;
+    const factors = { hours: 3600000, days: 86400000, weeks: 604800000, minutes: 60000 };
+    assert.equal(new Date(ticket.sla.dueAt) - new Date(ticket.createdAt), expected.value * factors[expected.unit]);
+    if (phase !== 'initial') assert.equal(ticket.createdAt, JSON.parse(fs.readFileSync(path.join(out, 'browser-api-initial.json'))).ticket.createdAt);
+    const evidence = { policy: meta.policy, ticket: { id: ticket.id, ticketNumber: ticket.ticketNumber, priority: ticket.priority, createdAt: ticket.createdAt, updatedAt: ticket.updatedAt, sla: ticket.sla }, configuredRoomFieldCount: settings.value.fields.length };
+    fs.writeFileSync(path.join(out, 'browser-api-' + phase + '.json'), JSON.stringify(evidence, null, 2)); console.log(JSON.stringify(evidence));
+})().catch(error => { console.error(error); process.exitCode = 1; });

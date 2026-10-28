@@ -1,0 +1,15 @@
+.tamar-excel-button.tamar-excel-button {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  height:40px; min-height:40px; flex-shrink:0; padding:0 10px;
+  border:1px solid #146c43; border-radius:10px;
+  background:#187548; color:#fff; font:inherit; font-size:12px; font-weight:700;
+  white-space:nowrap; cursor:pointer; box-sizing:border-box;
+}
+.tamar-excel-button.tamar-excel-button:hover:not(:disabled) {background:#115b36; border-color:#115b36;}
+.tamar-excel-button.tamar-excel-button:focus-visible {outline:2px solid var(--color-focus, #6366f1); outline-offset:3px;}
+.tamar-excel-button.tamar-excel-button:disabled {opacity:.6; cursor:not-allowed;}
+.tamar-excel-button__icon {display:grid; place-items:center; width:18px; height:18px; flex:none;}
+.tamar-excel-button__icon svg {width:18px; height:18px;}
+.tamar-excel-button__spinner {width:15px; height:15px; border:2px solid #ffffff66; border-top-color:#fff; border-radius:50%; animation:excel-spin .8s linear infinite;}
+@keyframes excel-spin {to {transform:rotate(360deg);}}
+@media(prefers-reduced-motion:reduce) {.tamar-excel-button__spinner {animation:none;}}

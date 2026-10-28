@@ -4,7 +4,7 @@ const Ticket = require('../src/modules/tickets/models/Ticket.js');
 const TicketHistory = require('../src/modules/tickets/models/TicketHistory.js');
 const TicketBoardCategory = require('../src/modules/tickets/boards/models/TicketBoardCategory.js');
 const TicketBoardItemState = require('../src/modules/tickets/boards/models/TicketBoardItemState.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const {
     clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase
 } = require('./helpers/testDatabase.js');
@@ -135,7 +135,7 @@ test('virtual state persists only on effective mutation and pin/category state i
 test('OPEN list filters and sorts shared state in MongoDB before pagination', async () => {
     const data = await createPhase7aFixture(services, 'query');
     const second = await services.tickets.ticketService.create(data.users.sourceManager._id, {
-        roomId: String(data.rooms.a._id), subject: 'Second board ticket', description: 'search-safe', priority: 'HIGH'
+        roomId: String(data.rooms.a._id), subject: 'Second board ticket', description: 'search-safe', priority: 'HIGH', fieldValues: require('./helpers/ticketCustomerFields.js')()
     });
     const category = await services.tickets.boardCategoryService.create(
         data.users.sourceManager._id, data.rooms.a._id, 'OPEN',

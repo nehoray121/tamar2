@@ -1,0 +1,1838 @@
+{
+  "movedFiles": [
+    {
+      "from": "src/app/App.jsx",
+      "to": "tamar-front/src/app/App.jsx",
+      "sha256Before": "3e33b2531eb35afed7eb86bc21ade4cbe5f827e2542a2a7163b95f6c2a21b610"
+    },
+    {
+      "from": "src/app/AppProviders.jsx",
+      "to": "tamar-front/src/app/AppProviders.jsx",
+      "sha256Before": "c6fccefc8b9f0c973f24c5945b9a2df2146c688f501fa7acb50a686dec10aaf3"
+    },
+    {
+      "from": "src/app/AppRoutes.jsx",
+      "to": "tamar-front/src/app/AppRoutes.jsx",
+      "sha256Before": "3940e55b839f969d87b60a5f73781405742caaa94def089ef6b3a07d631e5020"
+    },
+    {
+      "from": "src/App.jsx",
+      "to": "tamar-front/src/App.jsx",
+      "sha256Before": "98d617466bcd6e469e1f329c26b676b07cc37e21cca271b690f55f5b54ee83c8"
+    },
+    {
+      "from": "src/components/common/Icon.jsx",
+      "to": "tamar-front/src/components/common/Icon.jsx",
+      "sha256Before": "5f2c32e08c12109ce960b27aec76c2ffec0f199ba3131495002e319e51ba473e"
+    },
+    {
+      "from": "src/components/common/PageHeader.jsx",
+      "to": "tamar-front/src/components/common/PageHeader.jsx",
+      "sha256Before": "116bcc97a22c2ff99fdd80ecfb0057a6b9b8194901225920e6893acb1cd4192d"
+    },
+    {
+      "from": "src/components/common/PageLoadingState.jsx",
+      "to": "tamar-front/src/components/common/PageLoadingState.jsx",
+      "sha256Before": "573485d3a912beebfe8a6b85cf409fa2fd90292c3adb9df79f53eab4ec2a9642"
+    },
+    {
+      "from": "src/components/common/PortalMenu.jsx",
+      "to": "tamar-front/src/components/common/PortalMenu.jsx",
+      "sha256Before": "a3382eb459cec94e7842d2b3a7a79a78eb0b2e3ef86f186932b0135e700cd2cc"
+    },
+    {
+      "from": "src/components/common/TamarIcon.jsx",
+      "to": "tamar-front/src/components/common/TamarIcon.jsx",
+      "sha256Before": "7848542b48144c0dfae1d2e37dbabb367f1b4c8492b004db7368f6ef24de32de"
+    },
+    {
+      "from": "src/components/layout/AppShell.jsx",
+      "to": "tamar-front/src/components/layout/AppShell.jsx",
+      "sha256Before": "2befef50d54aa625b6984036450de2167ebfce724b2153f2c4069f3b3025c4b0"
+    },
+    {
+      "from": "src/components/layout/responsiveNavigation.css",
+      "to": "tamar-front/src/components/layout/responsiveNavigation.css",
+      "sha256Before": "b0bb5f6605f77d0bf2de01ebb81a72de1f84b5b26c3caab4482cf0cbe0fae30f"
+    },
+    {
+      "from": "src/components/layout/ResponsiveNavigation.jsx",
+      "to": "tamar-front/src/components/layout/ResponsiveNavigation.jsx",
+      "sha256Before": "09a3bbea87f367584e8c04afc2ab5985d24d13ac078254dba426960f4023b319"
+    },
+    {
+      "from": "src/components/layout/Sidebar.jsx",
+      "to": "tamar-front/src/components/layout/Sidebar.jsx",
+      "sha256Before": "ae2570af930b72be3cad7c7434533edc5744c37ca69064c406003061756e0bbe"
+    },
+    {
+      "from": "src/components/ui/DesignPrimitives.jsx",
+      "to": "tamar-front/src/components/ui/DesignPrimitives.jsx",
+      "sha256Before": "72a94d2f0650d4cbbc60c46005bd11c24ded0084f48496fcd9e1ace519b9bdb8"
+    },
+    {
+      "from": "src/components/ui/FormControls.jsx",
+      "to": "tamar-front/src/components/ui/FormControls.jsx",
+      "sha256Before": "f7b72a6b2c95a66049ccd60b317dc69b7aa95428f8fdd82666aee46d5f59506d"
+    },
+    {
+      "from": "src/components/ui/index.js",
+      "to": "tamar-front/src/components/ui/index.js",
+      "sha256Before": "3ee9233c2eacb362126be7dedba018fd611aa16c2d6a0a53499b68c519e041e8"
+    },
+    {
+      "from": "src/components/ui/PersonalNumberSearchInput.jsx",
+      "to": "tamar-front/src/components/ui/PersonalNumberSearchInput.jsx",
+      "sha256Before": "0aebdda1459e04462a444c01f9e55056885883c4d7afa17a077f76d22cab4785"
+    },
+    {
+      "from": "src/features/accessRequests/api/accessRequestErrors.js",
+      "to": "tamar-front/src/features/accessRequests/api/accessRequestErrors.js",
+      "sha256Before": "c66796b7bbcb62ee8f5ce646d38d538c71986cc716060999fa4aabc8bfc77ecb"
+    },
+    {
+      "from": "src/features/accessRequests/api/accessRequestsApi.js",
+      "to": "tamar-front/src/features/accessRequests/api/accessRequestsApi.js",
+      "sha256Before": "9ccfb69100192c3e008c9ed6a68416c0a3caea0d96f7b270d8244acd7aaaa640"
+    },
+    {
+      "from": "src/features/accessRequests/__tests__/accessRequestsPage.test.js",
+      "to": "tamar-front/src/features/accessRequests/__tests__/accessRequestsPage.test.js",
+      "sha256Before": "5a1636b26314a238db7eaf302e8383745f9b1f81f970ed4779c9ba39c99e85d6"
+    },
+    {
+      "from": "src/features/auth/local/localDevelopmentAuth.js",
+      "to": "tamar-front/src/features/auth/local/localDevelopmentAuth.js",
+      "sha256Before": "bd49bd76f96168e1bbfd2fc52f6d614c85c56d51a95ced4d03bedd52a78343a0"
+    },
+    {
+      "from": "src/features/auth/local/LocalDevelopmentAuthUi.jsx",
+      "to": "tamar-front/src/features/auth/local/LocalDevelopmentAuthUi.jsx",
+      "sha256Before": "7f2eefeea3121a5dffa1085cbbc564dcf3f2fd927c3b48d83f5894e9a8b23234"
+    },
+    {
+      "from": "src/features/auth/organizationalAuthentication.js",
+      "to": "tamar-front/src/features/auth/organizationalAuthentication.js",
+      "sha256Before": "ab9c5360e834f18b49391df907f7b5012dd82be53b0ff07cbba84d0c7b289b7b"
+    },
+    {
+      "from": "src/features/auth/runtimeAuthentication.js",
+      "to": "tamar-front/src/features/auth/runtimeAuthentication.js",
+      "sha256Before": "b7e87f378cf29ae0ddd0a98dda198fdbc361d8223c729ff03331e36df19903e5"
+    },
+    {
+      "from": "src/features/auth/sharepoint/sharePointCurrentUser.js",
+      "to": "tamar-front/src/features/auth/sharepoint/sharePointCurrentUser.js",
+      "sha256Before": "f4880858929d54b45db9f69458f6f041c7b86d2f927ad9fd1fae5214e2e3d4b2"
+    },
+    {
+      "from": "src/features/auth/__tests__/localAuthentication.test.js",
+      "to": "tamar-front/src/features/auth/__tests__/localAuthentication.test.js",
+      "sha256Before": "7a64fce54ff39dbc07ef043efe7ffbd894b86cceb90460a5fbf5eea68b0aa47c"
+    },
+    {
+      "from": "src/features/auth/__tests__/organizationalAuthentication.test.js",
+      "to": "tamar-front/src/features/auth/__tests__/organizationalAuthentication.test.js",
+      "sha256Before": "c0f23032ec43a935a14db7c1570952e06f70c94f9cc40e5082ca1828df2d6e40"
+    },
+    {
+      "from": "src/features/auth/__tests__/organizationalSessionInvalidation.test.js",
+      "to": "tamar-front/src/features/auth/__tests__/organizationalSessionInvalidation.test.js",
+      "sha256Before": "70c59972787d886ea13f10e2716ade8c090f45396ef8780ff44fc37ca50ba472"
+    },
+    {
+      "from": "src/features/auth/__tests__/sharePointCurrentUser.test.js",
+      "to": "tamar-front/src/features/auth/__tests__/sharePointCurrentUser.test.js",
+      "sha256Before": "7fe4586a980f177a7956b5b8f2b14424606d19b3135e8fe5dc124147f6c23a7f"
+    },
+    {
+      "from": "src/features/dashboard/api/dashboardApi.js",
+      "to": "tamar-front/src/features/dashboard/api/dashboardApi.js",
+      "sha256Before": "4bc1a16e6b082cf86e84922057e8cdf9c12f84b48f98821a8a30b33410a4bb4b"
+    },
+    {
+      "from": "src/features/dashboard/components/dashboardFilterToolbar.css",
+      "to": "tamar-front/src/features/dashboard/components/dashboardFilterToolbar.css",
+      "sha256Before": "8173888bda2e24536e178263e0e51eda6b6254e4a1d665b826f29b309a69e8bd"
+    },
+    {
+      "from": "src/features/dashboard/components/DashboardFilterToolbar.jsx",
+      "to": "tamar-front/src/features/dashboard/components/DashboardFilterToolbar.jsx",
+      "sha256Before": "0ac43e809999885ded6efeafa67f2896155c0ac83820e5e14f5265bb992fd351"
+    },
+    {
+      "from": "src/features/dashboard/components/DashboardHeader.jsx",
+      "to": "tamar-front/src/features/dashboard/components/DashboardHeader.jsx",
+      "sha256Before": "92c2c2e773b1be26887cfcc1939d565efebf9bbf663d39c92fa36379d3e22035"
+    },
+    {
+      "from": "src/features/dashboard/components/DashboardInquiryListItem.jsx",
+      "to": "tamar-front/src/features/dashboard/components/DashboardInquiryListItem.jsx",
+      "sha256Before": "596002a97137434cc28b7b86dffecbadf25dfed54fc08556792aa908bc80267d"
+    },
+    {
+      "from": "src/features/dashboard/components/DashboardInquiryModal.jsx",
+      "to": "tamar-front/src/features/dashboard/components/DashboardInquiryModal.jsx",
+      "sha256Before": "80d28a362bfe4c504f3e8dd1fbbfddf74e04cb22ac6c383f5eea1669ac917d8c"
+    },
+    {
+      "from": "src/features/dashboard/components/DashboardKpiCard.jsx",
+      "to": "tamar-front/src/features/dashboard/components/DashboardKpiCard.jsx",
+      "sha256Before": "0b10e89fec120ff8c068df5482709af1b51dfebbf9f3aedc6d74175979353268"
+    },
+    {
+      "from": "src/features/dashboard/components/DashboardKpiGrid.jsx",
+      "to": "tamar-front/src/features/dashboard/components/DashboardKpiGrid.jsx",
+      "sha256Before": "66f3764e83b51266f598ef369ce8c202cd1f2851c87dd27885a90daf74aaec61"
+    },
+    {
+      "from": "src/features/dashboard/components/DashboardKpiInquiryModal.jsx",
+      "to": "tamar-front/src/features/dashboard/components/DashboardKpiInquiryModal.jsx",
+      "sha256Before": "9fb6b80d572c0c3ea871c540624e29e7c71a87d4ce685f9db124707973dae9ce"
+    },
+    {
+      "from": "src/features/dashboard/components/dashboardPeriodLayout.css",
+      "to": "tamar-front/src/features/dashboard/components/dashboardPeriodLayout.css",
+      "sha256Before": "1857926df904234cde39a34131f46991eaa4141f2df999a8fb76c580eb511499"
+    },
+    {
+      "from": "src/features/dashboard/components/DashboardPrimitives.jsx",
+      "to": "tamar-front/src/features/dashboard/components/DashboardPrimitives.jsx",
+      "sha256Before": "ec9eaeb84144d9173690a3eb67d1a356d97d2656f9f1f5a93c257af70c8ce206"
+    },
+    {
+      "from": "src/features/dashboard/components/dashboardSlaChart.css",
+      "to": "tamar-front/src/features/dashboard/components/dashboardSlaChart.css",
+      "sha256Before": "d69892284fecaf22b21df6b0890c54553e31fe3b854059d169f0807293d8c949"
+    },
+    {
+      "from": "src/features/dashboard/components/DashboardWorkloadModal.jsx",
+      "to": "tamar-front/src/features/dashboard/components/DashboardWorkloadModal.jsx",
+      "sha256Before": "2c644a9fc998a8b6c5bef7a9e4d2a33db7639f5247b9f7838eee0d80014aa689"
+    },
+    {
+      "from": "src/features/dashboard/components/ImmediateTreatmentPanel.jsx",
+      "to": "tamar-front/src/features/dashboard/components/ImmediateTreatmentPanel.jsx",
+      "sha256Before": "c840cb8af2dac246015a2ad324c0e2b5d661e8b55a806d73b3ab616bd90153df"
+    },
+    {
+      "from": "src/features/dashboard/components/kpiEditorModal.css",
+      "to": "tamar-front/src/features/dashboard/components/kpiEditorModal.css",
+      "sha256Before": "432dfb1af1d718fb38f975530297815f9c24fd50229227ae762457620c968f68"
+    },
+    {
+      "from": "src/features/dashboard/components/KpiEditorModal.jsx",
+      "to": "tamar-front/src/features/dashboard/components/KpiEditorModal.jsx",
+      "sha256Before": "c7fd9475cf86d99098a9198f74d5c2ce14c7ac42c3c225574420e3f609612991"
+    },
+    {
+      "from": "src/features/dashboard/components/PeriodicBarChart.jsx",
+      "to": "tamar-front/src/features/dashboard/components/PeriodicBarChart.jsx",
+      "sha256Before": "399b7b94ed7986915c73b0c00ee72a4046d15e6eba49e1a21d9116bb233f90ef"
+    },
+    {
+      "from": "src/features/dashboard/components/PeriodicTrendCard.jsx",
+      "to": "tamar-front/src/features/dashboard/components/PeriodicTrendCard.jsx",
+      "sha256Before": "d6eacc05458f5e403fbea09f0983028b2941c6f64c1279c5a22954226d51becf"
+    },
+    {
+      "from": "src/features/dashboard/components/SectionExpandButton.jsx",
+      "to": "tamar-front/src/features/dashboard/components/SectionExpandButton.jsx",
+      "sha256Before": "002e9963c307c2235ec537baa0050d1a11d5fa4515a892af085d4b958519979c"
+    },
+    {
+      "from": "src/features/dashboard/components/UrgencyBreakdownCard.jsx",
+      "to": "tamar-front/src/features/dashboard/components/UrgencyBreakdownCard.jsx",
+      "sha256Before": "332e247066cfdb061f97741410e32597f548db67c6e44b0d386f60481d683b4c"
+    },
+    {
+      "from": "src/features/dashboard/components/UrgencyDonutChart.jsx",
+      "to": "tamar-front/src/features/dashboard/components/UrgencyDonutChart.jsx",
+      "sha256Before": "96107a01d12b134bbb1ce59a1e16aceb3b0c916f6c2c421066f7e2a3febb1c01"
+    },
+    {
+      "from": "src/features/dashboard/components/WorkloadPanel.jsx",
+      "to": "tamar-front/src/features/dashboard/components/WorkloadPanel.jsx",
+      "sha256Before": "d91769ff5a975b3910c0efaac785c443a3d380c94dce678f7aafbf761aaabd0c"
+    },
+    {
+      "from": "src/features/dashboard/constants/dashboard.constants.js",
+      "to": "tamar-front/src/features/dashboard/constants/dashboard.constants.js",
+      "sha256Before": "de541ccff9ba30906ad9ad9c5af7cdcfd621d2640b5813c281fa0a5d09796af4"
+    },
+    {
+      "from": "src/features/dashboard/export/dashboardExportSnapshot.js",
+      "to": "tamar-front/src/features/dashboard/export/dashboardExportSnapshot.js",
+      "sha256Before": "8ea828fe086c08e5e4fb3c82a10530cad708f324892a03bbbac0c08c95257bf3"
+    },
+    {
+      "from": "src/features/dashboard/export/dashboardWorkbook.js",
+      "to": "tamar-front/src/features/dashboard/export/dashboardWorkbook.js",
+      "sha256Before": "0f6e5e3a84c85a577f504ba7128f6b74c893bd0201988c2105c49778168aa41c"
+    },
+    {
+      "from": "src/features/dashboard/export/exportFields.js",
+      "to": "tamar-front/src/features/dashboard/export/exportFields.js",
+      "sha256Before": "5d3694173403d59a2f9e72bd8bd8b42fe02a83ca18409cbebfb84f1c6c1f8833"
+    },
+    {
+      "from": "src/features/dashboard/export/nativeChart.js",
+      "to": "tamar-front/src/features/dashboard/export/nativeChart.js",
+      "sha256Before": "9648cf5239daf1d5f790cedbcd4ac160db3ce28dfd0fa7329d2edb01d7b7b8e9"
+    },
+    {
+      "from": "src/features/dashboard/hooks/useDashboardData.js",
+      "to": "tamar-front/src/features/dashboard/hooks/useDashboardData.js",
+      "sha256Before": "da4be1ef5534b2f2a25b6b6c1db64e742720b00a9da057042d90552b8b3ebb29"
+    },
+    {
+      "from": "src/features/dashboard/hooks/useDashboardExport.js",
+      "to": "tamar-front/src/features/dashboard/hooks/useDashboardExport.js",
+      "sha256Before": "383d4baefb5767477e56fee86814bf74fae0e9d21af324487340681ef01a2701"
+    },
+    {
+      "from": "src/features/dashboard/hooks/useDashboardFilters.js",
+      "to": "tamar-front/src/features/dashboard/hooks/useDashboardFilters.js",
+      "sha256Before": "fc46886cbd4db1c769cd4fa61c9a43433bf2c81a6151ac0a5c6ea9a185318de9"
+    },
+    {
+      "from": "src/features/dashboard/hooks/useDashboardKpis.js",
+      "to": "tamar-front/src/features/dashboard/hooks/useDashboardKpis.js",
+      "sha256Before": "db8e32fbd386df60f9727020a67321a5d2fd63d4a533bc1f5465957fd56330d6"
+    },
+    {
+      "from": "src/features/dashboard/hooks/useExpandedDashboardPanel.js",
+      "to": "tamar-front/src/features/dashboard/hooks/useExpandedDashboardPanel.js",
+      "sha256Before": "2e97819b32eadca09015fead862904247e03a031f207e780fc7e024759cac0a5"
+    },
+    {
+      "from": "src/features/dashboard/hooks/useUrgencySelection.js",
+      "to": "tamar-front/src/features/dashboard/hooks/useUrgencySelection.js",
+      "sha256Before": "80816ba86592efcc71272d44356b87398b3b72398e2a9ed939500d64af18b23d"
+    },
+    {
+      "from": "src/features/dashboard/utils/dashboard.utils.js",
+      "to": "tamar-front/src/features/dashboard/utils/dashboard.utils.js",
+      "sha256Before": "669bd66d833e724b8905610a6c738219eedb6d81092696867b564b0ae47ef29e"
+    },
+    {
+      "from": "src/features/dashboard/utils/dashboardDrilldown.js",
+      "to": "tamar-front/src/features/dashboard/utils/dashboardDrilldown.js",
+      "sha256Before": "cca92de04e267107f0816454af293b72107ae09df49642d32ea9f29f73d97d9a"
+    },
+    {
+      "from": "src/features/dashboard/utils/dashboardPeriodChart.js",
+      "to": "tamar-front/src/features/dashboard/utils/dashboardPeriodChart.js",
+      "sha256Before": "634158e067f4f7898ddf5cc58809d96c062b6ddeb3b58cbabafcc1b2d80608bb"
+    },
+    {
+      "from": "src/features/dashboard/utils/dashboardWorkloadBar.js",
+      "to": "tamar-front/src/features/dashboard/utils/dashboardWorkloadBar.js",
+      "sha256Before": "c4bbe72eb862848e02fdc61b724390225d4ea905676849ae38cc8159eacb21e1"
+    },
+    {
+      "from": "src/features/inquiries/components/CheckboxGroup.jsx",
+      "to": "tamar-front/src/features/inquiries/components/CheckboxGroup.jsx",
+      "sha256Before": "b250a7a7532812a5cb0f9e5309082c25c90e72f2ee607cd54a3434577d0beeb6"
+    },
+    {
+      "from": "src/features/inquiries/components/CustomerEmailField.jsx",
+      "to": "tamar-front/src/features/inquiries/components/CustomerEmailField.jsx",
+      "sha256Before": "ecda67488a6a121cf4fca2da2867a26d923251597e4b3de8fe940fe8745f20a0"
+    },
+    {
+      "from": "src/features/inquiries/components/CustomerHistoryDrawer.jsx",
+      "to": "tamar-front/src/features/inquiries/components/CustomerHistoryDrawer.jsx",
+      "sha256Before": "554a26f7b1c0344d07beabee4be5aa9da5fcc41bc060f4ddea57f7e1c99f6e48"
+    },
+    {
+      "from": "src/features/inquiries/components/InquiryDrawerShell.jsx",
+      "to": "tamar-front/src/features/inquiries/components/InquiryDrawerShell.jsx",
+      "sha256Before": "06d3a9478f5f65fdb351fe99790dc1181cd7c70006033e3b3ed014ac4ac2d11a"
+    },
+    {
+      "from": "src/features/inquiries/components/InquiryTabs.jsx",
+      "to": "tamar-front/src/features/inquiries/components/InquiryTabs.jsx",
+      "sha256Before": "596b60bb3ad0a9bb6247bd5796d67f6ee8abae414654fabb586ace6f6b762fc2"
+    },
+    {
+      "from": "src/features/inquiries/components/InternalChatDrawer.jsx",
+      "to": "tamar-front/src/features/inquiries/components/InternalChatDrawer.jsx",
+      "sha256Before": "d5ec06626ee5521fb9f3cc2f66116ddc77d63e56550a7ee0a5da9365672e0bfe"
+    },
+    {
+      "from": "src/features/inquiries/components/ManagerAssignmentDialog.jsx",
+      "to": "tamar-front/src/features/inquiries/components/ManagerAssignmentDialog.jsx",
+      "sha256Before": "cfbb42f03e9b0be9940027b8d736f7a6d2e82bdcb41ce2ae8b104e57d094ae57"
+    },
+    {
+      "from": "src/features/inquiries/components/PublishActions.jsx",
+      "to": "tamar-front/src/features/inquiries/components/PublishActions.jsx",
+      "sha256Before": "024e4d966d759c1d552ddfb0b9b8cc7e4f26ac963cf0602a29df25a776ee7bb3"
+    },
+    {
+      "from": "src/features/inquiries/components/roomFieldsCard.css",
+      "to": "tamar-front/src/features/inquiries/components/roomFieldsCard.css",
+      "sha256Before": "5c06248a166f19e3bc2f3a965fe6138dc6af6219ffcc0231e4ad04dcfe101f07"
+    },
+    {
+      "from": "src/features/inquiries/components/RoomFieldsCard.jsx",
+      "to": "tamar-front/src/features/inquiries/components/RoomFieldsCard.jsx",
+      "sha256Before": "0a7246c42a54c3b9138b0ed770e2b014b6c14e43127cdc4161806cb4e42225e6"
+    },
+    {
+      "from": "src/features/inquiries/components/RoomFieldSelect.jsx",
+      "to": "tamar-front/src/features/inquiries/components/RoomFieldSelect.jsx",
+      "sha256Before": "5e232bc30d2dbd31b9217cdb795737ae7da6edd60030bbce0021ef3a3b70e966"
+    },
+    {
+      "from": "src/features/inquiries/components/systemFieldsCard.css",
+      "to": "tamar-front/src/features/inquiries/components/systemFieldsCard.css",
+      "sha256Before": "545391369ba091ebdc799d2aaccccd4b842fe990abec38bcd8eb728f1dec4322"
+    },
+    {
+      "from": "src/features/inquiries/components/SystemFieldsCard.jsx",
+      "to": "tamar-front/src/features/inquiries/components/SystemFieldsCard.jsx",
+      "sha256Before": "100e2cafdd482897d3d66871ab000a805f646c140c4ecb9375322a4a915937a7"
+    },
+    {
+      "from": "src/features/inquiries/components/TicketNumberCopyButton.jsx",
+      "to": "tamar-front/src/features/inquiries/components/TicketNumberCopyButton.jsx",
+      "sha256Before": "644f6c6143126a568b4472027671e5f25a6f5127819ee251eed1b2d04a66713f"
+    },
+    {
+      "from": "src/features/inquiries/domain/customerEmail.js",
+      "to": "tamar-front/src/features/inquiries/domain/customerEmail.js",
+      "sha256Before": "90d67e2753857c2663c215cf91dc7bfda5bfa1c3d4b6f4b07c74c52e71da8ff6"
+    },
+    {
+      "from": "src/features/inquiries/domain/dependentRequiredness.js",
+      "to": "tamar-front/src/features/inquiries/domain/dependentRequiredness.js",
+      "sha256Before": "9411d99a8e82a61c23e9081b789e486c9c32f12d3caba186d2fa9bd87b36525a"
+    },
+    {
+      "from": "src/features/inquiries/domain/fieldDependencies.js",
+      "to": "tamar-front/src/features/inquiries/domain/fieldDependencies.js",
+      "sha256Before": "6690ce21f14a2b7b2f6edfa1e2dfca840a5056756ab8bfd74e9802f80ae78619"
+    },
+    {
+      "from": "src/features/inquiries/domain/inquiryDraftValues.js",
+      "to": "tamar-front/src/features/inquiries/domain/inquiryDraftValues.js",
+      "sha256Before": "700e3b16ebca0dd3a712b420b442a6032a6038dbfbb40f89bfcb1f74a9b425db"
+    },
+    {
+      "from": "src/features/inquiries/domain/inquiryShortcuts.js",
+      "to": "tamar-front/src/features/inquiries/domain/inquiryShortcuts.js",
+      "sha256Before": "0a9705a27306f97feb5676e9b37838cafbf93a985c1f026c5eba3459debc93ad"
+    },
+    {
+      "from": "src/features/inquiries/domain/inquiryWorkflow.js",
+      "to": "tamar-front/src/features/inquiries/domain/inquiryWorkflow.js",
+      "sha256Before": "cffef69c5c9deb6d41a90d2f366d6fecfe137e3cfac54346150c28430404c24a"
+    },
+    {
+      "from": "src/features/inquiries/domain/typedFieldValues.js",
+      "to": "tamar-front/src/features/inquiries/domain/typedFieldValues.js",
+      "sha256Before": "ebf8463a3a4f32a3e073da3266be86de6f6d6fa733727e1434f04572fc73e004"
+    },
+    {
+      "from": "src/features/inquiries/hooks/useHierarchyDropdownPolish.js",
+      "to": "tamar-front/src/features/inquiries/hooks/useHierarchyDropdownPolish.js",
+      "sha256Before": "45c21c4a6767c204e6e407839a4759d06a3a02f853558f6f7923d13c6e516993"
+    },
+    {
+      "from": "src/features/inquiries/hooks/useInquiryForm.js",
+      "to": "tamar-front/src/features/inquiries/hooks/useInquiryForm.js",
+      "sha256Before": "84127a779fff3862138a9f171f3c47cd5789bb1dc34a1e49250d06cafa7000b7"
+    },
+    {
+      "from": "src/features/inquiries/layout/inquiryDetailLayout.js",
+      "to": "tamar-front/src/features/inquiries/layout/inquiryDetailLayout.js",
+      "sha256Before": "a453a0cfe5e7d4be4400bd3ee22c64d2b2d2111c3b77060cef6b560915b4dd3d"
+    },
+    {
+      "from": "src/features/inquiries/layout/InquiryFormCanvas.jsx",
+      "to": "tamar-front/src/features/inquiries/layout/InquiryFormCanvas.jsx",
+      "sha256Before": "a9fa34c169aa95c214ce9f56467a5c913558d0ec8caf6735cff7d38d9a42c773"
+    },
+    {
+      "from": "src/features/inquiries/layout/InquiryFormField.jsx",
+      "to": "tamar-front/src/features/inquiries/layout/InquiryFormField.jsx",
+      "sha256Before": "47d898d50fed4b29ab938c930da90fe294738580b9cab30ee00e34972b3f9403"
+    },
+    {
+      "from": "src/features/inquiries/layout/inquiryLayout.js",
+      "to": "tamar-front/src/features/inquiries/layout/inquiryLayout.js",
+      "sha256Before": "167c9f33a62b727879e753f68b3ef38874ce2cf424e26f2a26cde438c1de36dd"
+    },
+    {
+      "from": "src/features/inquiries/services/draftAutosaver.js",
+      "to": "tamar-front/src/features/inquiries/services/draftAutosaver.js",
+      "sha256Before": "272254dff66816202aec0a1bce5430ceff0e1cb5a3261e28808aa12ac02ebd3f"
+    },
+    {
+      "from": "src/features/inquiries/services/inquiryDraftRepository.js",
+      "to": "tamar-front/src/features/inquiries/services/inquiryDraftRepository.js",
+      "sha256Before": "571ec18bed53c05eeb055c613469cec8dffe5afa10f7dc62f2ce943134040bf2"
+    },
+    {
+      "from": "src/features/inquiries/__tests__/draftAutosaver.test.js",
+      "to": "tamar-front/src/features/inquiries/__tests__/draftAutosaver.test.js",
+      "sha256Before": "011c1fa2aa636617a840162cbc088bd209c548e95ccfd26130c971c52ac8df12"
+    },
+    {
+      "from": "src/features/inquiries/__tests__/fakeRoomFields.test.js",
+      "to": "tamar-front/src/features/inquiries/__tests__/fakeRoomFields.test.js",
+      "sha256Before": "9c7233e19be12fef0e35787525f57d32c9450c5f5d35c09f13a0996b820a204f"
+    },
+    {
+      "from": "src/features/inquiries/__tests__/fieldInputAudit.test.js",
+      "to": "tamar-front/src/features/inquiries/__tests__/fieldInputAudit.test.js",
+      "sha256Before": "10173ace2270a9467b4755f31109cd8b562ac9f3d3618f76562845ad2399755b"
+    },
+    {
+      "from": "src/features/inquiries/__tests__/inquiryNavigation.test.js",
+      "to": "tamar-front/src/features/inquiries/__tests__/inquiryNavigation.test.js",
+      "sha256Before": "1116cb3f220415ac6a94566dff6a49013c8e4c204c1b27fabd8d02c4c172dc27"
+    },
+    {
+      "from": "src/features/inquiries/__tests__/inquiryRemediation.test.js",
+      "to": "tamar-front/src/features/inquiries/__tests__/inquiryRemediation.test.js",
+      "sha256Before": "0005fa3eaa4177a9a375850252f2913e9e8f5c6d701b2390733df0dd1d7b45d9"
+    },
+    {
+      "from": "src/features/inquiries/__tests__/inquiryRemediationComponents.test.js",
+      "to": "tamar-front/src/features/inquiries/__tests__/inquiryRemediationComponents.test.js",
+      "sha256Before": "5f7819b8ab37ac131ff579a5c474e7d97249a26dc81e1586f4f5fd9a9cc297c0"
+    },
+    {
+      "from": "src/features/inquiries/__tests__/personalNumberInput.test.js",
+      "to": "tamar-front/src/features/inquiries/__tests__/personalNumberInput.test.js",
+      "sha256Before": "5c24ad6e588474f088f5ff9ea2649d8a2742e72f6e9636c4d63f387f3e7f335f"
+    },
+    {
+      "from": "src/features/integration/__tests__/accessRequestsRealtimeArchitecture.test.js",
+      "to": "tamar-front/src/features/integration/__tests__/accessRequestsRealtimeArchitecture.test.js",
+      "sha256Before": "c3595f00f0e9e1a2b30e1adc2e96e2fca6ea7f4f81f8774ac6b471af5f0da1f1"
+    },
+    {
+      "from": "src/features/integration/__tests__/phase11PermissionsArchitecture.test.js",
+      "to": "tamar-front/src/features/integration/__tests__/phase11PermissionsArchitecture.test.js",
+      "sha256Before": "4c82320ab5ad28e49ee6ee9602b6c89ec7355faa25f651cfc72f0e47f99db25e"
+    },
+    {
+      "from": "src/features/integration/__tests__/realDataArchitecture.test.js",
+      "to": "tamar-front/src/features/integration/__tests__/realDataArchitecture.test.js",
+      "sha256Before": "73fb9a3a28036816db269d80fa5de5dfc8f6d0c92a17f8832b46b1cd6dfaaa74"
+    },
+    {
+      "from": "src/features/notifications/GlobalToastViewport.jsx",
+      "to": "tamar-front/src/features/notifications/GlobalToastViewport.jsx",
+      "sha256Before": "cceee1e406127369fcd154d485c60ae2643bddd39f8b8f5f2105e8293621a7dd"
+    },
+    {
+      "from": "src/features/notifications/notificationBus.js",
+      "to": "tamar-front/src/features/notifications/notificationBus.js",
+      "sha256Before": "db4e186a86117a50b0115585825e8acf8c0552da873ecea0048c3bec71d2e0b9"
+    },
+    {
+      "from": "src/features/rooms/components/EnvironmentEmailSettings.jsx",
+      "to": "tamar-front/src/features/rooms/components/EnvironmentEmailSettings.jsx",
+      "sha256Before": "e1c8ccb5fffd6bcc28920f5a80102ef6304e4285bfe8f06126791bc5ba345e11"
+    },
+    {
+      "from": "src/features/rooms/hooks/useRoomHierarchy.js",
+      "to": "tamar-front/src/features/rooms/hooks/useRoomHierarchy.js",
+      "sha256Before": "db2c504afe5561c58d0c4f96e6beb6e117fff5414987d06ba6f0c814326d3178"
+    },
+    {
+      "from": "src/features/rooms/services/hierarchyAutoEntry.js",
+      "to": "tamar-front/src/features/rooms/services/hierarchyAutoEntry.js",
+      "sha256Before": "e168468e9995273821f03ad84a0d334b7b0841f8802c4b194f0dc6d463086645"
+    },
+    {
+      "from": "src/features/rooms/services/hierarchyBreadcrumbModel.js",
+      "to": "tamar-front/src/features/rooms/services/hierarchyBreadcrumbModel.js",
+      "sha256Before": "5d980f8236caeef5c9c4688ea6d84e66897e724c0b9e21979850b5dfa0d6c154"
+    },
+    {
+      "from": "src/features/rooms/services/hierarchyCreationCapabilities.js",
+      "to": "tamar-front/src/features/rooms/services/hierarchyCreationCapabilities.js",
+      "sha256Before": "c66d9f9f6aacf6ffcfc5e82fb8cc8630779ca965dab7a36a38969fe636d5c448"
+    },
+    {
+      "from": "src/features/rooms/services/organizationHierarchyApi.js",
+      "to": "tamar-front/src/features/rooms/services/organizationHierarchyApi.js",
+      "sha256Before": "3a0cdcda5e4693ea68f5b16ae3425351215c75171e847d2be1d995f05fd2e0e3"
+    },
+    {
+      "from": "src/features/rooms/services/runtimeOrganizationApi.js",
+      "to": "tamar-front/src/features/rooms/services/runtimeOrganizationApi.js",
+      "sha256Before": "e7d476b2b559c9eb3f19fd36d6bcd54afa70ed822ef3f1b5e77dcd6a41eb6310"
+    },
+    {
+      "from": "src/features/rooms/__tests__/environmentRoomNavigation.test.js",
+      "to": "tamar-front/src/features/rooms/__tests__/environmentRoomNavigation.test.js",
+      "sha256Before": "7c4a0de119bb20fe5241bca471cd342ca48674a2faebd5df26aea169014a7532"
+    },
+    {
+      "from": "src/features/rooms/__tests__/environmentRoomNavigationForm.test.js",
+      "to": "tamar-front/src/features/rooms/__tests__/environmentRoomNavigationForm.test.js",
+      "sha256Before": "7100e39d81e3b9220dc223831bf5fe48e0df819ad73d10bc7a7be2f6531589f2"
+    },
+    {
+      "from": "src/features/rooms/__tests__/environmentRoomNavigationHook.test.js",
+      "to": "tamar-front/src/features/rooms/__tests__/environmentRoomNavigationHook.test.js",
+      "sha256Before": "3e32f269710b0e572f4895108ee62f3e96387c49507e23c51f76bc1a7566cdc5"
+    },
+    {
+      "from": "src/features/rooms/__tests__/organizationHierarchy.test.js",
+      "to": "tamar-front/src/features/rooms/__tests__/organizationHierarchy.test.js",
+      "sha256Before": "b999efef6b53aaa557d46eeea1328f11c44f22660afdcd62eee717b5a54313c1"
+    },
+    {
+      "from": "src/features/rooms/__tests__/subEnvironmentSelection.test.cjs",
+      "to": "tamar-front/src/features/rooms/__tests__/subEnvironmentSelection.test.cjs",
+      "sha256Before": "a7491de78d951a678c3067242c8b69f5d4fdd6eb09128c75610a3e1be396b046"
+    },
+    {
+      "from": "src/features/settings/api/settingsApi.js",
+      "to": "tamar-front/src/features/settings/api/settingsApi.js",
+      "sha256Before": "0c2b5ed79ddaa5770caac790a05dc8f70ea0970fdc691aed669167a5c1be7da4"
+    },
+    {
+      "from": "src/features/settings/components/CentralFieldEditor.jsx",
+      "to": "tamar-front/src/features/settings/components/CentralFieldEditor.jsx",
+      "sha256Before": "af5578800a79e7df6fa204794c6e59fcae667ccc89b8a8f86fc93f21a1f9d75e"
+    },
+    {
+      "from": "src/features/settings/components/customerEmailPreview.css",
+      "to": "tamar-front/src/features/settings/components/customerEmailPreview.css",
+      "sha256Before": "f63608a74531ca23ec8f79e6df66bf2d43b617566b067c5a7aa3e2ad436ae223"
+    },
+    {
+      "from": "src/features/settings/components/CustomerEmailPreview.jsx",
+      "to": "tamar-front/src/features/settings/components/CustomerEmailPreview.jsx",
+      "sha256Before": "1b6132fb4fda1b750a80a545ea3bc857deaa29042486db5a5010061917768fa1"
+    },
+    {
+      "from": "src/features/settings/components/FieldEditorDialog.jsx",
+      "to": "tamar-front/src/features/settings/components/FieldEditorDialog.jsx",
+      "sha256Before": "402d12fd4a1847e125a4fb3b05230be469ad824e57f7f1d6662ca0a69a605d79"
+    },
+    {
+      "from": "src/features/settings/components/FieldOptionTiles.jsx",
+      "to": "tamar-front/src/features/settings/components/FieldOptionTiles.jsx",
+      "sha256Before": "4eb1597c01ba3f83d2360ebf7ad4c0658df235a8d707bab552a9ae7b24240f36"
+    },
+    {
+      "from": "src/features/settings/components/InquiryLayoutBuilder.jsx",
+      "to": "tamar-front/src/features/settings/components/InquiryLayoutBuilder.jsx",
+      "sha256Before": "f711061c3f76ac0fd4b2a40dd91d24e8b0e52b71503583504a37fa25023dbb82"
+    },
+    {
+      "from": "src/features/settings/components/liveDisplayPreview.css",
+      "to": "tamar-front/src/features/settings/components/liveDisplayPreview.css",
+      "sha256Before": "2b4a7489100b78c88cec9e16bd5d8fe9253e7df18d228484c93b3553d38809de"
+    },
+    {
+      "from": "src/features/settings/components/LiveDisplayPreview.jsx",
+      "to": "tamar-front/src/features/settings/components/LiveDisplayPreview.jsx",
+      "sha256Before": "9eb0658eda9931995f1c2a89003263f51a9995aa0fe986f86f3f2f8c72f2a009"
+    },
+    {
+      "from": "src/features/settings/components/TableColumnMenu.jsx",
+      "to": "tamar-front/src/features/settings/components/TableColumnMenu.jsx",
+      "sha256Before": "9f5c3938e6e98c7e01abc50bb1aff762251fcc2fda307a0764d651a4df9206e1"
+    },
+    {
+      "from": "src/features/settings/constants/settingsDefaults.js",
+      "to": "tamar-front/src/features/settings/constants/settingsDefaults.js",
+      "sha256Before": "987c2b3a3d70de2bc630a474a3610e47dc1e87f3bb2ab5c2c5711004a450f969"
+    },
+    {
+      "from": "src/features/settings/hooks/useFieldEditorDraft.js",
+      "to": "tamar-front/src/features/settings/hooks/useFieldEditorDraft.js",
+      "sha256Before": "1d668f210fca4ea903e4d0f10fce509a6eb213e61ca895de9beb7f301d436447"
+    },
+    {
+      "from": "src/features/settings/hooks/useRoomSettings.js",
+      "to": "tamar-front/src/features/settings/hooks/useRoomSettings.js",
+      "sha256Before": "0b5bfb26826b22d6e123d7d45ffd68011b9e757d64043802176487384e96e331"
+    },
+    {
+      "from": "src/features/settings/hooks/useSettingsAutosaveGuard.js",
+      "to": "tamar-front/src/features/settings/hooks/useSettingsAutosaveGuard.js",
+      "sha256Before": "fb010f64865a331d3ef82c01044477f04182412b2e9f84f8f745906eb8cb8fb7"
+    },
+    {
+      "from": "src/features/settings/services/fieldEditorDraft.js",
+      "to": "tamar-front/src/features/settings/services/fieldEditorDraft.js",
+      "sha256Before": "1444cb5e84f9149aed7eacc9fa5c6945d1270b7fbd77b8a25c9c88081fb610e7"
+    },
+    {
+      "from": "src/features/settings/services/settingsNavigationGuard.js",
+      "to": "tamar-front/src/features/settings/services/settingsNavigationGuard.js",
+      "sha256Before": "11ece095f4848ae169b75e5f89c0eb8901676149287cd84cfbe80f10a9db2388"
+    },
+    {
+      "from": "src/features/settings/services/settingsRepository.js",
+      "to": "tamar-front/src/features/settings/services/settingsRepository.js",
+      "sha256Before": "32a8b3da6d0e8fed1a1c3b73d461b3404344b356f235219e029c6d5bcce9b35b"
+    },
+    {
+      "from": "src/features/settings/services/settingsSaveQueue.js",
+      "to": "tamar-front/src/features/settings/services/settingsSaveQueue.js",
+      "sha256Before": "ebd0b1e4390cd6d8578eb8f5152a170cd20af1476433fe0682eb67fa6f525702"
+    },
+    {
+      "from": "src/features/settings/styles/centralFieldEditor.css",
+      "to": "tamar-front/src/features/settings/styles/centralFieldEditor.css",
+      "sha256Before": "b13c7ae2be0b8afe7dc4f8c809d7587616f7ce439188536a4482a425d02bd4c9"
+    },
+    {
+      "from": "src/features/settings/styles/settingsFieldEditor.v4ao.css",
+      "to": "tamar-front/src/features/settings/styles/settingsFieldEditor.v4ao.css",
+      "sha256Before": "fc183ef80ad9d0088577e163224487bbb3e673602f9b0a437d8e2c2afaff837d"
+    },
+    {
+      "from": "src/features/settings/utils/retiredSystemFields.js",
+      "to": "tamar-front/src/features/settings/utils/retiredSystemFields.js",
+      "sha256Before": "4cbe277210df69e1797527f2e8389e8e877fc78d04f22d4ac549a2fc3de70262"
+    },
+    {
+      "from": "src/features/settings/__tests__/autosaveAcceptance.test.js",
+      "to": "tamar-front/src/features/settings/__tests__/autosaveAcceptance.test.js",
+      "sha256Before": "aea8d3e633b69bfc6f39b5c24315a11dcc0a0b84bf67e07d7a2ec8b7fa07c074"
+    },
+    {
+      "from": "src/features/settings/__tests__/customerEmailPreview.test.js",
+      "to": "tamar-front/src/features/settings/__tests__/customerEmailPreview.test.js",
+      "sha256Before": "0e04fba4e6a37b9bf81da5a0b65ef3289d1966efad22770950e6f514378b93ef"
+    },
+    {
+      "from": "src/features/settings/__tests__/fieldEditorDraft.test.js",
+      "to": "tamar-front/src/features/settings/__tests__/fieldEditorDraft.test.js",
+      "sha256Before": "e7bbc2f82d8f501a129a0803b1d1b324cece3b7e43ce2dc381e43a74f255fc8d"
+    },
+    {
+      "from": "src/features/settings/__tests__/fieldTemplateNavigation.test.js",
+      "to": "tamar-front/src/features/settings/__tests__/fieldTemplateNavigation.test.js",
+      "sha256Before": "a13f513b06c6eed526048ea984e2969436687ca7f9813b2f602e22bb0aa71d88"
+    },
+    {
+      "from": "src/features/settings/__tests__/inquiryLayoutBuilder.test.js",
+      "to": "tamar-front/src/features/settings/__tests__/inquiryLayoutBuilder.test.js",
+      "sha256Before": "ec622d39f4f8bc508f085c92121766e4c725c03891fe7fbdca408f3b9f5538fb"
+    },
+    {
+      "from": "src/features/settings/__tests__/roomCreationFieldContract.test.js",
+      "to": "tamar-front/src/features/settings/__tests__/roomCreationFieldContract.test.js",
+      "sha256Before": "5e2d6a569d0b87173abe5323a5dac41007f7469cbcac54ad03131346f94c591f"
+    },
+    {
+      "from": "src/features/settings/__tests__/settingsContentFill.v4aq.test.cjs",
+      "to": "tamar-front/src/features/settings/__tests__/settingsContentFill.v4aq.test.cjs",
+      "sha256Before": "788df1e7c2cc3371544769a480715d3c5ba7a44a10ec020163571a02ebb26bda"
+    },
+    {
+      "from": "src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs",
+      "to": "tamar-front/src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs",
+      "sha256Before": "4e2b3d3c2a01b76ef8e8646e2d784a4190044c21aaaed060076d168802edf8b7"
+    },
+    {
+      "from": "src/features/settings/__tests__/templateContentReview.test.js",
+      "to": "tamar-front/src/features/settings/__tests__/templateContentReview.test.js",
+      "sha256Before": "dfe5d9bd94c3da6f4eaace945383d87e605c52e876ef870f2bdc5a8f0fdb3586"
+    },
+    {
+      "from": "src/features/sla/refreshClock.js",
+      "to": "tamar-front/src/features/sla/refreshClock.js",
+      "sha256Before": "a19ab383b815529617c3d18f9d2cf73a729bfccb904f67ffb99cb6e658e42520"
+    },
+    {
+      "from": "src/features/sla/sla.css",
+      "to": "tamar-front/src/features/sla/sla.css",
+      "sha256Before": "2a74ff3da87d332aabb7934595d22d6855603dc9cd9c7aea48548d6fdfceed5e"
+    },
+    {
+      "from": "src/features/sla/slaApi.js",
+      "to": "tamar-front/src/features/sla/slaApi.js",
+      "sha256Before": "a40d62e897761a710a589716923850982b49c9d6e1cfdab8bff0983895e1868d"
+    },
+    {
+      "from": "src/features/sla/SlaControls.jsx",
+      "to": "tamar-front/src/features/sla/SlaControls.jsx",
+      "sha256Before": "abdf428b6c6df7e5176c9d3158b9a682e60a56305722dece5e533b3694800cbb"
+    },
+    {
+      "from": "src/features/sla/SlaDashboard.jsx",
+      "to": "tamar-front/src/features/sla/SlaDashboard.jsx",
+      "sha256Before": "a11ebb7ede99ed87bd805eeb06a4d18a4f4d9464d6de536ffa828034e493d3bb"
+    },
+    {
+      "from": "src/features/sla/SlaDetails.jsx",
+      "to": "tamar-front/src/features/sla/SlaDetails.jsx",
+      "sha256Before": "d1990b564a8da1eb0e29912c4b23701a5e2c344e05ca78339ae1cce7637d28c7"
+    },
+    {
+      "from": "src/features/sla/slaPresentation.js",
+      "to": "tamar-front/src/features/sla/slaPresentation.js",
+      "sha256Before": "a9d0a2e47d9b1ccc9eaa4a946c910658aa0da6b254d788fae0871611ca83b346"
+    },
+    {
+      "from": "src/features/sla/SlaSettingsCard.jsx",
+      "to": "tamar-front/src/features/sla/SlaSettingsCard.jsx",
+      "sha256Before": "ca8b26be08b2fc8138538a1d5d6e65947d8a07b24ab1f8fffb2c0fa2f7733317"
+    },
+    {
+      "from": "src/features/sla/useSlaRefresh.js",
+      "to": "tamar-front/src/features/sla/useSlaRefresh.js",
+      "sha256Before": "de365e332524fb26dc58b23c0e4f1fd60534729b9acb04cf3bc9d66728c84272"
+    },
+    {
+      "from": "src/features/sla/__tests__/sla-contracts.v1.test.js",
+      "to": "tamar-front/src/features/sla/__tests__/sla-contracts.v1.test.js",
+      "sha256Before": "5bbfa07d9f98f871626a4ab6f46630145f29fbfea00d9da64c6e32126e6df8fc"
+    },
+    {
+      "from": "src/features/sla/__tests__/sla-settings-card.v2.test.cjs",
+      "to": "tamar-front/src/features/sla/__tests__/sla-settings-card.v2.test.cjs",
+      "sha256Before": "ba773d2402299be736c657aee485905905db8f6eaa9bb86a9d3d7592226e8fcd"
+    },
+    {
+      "from": "src/features/superAdmin/api/controlCenterApi.js",
+      "to": "tamar-front/src/features/superAdmin/api/controlCenterApi.js",
+      "sha256Before": "8d7c809ce4cbfd4555fd8dabde19703ce6e66cea8b5d562067a48ea5028f5bf7"
+    },
+    {
+      "from": "src/features/superAdmin/components/ChangeLogTab.jsx",
+      "to": "tamar-front/src/features/superAdmin/components/ChangeLogTab.jsx",
+      "sha256Before": "8ca8e447417c28168bf779206e013934e109843be510c464dc19662b0bc7a30f"
+    },
+    {
+      "from": "src/features/superAdmin/components/OrganizationalScopeSelector.jsx",
+      "to": "tamar-front/src/features/superAdmin/components/OrganizationalScopeSelector.jsx",
+      "sha256Before": "9ea359b3c6877ecee87caa0c38895af595419cf53b189caaf665170fc34cd02d"
+    },
+    {
+      "from": "src/features/superAdmin/components/OrganizationTab.jsx",
+      "to": "tamar-front/src/features/superAdmin/components/OrganizationTab.jsx",
+      "sha256Before": "330e041aed7fa134476b6f5f412da4cf30f3e3786bad05ca256aff008aca3959"
+    },
+    {
+      "from": "src/features/superAdmin/components/OverviewTab.jsx",
+      "to": "tamar-front/src/features/superAdmin/components/OverviewTab.jsx",
+      "sha256Before": "07695033b82754b73c208b301efecd5ec14e9bbc024151555c161ce5a505bce6"
+    },
+    {
+      "from": "src/features/superAdmin/components/PerformanceTab.jsx",
+      "to": "tamar-front/src/features/superAdmin/components/PerformanceTab.jsx",
+      "sha256Before": "018fefb8a31438d2d913ef47520fea2231b6f4101bd2974aadc2ae26dadbc04d"
+    },
+    {
+      "from": "src/features/superAdmin/components/SuperAdminHeader.jsx",
+      "to": "tamar-front/src/features/superAdmin/components/SuperAdminHeader.jsx",
+      "sha256Before": "89aea18c110a8831da767fb7dc4778ef92bca20ba5a42f518cac758acb6f408c"
+    },
+    {
+      "from": "src/features/superAdmin/components/SuperAdminPrimitives.jsx",
+      "to": "tamar-front/src/features/superAdmin/components/SuperAdminPrimitives.jsx",
+      "sha256Before": "167c771d5e30787ab53456ffb5d8828e18e227befa383f705a5d81b1f29026f0"
+    },
+    {
+      "from": "src/features/superAdmin/components/SuperAdminTabs.jsx",
+      "to": "tamar-front/src/features/superAdmin/components/SuperAdminTabs.jsx",
+      "sha256Before": "fa6a69878790fe0a830889e0a54faf1f4f42ac8712e2fc3301a8b42bd28c012d"
+    },
+    {
+      "from": "src/features/superAdmin/components/SystemControlTab.jsx",
+      "to": "tamar-front/src/features/superAdmin/components/SystemControlTab.jsx",
+      "sha256Before": "5bf495e67ca326deb22cd7e4d1798da9a485024b5fd9fa0152593a226bbd4f99"
+    },
+    {
+      "from": "src/features/superAdmin/components/UsersPermissionsTab.jsx",
+      "to": "tamar-front/src/features/superAdmin/components/UsersPermissionsTab.jsx",
+      "sha256Before": "d20e8fd9a6b5a58d5e933ba890eb8656ce13b27b5e6c78612c428d9462531943"
+    },
+    {
+      "from": "src/features/superAdmin/constants.js",
+      "to": "tamar-front/src/features/superAdmin/constants.js",
+      "sha256Before": "238066b0b586193cdac71da103a0a19a31ef8b719672767b643acae449f6dabf"
+    },
+    {
+      "from": "src/features/superAdmin/hooks/useSuperAdminScope.js",
+      "to": "tamar-front/src/features/superAdmin/hooks/useSuperAdminScope.js",
+      "sha256Before": "c5bc6318473c2c6a7fa916fa25577358a951d470e0ac2c4ba08a6d4aebe2471b"
+    },
+    {
+      "from": "src/features/superAdmin/services/metricPresentation.js",
+      "to": "tamar-front/src/features/superAdmin/services/metricPresentation.js",
+      "sha256Before": "2abeb159330b5d89118143233e47528fa35c23ee7f2edca5c76b6517f0f36d11"
+    },
+    {
+      "from": "src/features/superAdmin/services/superAdminService.js",
+      "to": "tamar-front/src/features/superAdmin/services/superAdminService.js",
+      "sha256Before": "f957eb9d005b14d388a35b54a3a79704ac4b62c765f7939b42ee1da190e52064"
+    },
+    {
+      "from": "src/features/superAdmin/__tests__/drawerAccessibility.test.js",
+      "to": "tamar-front/src/features/superAdmin/__tests__/drawerAccessibility.test.js",
+      "sha256Before": "2e01cb6a1e832b2d89a477f6037891cdac78359abcdc667282e2321dceb86137"
+    },
+    {
+      "from": "src/features/superAdmin/__tests__/metricPresentation.test.js",
+      "to": "tamar-front/src/features/superAdmin/__tests__/metricPresentation.test.js",
+      "sha256Before": "399f5f2de5fae08d28e4e7d3aa59628d412751e7d106767aa551eb965a356294"
+    },
+    {
+      "from": "src/features/superAdmin/__tests__/organizationPresentation.test.cjs",
+      "to": "tamar-front/src/features/superAdmin/__tests__/organizationPresentation.test.cjs",
+      "sha256Before": "a7484f01da4d48cecfa538bc341df44238e81155e770475097f3cf464d971618"
+    },
+    {
+      "from": "src/features/theme/ThemeContext.jsx",
+      "to": "tamar-front/src/features/theme/ThemeContext.jsx",
+      "sha256Before": "b55c599acadb6b90092c55c132310a923b20f4740e79e3fa8a43a09761905465"
+    },
+    {
+      "from": "src/features/theme/ThemeControl.jsx",
+      "to": "tamar-front/src/features/theme/ThemeControl.jsx",
+      "sha256Before": "7fe865b0dee66f606cad51b1d62abb9b48e492b89badafdf3f0508ee7ab7ea48"
+    },
+    {
+      "from": "src/features/tickets/api/ticketsApi.js",
+      "to": "tamar-front/src/features/tickets/api/ticketsApi.js",
+      "sha256Before": "efa410922d713db80fc81efb3b37fa145c604674d814940b803ccac652dcdc4d"
+    },
+    {
+      "from": "src/features/tickets/boards/api/authenticatedHttpClient.js",
+      "to": "tamar-front/src/features/tickets/boards/api/authenticatedHttpClient.js",
+      "sha256Before": "ccb90aa791e5ceec2d3587a6c91a16cfabc563cb0f734826c5640b5093f38fd7"
+    },
+    {
+      "from": "src/features/tickets/boards/api/boardApiErrors.js",
+      "to": "tamar-front/src/features/tickets/boards/api/boardApiErrors.js",
+      "sha256Before": "0d5b582844cc44a950023fb989f2ab6a04408f7ce272ac02e036f49b7d160f02"
+    },
+    {
+      "from": "src/features/tickets/boards/api/boardQuerySerializer.js",
+      "to": "tamar-front/src/features/tickets/boards/api/boardQuerySerializer.js",
+      "sha256Before": "203d743e205a70e8db19c1474c012139be1c7d7c4c67fcffc3c2b6e852ede1f4"
+    },
+    {
+      "from": "src/features/tickets/boards/api/ticketBoardsApi.js",
+      "to": "tamar-front/src/features/tickets/boards/api/ticketBoardsApi.js",
+      "sha256Before": "8bf2f30c4c3aacce3ac4b65a6faf75ef1c51cfcc26970a52ac478ed1e3c6da9c"
+    },
+    {
+      "from": "src/features/tickets/boards/domain/boardItemAdapter.js",
+      "to": "tamar-front/src/features/tickets/boards/domain/boardItemAdapter.js",
+      "sha256Before": "4bb12c1b6fae18d9e3c2bd87705090d03b79dcf17be45dd2119720ebc4f9009f"
+    },
+    {
+      "from": "src/features/tickets/boards/domain/boardTypes.js",
+      "to": "tamar-front/src/features/tickets/boards/domain/boardTypes.js",
+      "sha256Before": "3feaaf6e890563da42202c5e7783523aa9ab4c0736d9ccb241a86d3abda2cb33"
+    },
+    {
+      "from": "src/features/tickets/boards/domain/inquiryRuntimeState.js",
+      "to": "tamar-front/src/features/tickets/boards/domain/inquiryRuntimeState.js",
+      "sha256Before": "7a05e365c6c23b4950b84787c89fd2c2aed09197af630f090497f4ea058a422a"
+    },
+    {
+      "from": "src/features/tickets/boards/hooks/useTicketBoard.js",
+      "to": "tamar-front/src/features/tickets/boards/hooks/useTicketBoard.js",
+      "sha256Before": "9feccaf6b668eee3bcb20cd3176c189d3d38eeb0112b48f36ec2ebd66f891fa3"
+    },
+    {
+      "from": "src/features/tickets/boards/realtime/boardSocket.js",
+      "to": "tamar-front/src/features/tickets/boards/realtime/boardSocket.js",
+      "sha256Before": "0b8f56fc21cb315981c5d89114c0df8b6e8c340a4b5de217989e2cbb037b9f35"
+    },
+    {
+      "from": "src/features/tickets/boards/__tests__/boardFlows.test.js",
+      "to": "tamar-front/src/features/tickets/boards/__tests__/boardFlows.test.js",
+      "sha256Before": "da2dd119f3e6794c84490754c7cae8873285421d632e18e35f6ef1d5fed51f8a"
+    },
+    {
+      "from": "src/features/tickets/boards/__tests__/boardItemAdapter.test.js",
+      "to": "tamar-front/src/features/tickets/boards/__tests__/boardItemAdapter.test.js",
+      "sha256Before": "db0ed62804b1148fe35283507b4f2af51d5cf741748c9d6bad31f1f2a75e3bc1"
+    },
+    {
+      "from": "src/features/tickets/boards/__tests__/boardQuerySerializer.test.js",
+      "to": "tamar-front/src/features/tickets/boards/__tests__/boardQuerySerializer.test.js",
+      "sha256Before": "5f58b174f4ca5dfb38626b5e2f503cc4d08270044b6f339eb4a2ed34c9aa5287"
+    },
+    {
+      "from": "src/features/tickets/boards/__tests__/boardSocket.test.js",
+      "to": "tamar-front/src/features/tickets/boards/__tests__/boardSocket.test.js",
+      "sha256Before": "146d80d7fed3657839498c5fafed9503a87148125c60f08c7d22d48dc4882487"
+    },
+    {
+      "from": "src/features/tickets/boards/__tests__/boardSocketLifecycle.cjs",
+      "to": "tamar-front/src/features/tickets/boards/__tests__/boardSocketLifecycle.cjs",
+      "sha256Before": "64ea93a24a4df11d4630d54e55f7c46a4517a32fa35f34111447fc29d09f01c6"
+    },
+    {
+      "from": "src/features/tickets/boards/__tests__/boardTypes.test.js",
+      "to": "tamar-front/src/features/tickets/boards/__tests__/boardTypes.test.js",
+      "sha256Before": "56830bf0e53e731bfb94113764a2d6219517a287b99139b401482bfc16027a91"
+    },
+    {
+      "from": "src/features/tickets/boards/__tests__/externalPriority.v4ao.test.js",
+      "to": "tamar-front/src/features/tickets/boards/__tests__/externalPriority.v4ao.test.js",
+      "sha256Before": "298829ae74637c522e320080fb44397be37d2d5c8b80e2d583a424a8f459b56e"
+    },
+    {
+      "from": "src/features/tickets/boards/__tests__/phase9vArchitecture.test.js",
+      "to": "tamar-front/src/features/tickets/boards/__tests__/phase9vArchitecture.test.js",
+      "sha256Before": "6956bf90fa3ec642a316755b46d66664cd116c27ea8f1a2f956e9f59114fe70c"
+    },
+    {
+      "from": "src/features/tickets/boards/__tests__/phase9vTraceability.test.js",
+      "to": "tamar-front/src/features/tickets/boards/__tests__/phase9vTraceability.test.js",
+      "sha256Before": "137506778e7decdabc2d07633ba4d50102370e95929658430b1673f56734ea3c"
+    },
+    {
+      "from": "src/features/tickets/boards/__tests__/runtimeIntegration.test.js",
+      "to": "tamar-front/src/features/tickets/boards/__tests__/runtimeIntegration.test.js",
+      "sha256Before": "8999d1b60b263174d12fd0b9e0c1ff691b216544fa4e38f745c0dcfce7fbba35"
+    },
+    {
+      "from": "src/features/tickets/boards/__tests__/ticketBoardsApi.test.js",
+      "to": "tamar-front/src/features/tickets/boards/__tests__/ticketBoardsApi.test.js",
+      "sha256Before": "6f9c05d5424f729b21b1c41631392cd0ae315f28393c0a820cc17d0bcd9f6407"
+    },
+    {
+      "from": "src/features/tickets/chat/api/ticketMessageErrors.js",
+      "to": "tamar-front/src/features/tickets/chat/api/ticketMessageErrors.js",
+      "sha256Before": "008810e971afa9020c8083e50e0575bdb9c6c6c914dcfe204ed76a50b9f5fdf7"
+    },
+    {
+      "from": "src/features/tickets/chat/api/ticketMessagesApi.js",
+      "to": "tamar-front/src/features/tickets/chat/api/ticketMessagesApi.js",
+      "sha256Before": "eb103f049c5cac5b03e6f5c48b68d2ce677232030a5b2a0a01505d37d493bea7"
+    },
+    {
+      "from": "src/features/tickets/chat/components/ticketChatDrawer.css",
+      "to": "tamar-front/src/features/tickets/chat/components/ticketChatDrawer.css",
+      "sha256Before": "6bdad1f4723277ed77578937bcab8e6aa79bfb055f1835045962efcbf4ea7038"
+    },
+    {
+      "from": "src/features/tickets/chat/components/TicketChatDrawer.jsx",
+      "to": "tamar-front/src/features/tickets/chat/components/TicketChatDrawer.jsx",
+      "sha256Before": "fce68018f649eef91487dc3e7085a85d35fc11428a998de34684941f21a9f12d"
+    },
+    {
+      "from": "src/features/tickets/chat/domain/senderPresentation.js",
+      "to": "tamar-front/src/features/tickets/chat/domain/senderPresentation.js",
+      "sha256Before": "f9944f5a470fe8f608d388c927a49f25d7c8e8adc6e936c8c4d4a857c5e7024b"
+    },
+    {
+      "from": "src/features/tickets/chat/domain/ticketMessageEdit.js",
+      "to": "tamar-front/src/features/tickets/chat/domain/ticketMessageEdit.js",
+      "sha256Before": "f5a133656c0486a21d96e0f7269caf75396d8f731dfb1e29425ce43a5bd4131e"
+    },
+    {
+      "from": "src/features/tickets/chat/domain/ticketMessageModel.js",
+      "to": "tamar-front/src/features/tickets/chat/domain/ticketMessageModel.js",
+      "sha256Before": "0f10e6e906dfcaec03310e741d910cf357c143ea08cff5e731c500b39b8d512c"
+    },
+    {
+      "from": "src/features/tickets/chat/hooks/useTicketMessages.js",
+      "to": "tamar-front/src/features/tickets/chat/hooks/useTicketMessages.js",
+      "sha256Before": "4f8152028d91f21d5c148ce11d9f0975893b71269f68e73e47fdce6f29864413"
+    },
+    {
+      "from": "src/features/tickets/chat/__tests__/phase10Traceability.test.js",
+      "to": "tamar-front/src/features/tickets/chat/__tests__/phase10Traceability.test.js",
+      "sha256Before": "2fe517dbecb8d3b50e70182519e47141bc51b27c7618786c028c8185dc58a8db"
+    },
+    {
+      "from": "src/features/tickets/chat/__tests__/ticketChatArchitecture.test.js",
+      "to": "tamar-front/src/features/tickets/chat/__tests__/ticketChatArchitecture.test.js",
+      "sha256Before": "2fc8c396f23e7eb940a61b2aa740364572aff93333bf3240e2702952bfd56c5d"
+    },
+    {
+      "from": "src/features/tickets/chat/__tests__/ticketChatComponent.test.js",
+      "to": "tamar-front/src/features/tickets/chat/__tests__/ticketChatComponent.test.js",
+      "sha256Before": "bee66931378fe74a44c57181840d05d293f174b66e890c641ea17c32d9b36af0"
+    },
+    {
+      "from": "src/features/tickets/chat/__tests__/ticketChatEditRegression.test.js",
+      "to": "tamar-front/src/features/tickets/chat/__tests__/ticketChatEditRegression.test.js",
+      "sha256Before": "e6caf05e0f381a5b175c571f2b895349a2e1f3d87bede1e9f3e28c2c6bc2407a"
+    },
+    {
+      "from": "src/features/tickets/chat/__tests__/ticketMessageModel.test.js",
+      "to": "tamar-front/src/features/tickets/chat/__tests__/ticketMessageModel.test.js",
+      "sha256Before": "89da0e8ca6fb9953c8e2a0daafb2c3ca970282603409d99b7542cd27c3ffb825"
+    },
+    {
+      "from": "src/features/tickets/chat/__tests__/ticketMessagesApi.test.js",
+      "to": "tamar-front/src/features/tickets/chat/__tests__/ticketMessagesApi.test.js",
+      "sha256Before": "2ecbbf84291b7b026b0b8346cc70c5951c17272b8f829965f32820a2cd40e5f2"
+    },
+    {
+      "from": "src/features/tickets/components/CategoryColorPicker.jsx",
+      "to": "tamar-front/src/features/tickets/components/CategoryColorPicker.jsx",
+      "sha256Before": "6415ce991e1e5496771947a608d8a59f02519d1f4721ea84ef65a276b64b4526"
+    },
+    {
+      "from": "src/features/tickets/components/CloseInquiryDialog.jsx",
+      "to": "tamar-front/src/features/tickets/components/CloseInquiryDialog.jsx",
+      "sha256Before": "e3f78406a9b05c348be782d27b2e09b0b0df09196ba9550b407f77726f4d54b7"
+    },
+    {
+      "from": "src/features/tickets/components/InquiryBulkActions.jsx",
+      "to": "tamar-front/src/features/tickets/components/InquiryBulkActions.jsx",
+      "sha256Before": "f3a748cde4cd39b7539c421ae37bccb301604e6e4e00444c1554ecc8059ce96c"
+    },
+    {
+      "from": "src/features/tickets/components/InquiryCategoriesDropdown.jsx",
+      "to": "tamar-front/src/features/tickets/components/InquiryCategoriesDropdown.jsx",
+      "sha256Before": "bb350532e0bc7ce84fc15e8e180209e26eeba44eb2a9167c60fed18cd238c708"
+    },
+    {
+      "from": "src/features/tickets/components/InquiryCategoryBadge.jsx",
+      "to": "tamar-front/src/features/tickets/components/InquiryCategoryBadge.jsx",
+      "sha256Before": "10e8b68b43dd440dd0a7a1bbb325d26145b3077b9a7f03080830bf302704382a"
+    },
+    {
+      "from": "src/features/tickets/components/InquiryCategoryDialog.jsx",
+      "to": "tamar-front/src/features/tickets/components/InquiryCategoryDialog.jsx",
+      "sha256Before": "70f27d35a48ac2591cff910987a6b239b771654745435d14a624f5b901ed3a83"
+    },
+    {
+      "from": "src/features/tickets/components/InquiryListRow.jsx",
+      "to": "tamar-front/src/features/tickets/components/InquiryListRow.jsx",
+      "sha256Before": "9af2381e710dcd0d5460c6174d683dc09a55bc60699a0433d9978a815c2d61b7"
+    },
+    {
+      "from": "src/features/tickets/components/InquiryPinButton.jsx",
+      "to": "tamar-front/src/features/tickets/components/InquiryPinButton.jsx",
+      "sha256Before": "fd58d54b708ab892c068af27c97691f8b572fe9984743da8a157131b9e96724c"
+    },
+    {
+      "from": "src/features/tickets/components/PersonalAssignmentDrawer.jsx",
+      "to": "tamar-front/src/features/tickets/components/PersonalAssignmentDrawer.jsx",
+      "sha256Before": "7f9d0b99b9245999cc84ea25df9050f09ec1d9875c1a28b62cfb759f1d79728a"
+    },
+    {
+      "from": "src/features/tickets/components/ReopenInquiryDialog.jsx",
+      "to": "tamar-front/src/features/tickets/components/ReopenInquiryDialog.jsx",
+      "sha256Before": "7312d7ce971a1730fd90994adca40cdcc5acd0322fef556f50b264c7db3ac3a8"
+    },
+    {
+      "from": "src/features/tickets/config/ticketCapabilities.js",
+      "to": "tamar-front/src/features/tickets/config/ticketCapabilities.js",
+      "sha256Before": "e7cef65200af201c976620a54f45bbc543150c8e5e376888433758bbc2a50599"
+    },
+    {
+      "from": "src/features/tickets/domain/closureSummary.js",
+      "to": "tamar-front/src/features/tickets/domain/closureSummary.js",
+      "sha256Before": "a9f558df57f1ea926ef6ddae9eee8211f292f31f8e2b27d9147b8bf8d1d4be69"
+    },
+    {
+      "from": "src/features/tickets/domain/ticketListAdapter.js",
+      "to": "tamar-front/src/features/tickets/domain/ticketListAdapter.js",
+      "sha256Before": "cfff41654a9c2986b46b9e5af8518a17b81d553927f54a3806830639954b3233"
+    },
+    {
+      "from": "src/features/tickets/hooks/useExternalReceivedBadge.js",
+      "to": "tamar-front/src/features/tickets/hooks/useExternalReceivedBadge.js",
+      "sha256Before": "4dd2fff4c530f920249b3a0754f9ef6b1675090a51808282ea7295d6ef48ea19"
+    },
+    {
+      "from": "src/features/tickets/hooks/useInquiryOrganization.js",
+      "to": "tamar-front/src/features/tickets/hooks/useInquiryOrganization.js",
+      "sha256Before": "2b6d7974bb854e9b89048f21febd408242ebb2d1db41e480e87fcb18565a09c1"
+    },
+    {
+      "from": "src/features/tickets/hooks/useMyTasks.js",
+      "to": "tamar-front/src/features/tickets/hooks/useMyTasks.js",
+      "sha256Before": "67de388c825d60ea9f4c787f26bcb7cbdfc9ce504387c59d73d5781ee5174491"
+    },
+    {
+      "from": "src/features/tickets/hooks/usePersonalAssignment.js",
+      "to": "tamar-front/src/features/tickets/hooks/usePersonalAssignment.js",
+      "sha256Before": "56aae35c40a012a074da80e91fb8da2562fd19b587bcfcfbbe3e4908e94c654d"
+    },
+    {
+      "from": "src/features/tickets/notifications/CustomerNotifications.jsx",
+      "to": "tamar-front/src/features/tickets/notifications/CustomerNotifications.jsx",
+      "sha256Before": "d65e9b0986b7f3d8085251ea6a79224bd09a7ba2fdc4b61fea42b209060edbb3"
+    },
+    {
+      "from": "src/features/tickets/notifications/customerNotificationStatus.js",
+      "to": "tamar-front/src/features/tickets/notifications/customerNotificationStatus.js",
+      "sha256Before": "780f3ea3a7bd4e1af4b2c681fe8499096ce299aff1780a49e375e666ef6ce254"
+    },
+    {
+      "from": "src/features/tickets/notifications/__tests__/customerNotifications.test.js",
+      "to": "tamar-front/src/features/tickets/notifications/__tests__/customerNotifications.test.js",
+      "sha256Before": "119f15c827258e2c8ea037057f99343f498373d40a87a825ca76d1d73d275ad9"
+    },
+    {
+      "from": "src/features/tickets/services/bulkTableSelectionService.js",
+      "to": "tamar-front/src/features/tickets/services/bulkTableSelectionService.js",
+      "sha256Before": "e1bbd14459be08d655e17cf9095afa7834b1992323cfb47145ece575fda946ea"
+    },
+    {
+      "from": "src/features/tickets/services/closeInquiryService.js",
+      "to": "tamar-front/src/features/tickets/services/closeInquiryService.js",
+      "sha256Before": "1161c6a1737de201a0148776bfc49aa886123f3507c3aed493967af38ff3e449"
+    },
+    {
+      "from": "src/features/tickets/services/inquirySelectionModel.js",
+      "to": "tamar-front/src/features/tickets/services/inquirySelectionModel.js",
+      "sha256Before": "84eb866b77dda5c2e2c7dfc65b1495cdfc6793cf9bb45ed817587346c66a68b0"
+    },
+    {
+      "from": "src/features/tickets/services/notificationSoundService.js",
+      "to": "tamar-front/src/features/tickets/services/notificationSoundService.js",
+      "sha256Before": "2157140a05fc8ad32fb79878100ec89aaec2db0f69c25d694f9a5250fc5ad9ec"
+    },
+    {
+      "from": "src/features/tickets/services/personalAssignmentService.js",
+      "to": "tamar-front/src/features/tickets/services/personalAssignmentService.js",
+      "sha256Before": "185339cb1cd6d5ff1e6edfa3d528a489b7cc3748560890cd7e534789036abdd4"
+    },
+    {
+      "from": "src/features/tickets/services/reopenInquiryService.js",
+      "to": "tamar-front/src/features/tickets/services/reopenInquiryService.js",
+      "sha256Before": "72fa53acb12c0a7b8e864a659fcf16837c0375115b2a0c412e7e533775001b32"
+    },
+    {
+      "from": "src/features/tickets/utils/inquiryRowActivation.js",
+      "to": "tamar-front/src/features/tickets/utils/inquiryRowActivation.js",
+      "sha256Before": "377f014dbc0349c7807dd36aa9b99a0ead565a330fb71cd6094f0e94b6a75e8c"
+    },
+    {
+      "from": "src/features/tickets/utils/mapTicketToDestinationFields.js",
+      "to": "tamar-front/src/features/tickets/utils/mapTicketToDestinationFields.js",
+      "sha256Before": "cc3760b6051519cf435f2d37c6ba7bce027c8bb15cd09ad3c82ecadee3eda5d1"
+    },
+    {
+      "from": "src/features/tickets/utils/ticketWorkflowStatus.js",
+      "to": "tamar-front/src/features/tickets/utils/ticketWorkflowStatus.js",
+      "sha256Before": "b932bb385034df598e0303f229f7fe79fccb30e8cf6b5801d473c8c78a437b2e"
+    },
+    {
+      "from": "src/features/tickets/__tests__/closureSummary.test.js",
+      "to": "tamar-front/src/features/tickets/__tests__/closureSummary.test.js",
+      "sha256Before": "f946be65747e44743cc546c51f8a7bccdb5ba014c7c7b8c20ec6b44de20664cc"
+    },
+    {
+      "from": "src/features/tickets/__tests__/inquiryView.v1.test.js",
+      "to": "tamar-front/src/features/tickets/__tests__/inquiryView.v1.test.js",
+      "sha256Before": "7275281fbc7b54d4d6d7e0bd3806a068176d9f2cae6e9d0ff74181f20ef87022"
+    },
+    {
+      "from": "src/features/tickets/__tests__/reopenInquiryArchitecture.test.js",
+      "to": "tamar-front/src/features/tickets/__tests__/reopenInquiryArchitecture.test.js",
+      "sha256Before": "5bce0bc963a9f66fbb6a3274b573e01c130bdd2472690e8b49ef7e84ceb4f568"
+    },
+    {
+      "from": "src/features/ui/useUiConsistencyFixes.js",
+      "to": "tamar-front/src/features/ui/useUiConsistencyFixes.js",
+      "sha256Before": "0c33b063d7943671710d138f967998ba3684298f2e68742d9f064b678f1d603c"
+    },
+    {
+      "from": "src/features/users/api/userManagementErrors.js",
+      "to": "tamar-front/src/features/users/api/userManagementErrors.js",
+      "sha256Before": "b2c6364ba3cde4ab992843f83871d25cfa79ee17ff3eb30856daab9be389480e"
+    },
+    {
+      "from": "src/features/users/api/usersApi.js",
+      "to": "tamar-front/src/features/users/api/usersApi.js",
+      "sha256Before": "31fe8f0ebf7617cba2c1631d8b85681c054ff639b30741be2df1600229e5d8d6"
+    },
+    {
+      "from": "src/features/users/constants/userRoles.js",
+      "to": "tamar-front/src/features/users/constants/userRoles.js",
+      "sha256Before": "ad0b651f84ede52a186e0bdb3bd859db721014983389367c1fa4afbf0a9dc029"
+    },
+    {
+      "from": "src/features/users/hooks/useUserCreationEmail.js",
+      "to": "tamar-front/src/features/users/hooks/useUserCreationEmail.js",
+      "sha256Before": "b75249a65440f9cdaac3080aa52b37988f81525dcec9b017d84231dca558d62a"
+    },
+    {
+      "from": "src/features/users/hooks/useUserManagement.js",
+      "to": "tamar-front/src/features/users/hooks/useUserManagement.js",
+      "sha256Before": "2475329dd41de0f91599d10ed5f02974c6409f9d32f2886b1a590e53f8b49174"
+    },
+    {
+      "from": "src/features/users/hooks/useUserManagementCapabilities.js",
+      "to": "tamar-front/src/features/users/hooks/useUserManagementCapabilities.js",
+      "sha256Before": "a458833ff272860ff8ed78efbb09ad62af98a97859000836c8175b155e0072e3"
+    },
+    {
+      "from": "src/features/users/services/userCreationValidation.js",
+      "to": "tamar-front/src/features/users/services/userCreationValidation.js",
+      "sha256Before": "faad159477a5320351425e2e8880e544ea2d76aae4dd6bc8e805d3822f5ea179"
+    },
+    {
+      "from": "src/features/users/services/userEmailDefaults.js",
+      "to": "tamar-front/src/features/users/services/userEmailDefaults.js",
+      "sha256Before": "fbf237ed0ddf0f81f63e63f36064b05ae1138b8ea3600c66aa7f3afdc2070199"
+    },
+    {
+      "from": "src/features/users/services/userManagementService.js",
+      "to": "tamar-front/src/features/users/services/userManagementService.js",
+      "sha256Before": "fd7c75572378c9e2e1d6d85652f46543ebb6a8e8ca890d8ca74f5a60eb51da12"
+    },
+    {
+      "from": "src/features/users/__tests__/userEmailDefaults.test.js",
+      "to": "tamar-front/src/features/users/__tests__/userEmailDefaults.test.js",
+      "sha256Before": "4abfaac6fb0e192f94260d5cf552dc0c9231c77af98f75ba8e9ea04c47145adb"
+    },
+    {
+      "from": "src/features/users/__tests__/userRemediation.test.js",
+      "to": "tamar-front/src/features/users/__tests__/userRemediation.test.js",
+      "sha256Before": "90a4eadd9bef94900948ba3657550186a5cf62eec0f7cd051f9832b999e95689"
+    },
+    {
+      "from": "src/main.jsx",
+      "to": "tamar-front/src/main.jsx",
+      "sha256Before": "89119abe422013f60d5fefb5183ff684f91abdce58c93bafe01fbf55c67ca463"
+    },
+    {
+      "from": "src/pages/AccessRequestsPage/AccessRequestsPage.jsx",
+      "to": "tamar-front/src/pages/AccessRequestsPage/AccessRequestsPage.jsx",
+      "sha256Before": "f4db7a0632f68cdfb08c0e423261536db903ceee43704a4065963a8f71c09230"
+    },
+    {
+      "from": "src/pages/DashboardPage/dashboardDistributionToolbar.css",
+      "to": "tamar-front/src/pages/DashboardPage/dashboardDistributionToolbar.css",
+      "sha256Before": "4ad342a1132f98d33b3212a220f6dbb60ead1a762525eb751d688181ed685636"
+    },
+    {
+      "from": "src/pages/DashboardPage/DashboardPage.jsx",
+      "to": "tamar-front/src/pages/DashboardPage/DashboardPage.jsx",
+      "sha256Before": "d124424522c3e2503b7235d243cad75cae85add24f596e2ea9b1856a80398ceb"
+    },
+    {
+      "from": "src/pages/DashboardPage/dashboardResponsive.css",
+      "to": "tamar-front/src/pages/DashboardPage/dashboardResponsive.css",
+      "sha256Before": "4a150c6829b0b0b11410d6322fc7615b635728cc33d10478a37c37bdf6e9c772"
+    },
+    {
+      "from": "src/pages/DashboardPage/index.js",
+      "to": "tamar-front/src/pages/DashboardPage/index.js",
+      "sha256Before": "95882f3c0b65326c9503e143e518e49e73640c8e94f83014d4a313d91b34809e"
+    },
+    {
+      "from": "src/pages/ExternalInquiriesPage/ExternalInquiriesPage.jsx",
+      "to": "tamar-front/src/pages/ExternalInquiriesPage/ExternalInquiriesPage.jsx",
+      "sha256Before": "9be78994306bcbfad77e45a300dc2e033acf7fbe366319f3df35e8982803dd15"
+    },
+    {
+      "from": "src/pages/ExternalInquiriesPage/index.js",
+      "to": "tamar-front/src/pages/ExternalInquiriesPage/index.js",
+      "sha256Before": "91b7209b5cff3c8c299f268d6f49cff94b27582ede49459e7bb8b7504257b5d0"
+    },
+    {
+      "from": "src/pages/HierarchyPage/CreateItemModal.jsx",
+      "to": "tamar-front/src/pages/HierarchyPage/CreateItemModal.jsx",
+      "sha256Before": "3daa7fec930df90d45fd08b476d22f6cff91eaa58badbd3db9ec59d9e47adf11"
+    },
+    {
+      "from": "src/pages/HierarchyPage/EnvironmentSelectionModal.jsx",
+      "to": "tamar-front/src/pages/HierarchyPage/EnvironmentSelectionModal.jsx",
+      "sha256Before": "ad87dd430550dcb4c7514856df2ee747bd31564f7d4834918c74bcda9676fc61"
+    },
+    {
+      "from": "src/pages/HierarchyPage/HierarchyPage.jsx",
+      "to": "tamar-front/src/pages/HierarchyPage/HierarchyPage.jsx",
+      "sha256Before": "7669be93a9361f582599df426592cd0b8a5ecf336d76901755b574fb366652b5"
+    },
+    {
+      "from": "src/pages/HierarchyPage/hierarchyResponsive.css",
+      "to": "tamar-front/src/pages/HierarchyPage/hierarchyResponsive.css",
+      "sha256Before": "0962196c923793facf1f9d143ce3828e7a94f6ff0bce5b644388ff03deed1a73"
+    },
+    {
+      "from": "src/pages/HierarchyPage/index.js",
+      "to": "tamar-front/src/pages/HierarchyPage/index.js",
+      "sha256Before": "772523582c9692ad5bd01ac981ac1ab0ac94678b00f06b3392ba0260d7281184"
+    },
+    {
+      "from": "src/pages/HierarchyPage/RoomFieldCopyPicker.jsx",
+      "to": "tamar-front/src/pages/HierarchyPage/RoomFieldCopyPicker.jsx",
+      "sha256Before": "6f9733827b3f6d9baf95956f4e5a05bcd12e01ef97475ecb301c7d524ce095be"
+    },
+    {
+      "from": "src/pages/InquiryHistoryPage/index.js",
+      "to": "tamar-front/src/pages/InquiryHistoryPage/index.js",
+      "sha256Before": "f2a3d3947396b83715c88392d55b1b769267d8a551bb22a91ec67fce5c4cedb3"
+    },
+    {
+      "from": "src/pages/InquiryHistoryPage/InquiryHistoryPage.jsx",
+      "to": "tamar-front/src/pages/InquiryHistoryPage/InquiryHistoryPage.jsx",
+      "sha256Before": "2acfc53ba4fc7fff728c88e8597e384b9a992be6b2f29f09c95ce95c10e52e7f"
+    },
+    {
+      "from": "src/pages/MyTasksPage/index.js",
+      "to": "tamar-front/src/pages/MyTasksPage/index.js",
+      "sha256Before": "8d44cf0af7669c66a22f08be2236faee4b74591a0f48865c2d7fc4d4d865a05d"
+    },
+    {
+      "from": "src/pages/MyTasksPage/MyTasksPage.jsx",
+      "to": "tamar-front/src/pages/MyTasksPage/MyTasksPage.jsx",
+      "sha256Before": "5f76f588e76590b02e05ce368214a678fffa0040aa34eb233310301d67726db5"
+    },
+    {
+      "from": "src/pages/NewInquiryPage/index.js",
+      "to": "tamar-front/src/pages/NewInquiryPage/index.js",
+      "sha256Before": "e3deedf4be7c64bef876b101d566cf8836a61e12d9c12db9db06fbed77c32ccf"
+    },
+    {
+      "from": "src/pages/NewInquiryPage/newInquiryLayout.css",
+      "to": "tamar-front/src/pages/NewInquiryPage/newInquiryLayout.css",
+      "sha256Before": "85925f15956af38f67f1e8a38ac434d37e3ab63a240caaa54bd688fc827c064d"
+    },
+    {
+      "from": "src/pages/NewInquiryPage/NewInquiryPage.jsx",
+      "to": "tamar-front/src/pages/NewInquiryPage/NewInquiryPage.jsx",
+      "sha256Before": "1c34d4571ef12037e64d3a10cefda30a45a3553c89dfeced11066d6e2fc87eb6"
+    },
+    {
+      "from": "src/pages/OpenInquiriesPage/index.js",
+      "to": "tamar-front/src/pages/OpenInquiriesPage/index.js",
+      "sha256Before": "d53282ed5d6593d32949fd6885a2f0911797302180a394271c9d60bc369c2891"
+    },
+    {
+      "from": "src/pages/OpenInquiriesPage/OpenInquiriesPage.jsx",
+      "to": "tamar-front/src/pages/OpenInquiriesPage/OpenInquiriesPage.jsx",
+      "sha256Before": "3cabf9d06a0d4b6ad37f401978a0d09154ea2f2a74fac921c6846d3d10f83723"
+    },
+    {
+      "from": "src/pages/SettingsPage/generalSettings.css",
+      "to": "tamar-front/src/pages/SettingsPage/generalSettings.css",
+      "sha256Before": "5d1deff0a5b4b0a8493bda3922c91752eafe164e786379b9a49561df81f137b0"
+    },
+    {
+      "from": "src/pages/SettingsPage/index.js",
+      "to": "tamar-front/src/pages/SettingsPage/index.js",
+      "sha256Before": "79776df617c177156a8ecd1b35bdc4bb4a07b16364852428b1e2ac10ac3422f8"
+    },
+    {
+      "from": "src/pages/SettingsPage/SettingsPage.jsx",
+      "to": "tamar-front/src/pages/SettingsPage/SettingsPage.jsx",
+      "sha256Before": "ce8acc71a6c2167a3a2ae708602166a50994456dfc56f5457007906b9facd376"
+    },
+    {
+      "from": "src/pages/SuperAdminPage/controlCenterResponsive.css",
+      "to": "tamar-front/src/pages/SuperAdminPage/controlCenterResponsive.css",
+      "sha256Before": "46405be0d8811bd1698ee5369f52b79be999a393ff02952b9315ede1df9a341d"
+    },
+    {
+      "from": "src/pages/SuperAdminPage/index.js",
+      "to": "tamar-front/src/pages/SuperAdminPage/index.js",
+      "sha256Before": "5e24cc32ffcf8a1474e11e9f81803b425989d830a69df94c700d0ccac64f74d3"
+    },
+    {
+      "from": "src/pages/SuperAdminPage/SuperAdminPage.jsx",
+      "to": "tamar-front/src/pages/SuperAdminPage/SuperAdminPage.jsx",
+      "sha256Before": "50a7ec1c88ad1b841d7d7a9657d0cfcbf0161500f2dbd28e1ee7a20eda7aa640"
+    },
+    {
+      "from": "src/pages/TicketListPage/index.js",
+      "to": "tamar-front/src/pages/TicketListPage/index.js",
+      "sha256Before": "c9121174c918e0aafcbb011a13fd8a5349ee721db869504e171cfc22fd80371f"
+    },
+    {
+      "from": "src/pages/TicketListPage/inquiryDetailPresentation.js",
+      "to": "tamar-front/src/pages/TicketListPage/inquiryDetailPresentation.js",
+      "sha256Before": "3b413fa4aed373016e52f2c933fa3cbc4a41616cb89b797df9b5cfcff48718e9"
+    },
+    {
+      "from": "src/pages/TicketListPage/InquiryDetailReadView.jsx",
+      "to": "tamar-front/src/pages/TicketListPage/InquiryDetailReadView.jsx",
+      "sha256Before": "61b4bc8647385aa06147f347cdcc845938b6c3b213c9b5f30f22d90e3f9564d6"
+    },
+    {
+      "from": "src/pages/TicketListPage/TicketListPage.jsx",
+      "to": "tamar-front/src/pages/TicketListPage/TicketListPage.jsx",
+      "sha256Before": "78a7cedff643ca8f474a813609611393c6a0aa49541b091761c672473719945c"
+    },
+    {
+      "from": "src/pages/TicketListPage/TicketModal.jsx",
+      "to": "tamar-front/src/pages/TicketListPage/TicketModal.jsx",
+      "sha256Before": "0bc1c56f779678a9867e4db53ad700fe05da241836aa9f50ee1562388b0cc982"
+    },
+    {
+      "from": "src/pages/TicketListPage/ticketView.v1.css",
+      "to": "tamar-front/src/pages/TicketListPage/ticketView.v1.css",
+      "sha256Before": "c66a80b3480e7660b8856294cd40c5ed23c9afae7f5b97b07f03a314cae73f2a"
+    },
+    {
+      "from": "src/pages/UserManagementPage/DeleteUserDialog.jsx",
+      "to": "tamar-front/src/pages/UserManagementPage/DeleteUserDialog.jsx",
+      "sha256Before": "d2ade4b7c75b0cef2dbdc8d5bcedeed6031c25e6e3e5ff68c8d99870dfed6c12"
+    },
+    {
+      "from": "src/pages/UserManagementPage/index.js",
+      "to": "tamar-front/src/pages/UserManagementPage/index.js",
+      "sha256Before": "01c5c1089953cdb26137f0c421f25335e423e4cbd7da82da80e54cbc178194f6"
+    },
+    {
+      "from": "src/pages/UserManagementPage/userManagementContrast.css",
+      "to": "tamar-front/src/pages/UserManagementPage/userManagementContrast.css",
+      "sha256Before": "f716de03f2a399ab1d296fa57edd6c322a20df23d3d10850b9c4539f5441999e"
+    },
+    {
+      "from": "src/pages/UserManagementPage/UserManagementPage.jsx",
+      "to": "tamar-front/src/pages/UserManagementPage/UserManagementPage.jsx",
+      "sha256Before": "a81da053e2381172277c050e5426f7c4a2116b1d5cd571e8036e8cdac9c84105"
+    },
+    {
+      "from": "src/store/session.store.js",
+      "to": "tamar-front/src/store/session.store.js",
+      "sha256Before": "9c9b4c92798758c2dc733b3b3bd6536673b85d85fd805e3ee745530c8a85492e"
+    },
+    {
+      "from": "src/styles.css",
+      "to": "tamar-front/src/styles.css",
+      "sha256Before": "653d44a28baebe84d66345e75038232d70f5087bebb788ce679234cfc121ec65"
+    },
+    {
+      "from": "src/utils/personalNumberSearch.js",
+      "to": "tamar-front/src/utils/personalNumberSearch.js",
+      "sha256Before": "7edc03f5b20ed85701a0d9b5486c3ccba7c11996e41713d5ea8f42e9223a30d5"
+    },
+    {
+      "from": "index.html",
+      "to": "tamar-front/index.html",
+      "sha256Before": "a81ded8eb5f36d9ec92b25463d0d4bae2762885ddca3f389e2b6bb6a015c8e46"
+    },
+    {
+      "from": "package.json",
+      "to": "tamar-front/package.json",
+      "sha256Before": "f2fee787da4971631312a22ad1b6f1d1e014d5485cd6be318f90899dcfec666e"
+    },
+    {
+      "from": "package-lock.json",
+      "to": "tamar-front/package-lock.json",
+      "sha256Before": "795bad98b4564b04a37208873c7b43ac7ad5604600eee7f507fe0190bfbb3114"
+    },
+    {
+      "from": "vite.config.js",
+      "to": "tamar-front/vite.config.js",
+      "sha256Before": "b53abd94599066f96a55542be856ab1218e0586bfec09ac69b9fc96d2bfce98b"
+    },
+    {
+      "from": "postcss.config.js",
+      "to": "tamar-front/postcss.config.js",
+      "sha256Before": "987a8cf169071f145fc22a2c0c20a53e7d379e70c348b1208f2cf80fececb7e6"
+    },
+    {
+      "from": "tailwind.config.js",
+      "to": "tamar-front/tailwind.config.js",
+      "sha256Before": "084fd19f8af84fa5c3ab8c9602edb434c7284c79b44bcf443a9891f8a25e4f70"
+    },
+    {
+      "from": "scripts/build-production.mjs",
+      "to": "tamar-front/scripts/build-production.mjs",
+      "sha256Before": "f0c308f5579b9f737b5a313ba579bc90d0587f0f502a91790fce8c5bb27a285e"
+    },
+    {
+      "from": "scripts/prove-dashboard-charts.mjs",
+      "to": "tamar-front/scripts/prove-dashboard-charts.mjs",
+      "sha256Before": "35fe24fd5f473d8cd08f493b815d1126944aa63361dfa1a25969cedf48c44cab"
+    },
+    {
+      "from": "tests/controlTrendAxisGeometry.test.cjs",
+      "to": "tamar-front/tests/controlTrendAxisGeometry.test.cjs",
+      "sha256Before": "35c0516ed2521327752c606d9d1c3b653e10c14caac9eb021d927e2f668783db"
+    },
+    {
+      "from": "tests/dashboardExcelExport.test.mjs",
+      "to": "tamar-front/tests/dashboardExcelExport.test.mjs",
+      "sha256Before": "46019215b9dcd55cf9250ea37590f8e6ec91e5eb3f794369aa3709794281bea0"
+    },
+    {
+      "from": "tests/dashboardKpiLoading.test.mjs",
+      "to": "tamar-front/tests/dashboardKpiLoading.test.mjs",
+      "sha256Before": "f1d19e62891264d3e07d762a8601c56f5f32a2e0f3fdb162ba0498cea1b35749"
+    },
+    {
+      "from": "tests/inquiryPreviewColumnSizing.test.cjs",
+      "to": "tamar-front/tests/inquiryPreviewColumnSizing.test.cjs",
+      "sha256Before": "fc8fa23c7ca3da48a3ce19e8cb733d470d82c48050261950ee31ba8cae3f4616"
+    },
+    {
+      "from": "tests/internalChatSendDirection.test.mjs",
+      "to": "tamar-front/tests/internalChatSendDirection.test.mjs",
+      "sha256Before": "4520eb25a2973fb89f0392ab0d1a733e512fc90b055be21839784ae183ce88d0"
+    },
+    {
+      "from": "tests/manualChatAndTableUi.test.mjs",
+      "to": "tamar-front/tests/manualChatAndTableUi.test.mjs",
+      "sha256Before": "5c4f4e96ccc9fe56a12b6977517c56addf75fa37d704f62e0a585c57143d6a11"
+    },
+    {
+      "from": "tests/manualUiHierarchyPriority.test.mjs",
+      "to": "tamar-front/tests/manualUiHierarchyPriority.test.mjs",
+      "sha256Before": "c62c8058b2b054f6c7813850af77dd543523ff0be89774201fb0d1b2dd39a26c"
+    },
+    {
+      "from": "tests/product-contracts.test.js",
+      "to": "tamar-front/tests/product-contracts.test.js",
+      "sha256Before": "1de1bf81987c736270e320c2e2542ff1ce8e1dd5cd79ff07811ce3fa34be0597"
+    },
+    {
+      "from": "tests/settings-dashboard-ui.v1.test.cjs",
+      "to": "tamar-front/tests/settings-dashboard-ui.v1.test.cjs",
+      "sha256Before": "a9658442bc729ac19f6060e09c5bfb7adfdd47f791442446b397f0ed010a1b9f"
+    },
+    {
+      "from": "tests/ticketPriorityFreshness.test.cjs",
+      "to": "tamar-front/tests/ticketPriorityFreshness.test.cjs",
+      "sha256Before": "36f5a038303a1144ab6ca6421d51549342f682f7f31cc837c24ba047877d06f9"
+    },
+    {
+      "from": "tests/urgencyCategoryIdentity.test.mjs",
+      "to": "tamar-front/tests/urgencyCategoryIdentity.test.mjs",
+      "sha256Before": "17d39bd5cc20fa60741b85eedebf88e683fa13141dd94485cf81318ae6f8a08c"
+    },
+    {
+      "from": "tests/user-management-frontend.test.js",
+      "to": "tamar-front/tests/user-management-frontend.test.js",
+      "sha256Before": "44b5c8d05ffcd08dbdf4acb29eed11eddb40d879fdddd65569b94ca5ca808951"
+    },
+    {
+      "from": "tests/viteArtifactWatch.test.js",
+      "to": "tamar-front/tests/viteArtifactWatch.test.js",
+      "sha256Before": "9f0c6e71ad4fa5364b9432106ce73e937e5be4971df4c68f4708a9969ab5ed0e"
+    },
+    {
+      "from": "tests/fixtures/dashboardExportFixture.mjs",
+      "to": "tamar-front/tests/fixtures/dashboardExportFixture.mjs",
+      "sha256Before": "0d2f6b9cf8458e39042f105e1ab4f8d4dbfe9751e70f322aa3cad632458dd834"
+    }
+  ],
+  "updatedFiles": [
+    ".gitignore",
+    "docs/central-field-editor-implementation.md",
+    "docs/central-field-editor-tabs-and-height.md",
+    "docs/customer-email-notifications-test-results.md",
+    "docs/customer-email-notifications.md",
+    "docs/dashboard-and-new-inquiry-room-ui-fix.md",
+    "docs/dashboard-excel-details.md",
+    "docs/dashboard-excel-export.md",
+    "docs/dashboard-layout-only-acceptance.md",
+    "docs/dashboard-settings-repair-20261021.md",
+    "docs/display-columns-dropdown-20261021.md",
+    "docs/field-input-audit.md",
+    "docs/field-template-navigation-fix.md",
+    "docs/final-plaintext-identity-contract.md",
+    "docs/full-system-e2e-acceptance.md",
+    "docs/kpi-editor-layout-20261021.md",
+    "docs/local-auth-verification-matrix.md",
+    "docs/phase10/traceability-matrix.json",
+    "docs/phase10-verification-matrix.md",
+    "docs/phase9-frontend-board-integration.md",
+    "docs/phase9-verification-matrix.md",
+    "docs/phase9v-final-report-he.md",
+    "docs/plaintext-personal-number-migration.md",
+    "docs/production-deployment.md",
+    "docs/room-creation-field-contract.md",
+    "docs/room-fields-layout-correction.md",
+    "docs/runtime-integration-audit-report-he.md",
+    "docs/runtime-integration-verification-matrix.md",
+    "docs/settings-dashboard-test-repair.md",
+    "docs/sharepoint-sso-frontend.md",
+    "docs/system-e2e-remediation.md",
+    "docs/user-management-delete-create.md",
+    "docs/workload-manager-confirmation.md",
+    "e2e/current-user-integration-verification/freeze.cjs",
+    "e2e/current-user-integration-verification/identity.spec.cjs",
+    "e2e/current-user-integration-verification/inspect.cjs",
+    "e2e/current-user-integration-verification/prepare.cjs",
+    "e2e/current-user-integration-verification/runtime.cjs",
+    "e2e/current-user-integration-verification/verify.cjs",
+    "e2e/customer-email-design/browser.cjs",
+    "e2e/customer-email-design/review-entry.jsx",
+    "e2e/customer-email-notifications/browser.cjs",
+    "e2e/customer-email-notifications/review-unknown-browser.cjs",
+    "e2e/customer-email-notifications/run.cjs",
+    "e2e/dashboard-excel-export/export.spec.cjs",
+    "e2e/dashboard-excel-export/server.cjs",
+    "e2e/dashboard-restoration/server.cjs",
+    "e2e/dashboard-toolbar/layout.spec.cjs",
+    "e2e/environment-room-navigation/server.cjs",
+    "e2e/field-editor/field-editor.spec.cjs",
+    "e2e/field-editor/live-runtime.cjs",
+    "e2e/field-editor/package-acceptance.ps1",
+    "e2e/field-editor/vite.config.js",
+    "e2e/field-input-audit/acceptance-baseline.cjs",
+    "e2e/field-input-audit/dependency-harness.jsx",
+    "e2e/field-input-audit/fixtures.cjs",
+    "e2e/field-input-audit/input-harness.jsx",
+    "e2e/field-input-audit/inventory.cjs",
+    "e2e/field-input-audit/live.spec.cjs",
+    "e2e/field-input-audit/package-acceptance.cjs",
+    "e2e/field-input-audit/review-acceptance.cjs",
+    "e2e/field-input-audit/review-changes.cjs",
+    "e2e/field-input-audit/review-followup-baseline.cjs",
+    "e2e/field-input-audit/review-followup-diff.cjs",
+    "e2e/field-input-audit/search-harness.jsx",
+    "e2e/field-input-audit/verify-packaged-template-unit.ps1",
+    "e2e/field-template-navigation/support.cjs",
+    "e2e/field-template-navigation/vite.config.js",
+    "e2e/final-plaintext-identity/runtime.cjs",
+    "e2e/final-plaintext-identity/verify.cjs",
+    "e2e/full-system-acceptance/font-cache.cjs",
+    "e2e/full-system-acceptance/freeze.cjs",
+    "e2e/full-system-acceptance/reconcile.cjs",
+    "e2e/full-system-acceptance/runtime.cjs",
+    "e2e/full-system-acceptance/seal.cjs",
+    "e2e/full-system-acceptance/stage.cjs",
+    "e2e/inquiry-ui/local-server.cjs",
+    "e2e/inquiry-ui/server.cjs",
+    "e2e/local-auth/local-auth.spec.cjs",
+    "e2e/manual-ui-acceptance/ui6-table-persistence.spec.cjs",
+    "e2e/multi-db-migration/app-runtime.cjs",
+    "e2e/multi-db-migration/freeze.cjs",
+    "e2e/multi-db-migration/package.cjs",
+    "e2e/multi-db-migration/reconcile.cjs",
+    "e2e/multi-db-migration/stage.cjs",
+    "e2e/phase9v/support/harness.cjs",
+    "e2e/plaintext-personal-number/freeze-candidate.cjs",
+    "e2e/plaintext-personal-number/runtime.cjs",
+    "e2e/responsive-viewport/mock-harness.cjs",
+    "e2e/responsive-viewport/portal-consumers.spec.cjs",
+    "e2e/responsive-viewport/server.cjs",
+    "e2e/responsive-viewport/source-binding.cjs",
+    "e2e/room-creation-field-contract/runtime.cjs",
+    "e2e/room-creation-field-contract/vite.config.js",
+    "e2e/room-fields-compact/finalize.cjs",
+    "e2e/room-fields-compact/prepare.cjs",
+    "e2e/room-fields-layout/prepare.cjs",
+    "e2e/room-hierarchy-inline/finalize.cjs",
+    "e2e/room-hierarchy-inline/prepare.cjs",
+    "e2e/socket-access-performance-remediation/freeze.cjs",
+    "e2e/socket-access-performance-remediation/prepare.cjs",
+    "e2e/socket-access-performance-remediation/stage.cjs",
+    "e2e/system-e2e/auth-scope.spec.cjs",
+    "e2e/system-e2e/baseline.cjs",
+    "e2e/system-e2e/catalog.cjs",
+    "e2e/system-e2e/field-types.spec.cjs",
+    "e2e/system-e2e/findings.cjs",
+    "e2e/system-e2e/known-gaps.spec.cjs",
+    "e2e/system-e2e/report.cjs",
+    "e2e/system-e2e/runtime.cjs",
+    "e2e/system-e2e-remediation/baseline.cjs",
+    "e2e/system-e2e-remediation/candidate.cjs",
+    "e2e/system-e2e-remediation/dashboard-export-assertions.cjs",
+    "e2e/system-e2e-remediation/extend-runtime.cjs",
+    "e2e/system-e2e-remediation/field-types.spec.cjs",
+    "e2e/system-e2e-remediation/qa-auth-basic.spec.cjs",
+    "e2e/system-e2e-remediation/README.md",
+    "e2e/system-e2e-remediation/run.cjs",
+    "e2e/system-e2e-remediation/runtime.cjs",
+    "e2e/system-socket-qa/prepare.cjs",
+    "e2e/system-socket-qa/preview-smoke.cjs",
+    "e2e/system-socket-qa/runtime.cjs",
+    "e2e/system-socket-qa/socket/client-lifecycle.unit.test.cjs",
+    "e2e/system-socket-qa/socket/inventory.cjs",
+    "e2e/system-socket-qa/socket/live-helpers.cjs",
+    "e2e/system-socket-qa/socket/report-results.cjs",
+    "e2e/system-socket-qa/stage.cjs",
+    "e2e/system-socket-qa/users/build-inventory.cjs",
+    "e2e/system-socket-qa/workflows/inventory.cjs",
+    "e2e/system-users-acceptance/access-request-errors.spec.cjs",
+    "e2e/system-users-acceptance/prepare.cjs",
+    "e2e/system-users-acceptance/render-report.cjs",
+    "e2e/system-users-acceptance/runtime.cjs",
+    "e2e/system-users-acceptance/stage.cjs",
+    "e2e/user-audit-remediation/change-inventory.cjs",
+    "e2e/user-audit-remediation/freeze.cjs",
+    "e2e/user-audit-remediation/stage.cjs",
+    "e2e/user-audit-remediation/ticket-sections-component.cjs",
+    "e2e/user-management-delete-create/runtime.cjs",
+    "tamar-front/package-lock.json",
+    "tamar-front/package.json",
+    "playwright.field-editor.config.cjs",
+    "playwright.field-input-audit.config.cjs",
+    "playwright.field-template-navigation.config.cjs",
+    "tamar-front/postcss.config.js",
+    "README.md",
+    "scripts/dev-tamar.cjs",
+    "scripts/package-split-deployment.cjs",
+    "scripts/package-system-remediation.py",
+    "scripts/package-system-revalidation.py",
+    "scripts/package-user-management-delete-create.py",
+    "tamar-front/scripts/prove-dashboard-charts.mjs",
+    "scripts/verify-auto-entry.cjs",
+    "scripts/verify-no-default-handler.cjs",
+    "scripts/verify-production-auth.cjs",
+    "scripts/verify-real-data-integration.cjs",
+    "scripts/verify-transfer-autoaccept.cjs",
+    "scripts/verify-transfer-chain.cjs",
+    "scripts/verify-transfer-sla.cjs",
+    "tamar-front/src/features/inquiries/__tests__/fakeRoomFields.test.js",
+    "tamar-front/src/features/inquiries/__tests__/fieldInputAudit.test.js",
+    "tamar-front/src/features/inquiries/__tests__/inquiryNavigation.test.js",
+    "tamar-front/src/features/inquiries/__tests__/inquiryRemediation.test.js",
+    "tamar-front/src/features/integration/__tests__/realDataArchitecture.test.js",
+    "tamar-front/src/features/sla/__tests__/sla-contracts.v1.test.js",
+    "tamar-front/src/features/superAdmin/__tests__/organizationPresentation.test.cjs",
+    "tamar-front/src/features/tickets/boards/__tests__/boardSocketLifecycle.cjs",
+    "tamar-front/src/features/tickets/boards/__tests__/phase9vTraceability.test.js",
+    "tamar-front/src/features/tickets/chat/__tests__/phase10Traceability.test.js",
+    "tamar-front/src/features/tickets/notifications/__tests__/customerNotifications.test.js",
+    "tamar-front/src/features/tickets/__tests__/closureSummary.test.js",
+    "tamar-front/src/features/tickets/__tests__/reopenInquiryArchitecture.test.js",
+    "tamar-front/tailwind.config.js",
+    "tamar-server/tests/user-search-regression.test.cjs",
+    "tamar-server/tests/workload-assignment-http.integration.test.js",
+    "tests/boardSocketConnectionHandshake.test.cjs",
+    "tests/dashboard-sla-chart.v2.test.cjs",
+    "tests/dashboardExportAssertions.test.mjs",
+    "tests/deployment-package.test.cjs",
+    "tests/dev-tamar-diagnostics.test.cjs",
+    "tests/e2eRuntimeExecutables.test.cjs",
+    "tests/typed-fields.test.js",
+    "tamar-front/vite.config.js"
+  ],
+  "newFiles": [
+    "scripts/frontend-dependencies.cjs",
+    "tamar-front/scripts/run-tests.cjs",
+    "tamar-front/README.md",
+    "docs/frontend-backend-restructure.md",
+    "docs/frontend-backend-move-manifest.json",
+    "docs/frontend-backend-verification.json"
+  ],
+  "preservedGeneratedFiles": [
+    {
+      "from": "node_modules",
+      "to": "C:/Users/nehor/AppData/Local/Tamar/FrontMigration/2026-10-22T17-38-20-978Z/legacy-root/node_modules"
+    },
+    {
+      "from": "dist",
+      "to": "C:/Users/nehor/AppData/Local/Tamar/FrontMigration/2026-10-22T17-38-20-978Z/legacy-root/dist"
+    },
+    {
+      "from": "vite-dev.log",
+      "to": "C:/Users/nehor/AppData/Local/Tamar/FrontMigration/2026-10-22T17-38-20-978Z/legacy-root/vite-dev.log"
+    },
+    {
+      "from": "vite-dev.err",
+      "to": "C:/Users/nehor/AppData/Local/Tamar/FrontMigration/2026-10-22T17-38-20-978Z/legacy-root/vite-dev.err"
+    },
+    {
+      "from": "vite-preview.log",
+      "to": "C:/Users/nehor/AppData/Local/Tamar/FrontMigration/2026-10-22T17-38-20-978Z/legacy-root/vite-preview.log"
+    },
+    {
+      "from": "vite-preview.err",
+      "to": "C:/Users/nehor/AppData/Local/Tamar/FrontMigration/2026-10-22T17-38-20-978Z/legacy-root/vite-preview.err"
+    }
+  ]
+}

@@ -1,11 +1,11 @@
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
 const mongoose = require('mongoose');
-const System = require('../src/models/System.js');
-const Environment = require('../src/models/Environment.js');
-const SubEnvironment = require('../src/models/SubEnvironment.js');
-const Room = require('../src/models/Room.js');
-const createOrganizationServices = require('../src/services/organization/createOrganizationServices.js');
+const System = require('../src/modules/organization/models/System.js');
+const Environment = require('../src/modules/organization/models/Environment.js');
+const SubEnvironment = require('../src/modules/organization/models/SubEnvironment.js');
+const Room = require('../src/modules/organization/models/Room.js');
+const createOrganizationServices = require('../src/infrastructure/bootstrap/createOrganizationServices.js');
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
 
 before(connectTestDatabase);

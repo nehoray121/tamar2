@@ -1,19 +1,19 @@
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
 const mongoose = require('mongoose');
-const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
-const { ORGANIZATION_ENTITY_TYPES } = require('../src/domain/organization/constants.js');
-const AccessRequestRepository = require('../src/repositories/AccessRequestRepository.js');
-const OrganizationMembershipRepository = require('../src/repositories/OrganizationMembershipRepository.js');
-const UserRepository = require('../src/repositories/UserRepository.js');
-const AccessRequestApprovalPolicy = require('../src/services/accessRequests/AccessRequestApprovalPolicy.js');
-const AccessRequestService = require('../src/services/accessRequests/AccessRequestService.js');
-const AuthorizationService = require('../src/services/authorization/AuthorizationService.js');
-const HierarchyIntegrityService = require('../src/services/authorization/HierarchyIntegrityService.js');
-const ScopeResolver = require('../src/services/authorization/ScopeResolver.js');
-const MembershipService = require('../src/services/memberships/MembershipService.js');
-const ProtectedRoleAssignmentService = require('../src/services/memberships/ProtectedRoleAssignmentService.js');
-const createOrganizationServices = require('../src/services/organization/createOrganizationServices.js');
+const { ROLES, SCOPE_TYPES } = require('../src/shared/auth/policy/constants.js');
+const { ORGANIZATION_ENTITY_TYPES } = require('../src/modules/organization/domain/constants.js');
+const AccessRequestRepository = require('../src/modules/accessRequests/repositories/AccessRequestRepository.js');
+const OrganizationMembershipRepository = require('../src/modules/memberships/repositories/OrganizationMembershipRepository.js');
+const UserRepository = require('../src/modules/users/repositories/UserRepository.js');
+const AccessRequestApprovalPolicy = require('../src/modules/accessRequests/services/AccessRequestApprovalPolicy.js');
+const AccessRequestService = require('../src/modules/accessRequests/services/AccessRequestService.js');
+const AuthorizationService = require('../src/shared/auth/authorization/AuthorizationService.js');
+const HierarchyIntegrityService = require('../src/shared/auth/authorization/HierarchyIntegrityService.js');
+const ScopeResolver = require('../src/shared/auth/authorization/ScopeResolver.js');
+const MembershipService = require('../src/modules/memberships/services/MembershipService.js');
+const ProtectedRoleAssignmentService = require('../src/modules/memberships/services/ProtectedRoleAssignmentService.js');
+const createOrganizationServices = require('../src/infrastructure/bootstrap/createOrganizationServices.js');
 const {
     clearTestCollections,
     connectTestDatabase,
@@ -388,13 +388,15 @@ test('Protected SUPER_ADMIN assignment requires a real active System in actor au
         isActive: true
     });
     const membership = await context.protectedRoleAssignmentService.assignSuperAdmin({
-        actorUserId: actor._id, targetUserId: target._id, systemId: graph.system._id
+        actorUserId: actor._id, targetUserId: target._id,
+        scope: { scopeType: SCOPE_TYPES.SYSTEM, scopeId: graph.system._id, systemId: graph.system._id }
     });
     assert.equal(membership.role, ROLES.SUPER_ADMIN);
     const otherTarget = await createUser(context.userRepository);
     await assertCode(
         () => context.protectedRoleAssignmentService.assignSuperAdmin({
-            actorUserId: actor._id, targetUserId: otherTarget._id, systemId: graph.otherSystem._id
+            actorUserId: actor._id, targetUserId: otherTarget._id,
+            scope: { scopeType: SCOPE_TYPES.SYSTEM, scopeId: graph.otherSystem._id, systemId: graph.otherSystem._id }
         }),
         'SUPER_ADMIN_ASSIGNMENT_FORBIDDEN'
     );

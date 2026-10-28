@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
 const createApp = require('../src/app.js');
-const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const { ROLES, SCOPE_TYPES } = require('../src/shared/auth/policy/constants.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const {
     clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase
 } = require('./helpers/testDatabase.js');
@@ -107,6 +107,7 @@ const createFixture = async () => {
             roomId: String(room._id),
             subject: 'HTTP Board ticket',
             description: 'HTTP Board endpoint coverage',
+            fieldValues: require('./helpers/ticketCustomerFields.js')(),
             priority: 'MEDIUM'
         }
     );

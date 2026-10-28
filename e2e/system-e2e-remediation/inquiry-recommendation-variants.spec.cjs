@@ -24,6 +24,9 @@ async function dismissPostPublicationAssignment(page) {
     const drawer = page.locator('aside[aria-hidden="false"]').filter({
         has: page.getByRole('heading', { name: 'שיוך משתמשים', exact: true })
     });
+    await expect(page.locator('.inquiry-tab-button--active')).toHaveText('טופס');
+    await expect(drawer).toHaveCount(0);
+    await page.getByRole('button', {name: /^שיוך משתמשים/}).click();
     await expect(drawer).toBeVisible();
     await drawer.getByRole('button', { name: 'ביטול', exact: true }).click();
     await expect(drawer).toHaveCount(0);

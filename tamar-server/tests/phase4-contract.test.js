@@ -20,9 +20,9 @@ test('OpenAPI 3.1 contract is valid JSON-compatible YAML and documents only Phas
 
 test('central Ticket and Assignment routers preserve Phase 4 and Phase 5 routes behind auth middleware', async () => {
     const [registry, ticketSource, assignmentSource] = await Promise.all([
-        read('src/routes/index.js'),
-        read('src/routes/tickets.routes.js'),
-        read('src/routes/ticketAssignments.routes.js')
+        read('src/api/routes/index.js'),
+        read('src/api/routes/tickets.routes.js'),
+        read('src/api/routes/ticketAssignments.routes.js')
     ]);
     assert.ok(registry.indexOf('createTicketAssignmentRoutes') < registry.lastIndexOf('createTicketRoutes'));
     const calls = (source) => [...source.matchAll(/router\.(get|post|put|patch)\('([^']+)'/g)]
@@ -33,7 +33,8 @@ test('central Ticket and Assignment routers preserve Phase 4 and Phase 5 routes 
     ]);
     assert.deepEqual(calls(ticketSource), [
         'get /', 'post /', 'post /assignment-recommendation', 'post /number-reservations', 'get /:id', 'patch /:id',
-        'post /:id/close', 'post /:id/reopen', 'get /:id/history'
+        'post /:id/close', 'post /:id/reopen', 'get /:id/history',
+        'get /:id/customer-notifications', 'post /:id/customer-notifications/:notificationId/retry'
     ]);
     assert.match(ticketSource, /authenticateAccessToken/);
     assert.match(ticketSource, /router\.post\('\/assignment-recommendation', \.\.\.protectedRoute, parseReserveTicketNumber/);
@@ -42,7 +43,7 @@ test('central Ticket and Assignment routers preserve Phase 4 and Phase 5 routes 
 });
 
 test('Socket organization rooms are server-derived and there is no client-controlled join listener', async () => {
-    const source = await read('src/socket/initializeSocket.js');
+    const source = await read('src/infrastructure/socket/initializeSocket.js');
     assert.match(source, /system:\$\{membership\.systemId\}/);
     assert.match(source, /subEnvironment:\$\{membership\.subEnvironmentId\}/);
     assert.match(source, /room:\$\{membership\.roomId\}/);

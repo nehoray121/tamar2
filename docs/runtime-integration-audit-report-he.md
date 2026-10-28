@@ -126,7 +126,7 @@ Room, Board type ושאילתה הם חלק מה־request context. OPEN, CLOSED,
 
 ## שגיאות Console שנמצאו
 
-נמצא 404 יחיד ל־`/favicon.ico` במהלך ביקורת המסלולים. נוסף favicon מסוג inline SVG ב־`index.html`. הריצה הסופית הסתיימה ללא `console.error`, `pageerror`, אזהרות React key או אזהרות controlled/uncontrolled.
+נמצא 404 יחיד ל־`/favicon.ico` במהלך ביקורת המסלולים. נוסף favicon מסוג inline SVG ב־`tamar-front/index.html`. הריצה הסופית הסתיימה ללא `console.error`, `pageerror`, אזהרות React key או אזהרות controlled/uncontrolled.
 
 ## שגיאות Network שנמצאו
 
@@ -158,26 +158,26 @@ Room, Board type ושאילתה הם חלק מה־request context. OPEN, CLOSED,
 
 ## קבצים שנוצרו
 
-- `src/features/rooms/services/runtimeOrganizationApi.js`
-- `src/features/tickets/boards/domain/inquiryRuntimeState.js`
-- `src/features/tickets/boards/__tests__/runtimeIntegration.test.js`
+- `tamar-front/src/features/rooms/services/runtimeOrganizationApi.js`
+- `tamar-front/src/features/tickets/boards/domain/inquiryRuntimeState.js`
+- `tamar-front/src/features/tickets/boards/__tests__/runtimeIntegration.test.js`
 - `docs/runtime-integration-verification-matrix.md`
 - `docs/runtime-integration-audit-report-he.md`
 
 ## קבצים ששונו
 
-- `index.html`
+- `tamar-front/index.html`
 - `package.json`
-- `src/components/layout/AppShell.jsx`
-- `src/features/rooms/hooks/useRoomHierarchy.js`
-- `src/features/tickets/boards/__tests__/boardSocket.test.js`
-- `src/features/tickets/boards/hooks/useTicketBoard.js`
-- `src/features/tickets/boards/realtime/boardSocket.js`
-- `src/features/tickets/hooks/useInquiryOrganization.js`
-- `src/pages/HierarchyPage/EnvironmentSelectionModal.jsx`
-- `src/pages/HierarchyPage/HierarchyPage.jsx`
-- `src/pages/TicketListPage/TicketListPage.jsx`
-- `src/store/session.store.js`
+- `tamar-front/src/components/layout/AppShell.jsx`
+- `tamar-front/src/features/rooms/hooks/useRoomHierarchy.js`
+- `tamar-front/src/features/tickets/boards/__tests__/boardSocket.test.js`
+- `tamar-front/src/features/tickets/boards/hooks/useTicketBoard.js`
+- `tamar-front/src/features/tickets/boards/realtime/boardSocket.js`
+- `tamar-front/src/features/tickets/hooks/useInquiryOrganization.js`
+- `tamar-front/src/pages/HierarchyPage/EnvironmentSelectionModal.jsx`
+- `tamar-front/src/pages/HierarchyPage/HierarchyPage.jsx`
+- `tamar-front/src/pages/TicketListPage/TicketListPage.jsx`
+- `tamar-front/src/store/session.store.js`
 - `e2e/phase9v/phase9v.spec.cjs`
 
 ## קבצים שנמחקו
@@ -186,7 +186,7 @@ Room, Board type ושאילתה הם חלק מה־request context. OPEN, CLOSED,
 
 ## קבצי Dashboard שנשמרו ללא שינוי
 
-כל קובצי Dashboard והשינויים המקבילים שהיו ב־worktree נשמרו ולא נערכו במסגרת pass זה, כולל `src/pages/DashboardPage/DashboardPage.jsx` וכל `src/features/dashboard/**`.
+כל קובצי Dashboard והשינויים המקבילים שהיו ב־worktree נשמרו ולא נערכו במסגרת pass זה, כולל `tamar-front/src/pages/DashboardPage/DashboardPage.jsx` וכל `tamar-front/src/features/dashboard/**`.
 
 ## חבילות שנוספו או שונו
 

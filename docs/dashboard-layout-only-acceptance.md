@@ -16,7 +16,7 @@
 
 ## התיקון
 
-הקובץ `src/styles.css` קיבל כלל ממוקד למסכים רחבים בלבד (`min-width: 1081px`):
+הקובץ `tamar-front/src/styles.css` קיבל כלל ממוקד למסכים רחבים בלבד (`min-width: 1081px`):
 
 - `dashboard-stage-v4b` נשאר בתחומי גובה ה־shell הקיים באמצעות `overflow: hidden`; אין הנחת גובה של כותרת ואין שינוי מרווח גלובלי.
 - שתי השורות בעמודה רגילה מוגדרות כ־`minmax(0, 1.3fr) minmax(0, 1fr)`.

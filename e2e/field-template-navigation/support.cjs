@@ -8,7 +8,7 @@ const output = path.resolve(process.env.TEMPLATE_NAV_OUTPUT || 'artifacts/field-
 fs.mkdirSync(output, { recursive: true });
 
 async function setup(page, { large = false, theme = 'dark', baseline = false, manager = true, types = false, chain = false, parentCount, longParentNames = false } = {}) {
-    const { createDefaultSettings, legacyInquiryFields, createDefaultSections } = await import('../../src/features/settings/constants/settingsDefaults.js');
+    const { createDefaultSettings, legacyInquiryFields, createDefaultSections } = await import('../../tamar-front/src/features/settings/constants/settingsDefaults.js');
     const state = { value: createDefaultSettings(), version: 4, writes: [], fail: false, delay: 0, requests: [], errors: [] };
     state.value.fields = structuredClone(legacyInquiryFields);
     state.value.sections = createDefaultSections(state.value.fields);

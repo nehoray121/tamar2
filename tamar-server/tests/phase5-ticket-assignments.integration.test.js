@@ -1,12 +1,12 @@
 const syntheticPersonalNumber = require('./helpers/syntheticPersonalNumber.js');
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
-const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
-const OrganizationMembership = require('../src/models/OrganizationMembership.js');
+const { ROLES, SCOPE_TYPES } = require('../src/shared/auth/policy/constants.js');
+const OrganizationMembership = require('../src/modules/memberships/models/OrganizationMembership.js');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
 const TicketAssignment = require('../src/modules/tickets/models/TicketAssignment.js');
 const TicketHistory = require('../src/modules/tickets/models/TicketHistory.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const { clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
@@ -45,7 +45,7 @@ const addMembership = (user, role, graph) => {
     });
 };
 const createTicket = (actor, graph, subject = 'Assignment ticket') => services.tickets.ticketService.create(actor._id, {
-    roomId: String(graph.room._id), subject, description: 'Assignment integration coverage', priority: 'MEDIUM', fieldValues: {}
+    roomId: String(graph.room._id), subject, description: 'Assignment integration coverage', priority: 'MEDIUM', fieldValues: require('./helpers/ticketCustomerFields.js')()
 });
 const fixture = async (actorRole = ROLES.ROOM_MANAGER) => {
     const graph = await createHierarchy();

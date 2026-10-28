@@ -1,3 +1,5 @@
+const { readDashboardDownload } = require('./dashboard-export-assertions.cjs');
+const { assertAuditHistory } = require('./assert-audit-history.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, expect, audit, runtime, api, login, fixture, createRoom, createUser, settings, fill, responseFor, created, enterRoom, navigate, openTicket, persisted, dbRead, ObjectId, record, shot } = require('./qa-fixtures.cjs');
@@ -32,6 +34,9 @@ test('[JOURNEY-02] configuration FORM-02 FORM-07 TICKET-02 BOARD-02 CHAT-01 XFER
         const ticket = await created(await creation); evidence.ticketId = ticket.id;
         expect(ticket.description).toBe(configuredContent);
         const drawer = source.locator('aside[aria-hidden="false"]').filter({ has: source.getByRole('heading', { name: 'שיוך משתמשים', exact: true }) });
+        await expect(source.locator('.inquiry-tab-button--active')).toHaveText('טופס');
+        await expect(drawer).toHaveCount(0);
+        await source.getByRole('button', {name: /^שיוך משתמשים/}).click();
         await expect(drawer).toContainText(f.room.name); await drawer.getByRole('button').filter({ hasText: f.users[1].name }).click();
         const assigned = responseFor(source, `/api/tickets/${ticket.id}/assignees`, 'PUT'); await drawer.getByRole('button', { name: 'שמור שיוך', exact: true }).click(); expect((await assigned).ok()).toBe(true);
         await expect(drawer).toHaveCount(0); const afterAssignment = await persisted(source, ticket);
@@ -67,7 +72,7 @@ test('[JOURNEY-02] configuration FORM-02 FORM-07 TICKET-02 BOARD-02 CHAT-01 XFER
         const closedResponse = responseFor(dest, `/api/tickets/${ticket.id}/close`); await close.getByRole('button', { name: 'סגור פנייה', exact: true }).click(); expect((await closedResponse).ok()).toBe(true);
         const closed = await persisted(dest, ticket); expect(closed.fresh.status).toBe('CLOSED'); expect(closed.fresh.closure.summary).toBe(summary); expect(closed.db.status).toBe('CLOSED');
         await dest.reload(); await enterRoom(dest, destination.name); const historical = await openTicket(dest, ticket, 'היסטוריית פניות');
-        await historical.getByRole('button', { name: 'היסטוריית שינויים', exact: true }).click(); await expect(historical.getByText(/^הפנייה נסגרה ·/).first()).toBeVisible();
+        await assertAuditHistory({page:dest,modal:historical,ticket,api,expect,events:['TICKET_CLOSED']});
         await shot(dest, `JOURNEY-02-${ticket.id}-closed-history`);
         await historical.getByRole('button', { name: 'הפנייה הנוכחית', exact: true }).click();
         await historical.getByRole('button', { name: /צ׳אט|צ'אט/ }).click();
@@ -88,37 +93,33 @@ test('[JOURNEY-02] configuration FORM-02 FORM-07 TICKET-02 BOARD-02 CHAT-01 XFER
         const dashboardResponse = dest.waitForResponse(r => new URL(r.url()).pathname === '/api/dashboard' && new URL(r.url()).searchParams.get('roomId') === destination.id && r.ok());
         await navigate(dest, 'דשבורד'); const dashboard = (await (await dashboardResponse).json()).data;
         expect(dashboard.metrics).toMatchObject({ total: 1, open: 0, closed: 1 }); await expect(dest.locator('.dashboard-gate-v4b')).toHaveCount(0);
-        // Download the actual UI CSV for this same transferred and closed
+        // Download the actual UI XLSX for this same transferred and closed
         // record. Parse the exported row, rather than accepting a download
         // event or an unrelated export fixture as journey completion.
         await dest.locator('.tamar-period-trend-v2').getByRole('button', { name: 'הרחב', exact: true }).click();
         const downloading = dest.waitForEvent('download');
         await dest.getByRole('button', { name: 'ייצוא ל־Excel', exact: true }).click();
         const download = await downloading;
-        const exportName = `JOURNEY-02-${ticket.id}-closed-export.csv`;
+        const exportName = `JOURNEY-02-${ticket.id}-closed-export.xlsx`;
         const exportPath = path.join(audit.output, 'assertions', exportName);
-        await download.saveAs(exportPath);
-        const csv = fs.readFileSync(exportPath, 'utf8');
-        expect(csv.charCodeAt(0)).toBe(0xFEFF);
-        const lines = csv.trim().split(/\r?\n/);
-        expect(lines).toHaveLength(2);
-        const cells = [...lines[1].matchAll(/"((?:[^"]|"")*)"(?:,|$)/g)].map(match => match[1].replace(/""/g, '"'));
-        record(`JOURNEY-02-${ticket.id}-export-observed`, { canonicalTicketId: ticket.id, file: `assertions/${exportName}`, header: lines[0], cells, requesterColumnContract: 'AnalyticsService enrich maps requester from ticket.createdBy display name, distinct from fieldValues.customerName' });
-        expect(cells).toHaveLength(11);
-        expect(cells[1]).toBe('1');
-        expect(cells[2]).toBe(ticket.ticketNumber);
-        expect(cells[6]).toBe('סגורה');
+        const exported = await readDashboardDownload(download, exportPath, [ticket.ticketNumber]);
+        const cells = exported.rows[0];
+        record(`JOURNEY-02-${ticket.id}-export-observed`, { canonicalTicketId: ticket.id, file: `assertions/${exportName}`, header: exported.headers, cells, workbook: exported, requesterColumnContract: 'AnalyticsService enrich maps requester from ticket.createdBy display name, distinct from fieldValues.customerName' });
+        expect(exported.rows).toHaveLength(1);
+        expect(exported.total).toBe(1);
+        expect(cells['מספר פנייה']).toBe(ticket.ticketNumber);
+        expect(cells['סטטוס']).toBe('סגורה');
         const identity = await dbRead('tickets', { _id: new ObjectId(ticket.id) }, { createdBy: 1, 'fieldValues.customerName': 1 });
         expect(closed.fresh.creator.id).toBe(f.users[0].id);
         expect(String(identity[0].createdBy)).toBe(f.users[0].id);
         expect(identity[0].fieldValues.customerName).toBe(f.label);
-        expect(cells[8]).toBe(f.users[0].name);
-        expect(dashboard.inquiries.find(item => item.ticketId === ticket.id)?.requester).toBe(cells[8]);
-        expect(cells[10]).toBe(closed.fresh.subject);
+        expect(cells['נוצרה על ידי']).toBe(f.users[0].name);
+        expect(dashboard.inquiries.find(item => item.ticketId === ticket.id)?.requester).toBe(cells['נוצרה על ידי']);
+        expect(cells['נושא הפנייה']).toBe(closed.fresh.subject);
         const exportedRecord = await persisted(dest, ticket);
         expect(exportedRecord.fresh.id).toBe(ticket.id);
         expect(exportedRecord.fresh.status).toBe('CLOSED');
-        evidence.steps.push({ scenarioIds: ['DASH-08'], action: 'actual destination dashboard CSV preserves canonical closed ticket identity and displayed values', file: `assertions/${exportName}`, canonicalTicketId: ticket.id, ticketNumber: ticket.ticketNumber, row: cells, freshVersion: exportedRecord.fresh.version });
+        evidence.steps.push({ scenarioIds: ['DASH-08'], action: 'actual destination dashboard XLSX preserves canonical closed ticket identity and displayed values', file: `assertions/${exportName}`, canonicalTicketId: ticket.id, ticketNumber: ticket.ticketNumber, row: cells, freshVersion: exportedRecord.fresh.version });
         await assignee.getByTestId('ticket-chat-close').click(); await assignee.getByTestId('ticket-details-close').click(); await navigate(assignee, 'המשימות שלי'); await assignee.getByPlaceholder('חיפוש לפי מספר פנייה, נושא או תיאור...').fill(ticket.ticketNumber); await expect(assignee.getByTestId('board-item-row')).toHaveCount(0);
         evidence.steps.push({ scenarioIds: ['XFER-01', 'TICKET-03', 'CHAT-05', 'BOARD-03', 'DASH-01'], action: 'pending transfer, accept, chat continuity, close, reload history and exact destination dashboard', pending, accepted, closed, dashboard });
         await shot(dest, `JOURNEY-02-${ticket.id}-dashboard`);

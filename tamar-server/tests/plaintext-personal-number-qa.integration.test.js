@@ -10,22 +10,22 @@ const mongoose = require('mongoose');
 mongoose.set('autoCreate', false);
 mongoose.set('autoIndex', false);
 const createApp = require('../src/app.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
-const User = require('../src/models/User.js');
-const AccessRequest = require('../src/models/AccessRequest.js');
-const OrganizationMembership = require('../src/models/OrganizationMembership.js');
-const { initializeSocket, closeSocket } = require('../src/socket/initializeSocket.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
+const User = require('../src/modules/users/models/User.js');
+const AccessRequest = require('../src/modules/accessRequests/models/AccessRequest.js');
+const OrganizationMembership = require('../src/modules/memberships/models/OrganizationMembership.js');
+const { initializeSocket, closeSocket } = require('../src/infrastructure/socket/initializeSocket.js');
 const { io: connectSocket } = require('socket.io-client');
-const { ROLES, SCOPE_TYPES, ACCESS_REQUEST_TYPES } = require('../src/domain/access/constants.js');
-const { runPersonalNumberMigration } = require('../migrations/personalNumberMigration.js');
+const { ROLES, SCOPE_TYPES, ACCESS_REQUEST_TYPES } = require('../src/shared/auth/policy/constants.js');
+const { runPersonalNumberMigration } = require('../src/infrastructure/database/migrations/personalNumberMigration.js');
 const { createDevelopmentSubject } = require('../scripts/local-auth/identity.js');
 const { PersistentLocalSessions } = require('../scripts/local-auth/persistentSessions.js');
 const { createSessionRevocationReader } = require('../scripts/local-auth/sessionRevocation.js');
 const { createAuthConfig, createTestConfig, createVerifier, initializeAuthKeys, signToken } = require('./helpers/authFixture.js');
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase, assertTestIsolation,
     TEST_DATABASE_NAME } = require('./helpers/testDatabase.js');
-const { connectionFor } = require('../src/persistence/modelFactory.js');
-const { environmentDatabaseName } = require('../src/persistence/topology.js');
+const { connectionFor } = require('../src/infrastructure/database/modelFactory.js');
+const { environmentDatabaseName } = require('../src/infrastructure/database/topology.js');
 
 // Only the legacy migration cases use this separately owned synthetic source.
 // Runtime/API cases exercise the exact approved topology on the owned replica.
@@ -168,7 +168,8 @@ test('permanent deletion disconnects real sockets, ends assignments and leaves h
     const target = await seedUser('qa-delete-socket', number);
     await services.membershipRepository.create({ userId: target.user._id, role: ROLES.ROOM_USER, ...graph.scope, isActive: true, assignedBy: graph.admin.user._id });
     const ticket = await services.tickets.ticketService.create(target.user._id, {
-        roomId: graph.scope.roomId, subject: 'Synthetic historical ticket', description: 'Deletion attribution test', priority: 'MEDIUM', fieldValues: {}
+        roomId: graph.scope.roomId, subject: 'Synthetic historical ticket', description: 'Deletion attribution test', priority: 'MEDIUM',
+        fieldValues: require('./helpers/ticketCustomerFields.js')()
     });
     await services.tickets.assignmentService.replace(graph.admin.user._id, ticket.id, ticket.version, [String(target.user._id)]);
     const connect = () => new Promise(resolve => {
@@ -214,8 +215,8 @@ test('permanent deletion disconnects real sockets, ends assignments and leaves h
 });
 
 test('a token signed after deletion cannot revive an old local session through refresh', async () => {
-    const { revokeDeletedIdentity, assertIdentitySessionCurrent } = require('../src/auth/DeletedIdentityRevocation.js');
-    const IdentityClaimsMapper = require('../src/auth/IdentityClaimsMapper.js');
+    const { revokeDeletedIdentity, assertIdentitySessionCurrent } = require('../src/shared/auth/DeletedIdentityRevocation.js');
+    const IdentityClaimsMapper = require('../src/shared/auth/IdentityClaimsMapper.js');
     const target = await seedUser('qa-refresh-race', synthetic(122));
     await revokeDeletedIdentity(target.user);
     const token = await signToken({ subject: target.auth.subject, personalNumber: target.auth.personalNumber,

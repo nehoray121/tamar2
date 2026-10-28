@@ -1,0 +1,11 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),{test,expect}=require('@playwright/test'),H=require('./helpers.cjs');
+const pages=[['users','user_management'],['control','super_admin'],['access','access_requests'],['new-inquiry','new_complaint'],['inquiry-details','open_complaints'],['my-tasks','my_tasks'],['open-inquiries','open_complaints'],['history','history'],['settings','settings'],['field-editor','settings'],['hierarchy','hierarchy'],['chat','open_complaints'],['boards','external'],['sla','settings']];
+const {surface,inspect}=require('./surface-audit.cjs');
+for(const [width,height]of [[390,740],[768,600],[1208,588],[1208,500],[1920,1080]])for(const theme of ['light','dark'])for(const [key,view]of pages){
+ test(`surface-${key}-${width}x${height}-${theme}`,async({page})=>{const id=`surface-${key}-${width}x${height}-${theme}`,events=await H.open(page,{width,height,theme,populated:true,view}),root=await surface(page,key,events);events.phase='ready';await root.evaluate(async scope=>{await document.fonts.ready;let prior='',stable=0;for(let i=0;i<90;i++){await new Promise(requestAnimationFrame);const value=[scope,...scope.querySelectorAll('h1,h2,h3,button,input,textarea,select')].map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(v=>Math.round(v*10)).join(',')}).join(';');stable=value===prior?stable+1:0;if(stable>=5)return;prior=value;}throw Error('Surface did not stabilize');});const before=await inspect(root);await page.screenshot({path:path.join(H.evidence,id+'-initial.png')});const controls=root.locator('button:not(:disabled),input:not(:disabled):not([type="hidden"]),textarea:not(:disabled),select:not(:disabled)'),reach=[];let reachError;
+ try{for(let i=0;i<await controls.count();i++){const item=controls.nth(i);if(await item.isVisible()&&!await item.evaluate(e=>!!e.closest('[aria-hidden="true"],[inert]')))reach.push(await H.reachable(item));}}catch(e){reachError=e.stack;}
+ await page.screenshot({path:path.join(H.evidence,id+'.png')});fs.writeFileSync(path.join(H.evidence,id+'.json'),JSON.stringify({id,events,before,reach,reachError},null,2));expect(reachError).toBeUndefined();expect(before.failures).toEqual([]);H.assertTransport(events);
+ });
+}
+module.exports={surface,inspect};

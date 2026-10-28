@@ -8,7 +8,7 @@ const TicketMessageRepository = require('../src/modules/tickets/messages/reposit
 const TicketMessageQueryService = require('../src/modules/tickets/messages/services/TicketMessageQueryService.js');
 const TicketCapabilityService = require('../src/modules/tickets/services/TicketCapabilityService.js');
 const TicketAuthorizationService = require('../src/modules/tickets/services/TicketAuthorizationService.js');
-const { ROLES } = require('../src/domain/access/constants.js');
+const { ROLES } = require('../src/shared/auth/policy/constants.js');
 const {
     normalizeMessageContent, parseMessageListQuery
 } = require('../src/modules/tickets/messages/domain/message.validators.js');

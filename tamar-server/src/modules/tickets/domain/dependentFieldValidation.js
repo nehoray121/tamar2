@@ -1,4 +1,4 @@
-const AppError = require('../../../errors/AppError.js');
+const AppError = require('../../../shared/errors/AppError.js');
 
 const availableOptions = (field, values) => values[field.parentId]
     ? (field.dependencyMap?.[values[field.parentId]] || []) : [];
@@ -6,7 +6,7 @@ const sameValue = (left, right) => JSON.stringify(left) === JSON.stringify(right
 const priorityOption = value => ({ CRITICAL: 'גבוהה-1', HIGH: 'גבוהה-1', MEDIUM: 'בינונית-2', LOW: 'נמוכה-3' }[value] || value);
 const invalid = (field, message) => {
     throw new AppError({ statusCode: 400, code: 'INVALID_DEPENDENT_FIELD_VALUE',
-        message: `${field.name || field.id}: ${message}`, details: { fieldId: field.id } });
+        message: `${field.name || field.id}: ${message}`, fieldErrors: { [field.id]: message } });
 };
 
 // Apply the inquiry dependency contract only to a changed dependency chain.

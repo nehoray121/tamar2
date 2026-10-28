@@ -1,6 +1,6 @@
 const {
     assertExactKeys, parsePositiveInteger, requireObjectId
-} = require('../../../../validation/strictValidation.js');
+} = require('../../../../shared/validation/strictValidation.js');
 const { CLIENT_MESSAGE_ID_PATTERN, MESSAGE_LIMITS } = require('./message.constants.js');
 const { decodeMessageCursor } = require('./message.cursor.js');
 const { messageError } = require('./message.errors.js');

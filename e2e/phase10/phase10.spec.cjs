@@ -1,7 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const { test, expect } = require('@playwright/test');
 const { Phase9VHarness, sleep } = require('../phase9v/support/harness.cjs');
-const OrganizationMembership = require('../../tamar-server/src/models/OrganizationMembership.js');
+const OrganizationMembership = require('../../tamar-server/src/modules/memberships/models/OrganizationMembership.js');
 
 process.env.NODE_ENV = 'test';
 process.env.MONGODB_DATABASE = 'tamar_test';

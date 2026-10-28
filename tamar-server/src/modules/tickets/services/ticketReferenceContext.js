@@ -1,9 +1,9 @@
 'use strict';
-const { withDatabaseContext } = require('../../../persistence/modelFactory.js');
+const { withDatabaseContext } = require('../../../infrastructure/database/modelFactory.js');
 const mongoose = require('mongoose');
 const { performance } = require('node:perf_hooks');
-const AppError = require('../../../errors/AppError.js');
-const { isEnvironmentDatabaseName } = require('../../../persistence/topology.js');
+const AppError = require('../../../shared/errors/AppError.js');
+const { isEnvironmentDatabaseName } = require('../../../infrastructure/database/topology.js');
 
 // Call only after authorization on the canonical ticket. This context is for
 // exact same-System hierarchy references, never for general ticket payload reads.
@@ -16,14 +16,15 @@ function withTicketReferences(ticket, roomIds, work, session) {
 // transfer of the source ticket and failed its exact same-System target lookup.
 // No foreign hierarchy object or payload leaves this function.
 async function isForeignTransferRoom(roomId, sourceSystemId, { session } = {}) {
-    if (!mongoose.isValidObjectId(roomId) || !mongoose.isValidObjectId(sourceSystemId)) return false;
+    if (typeof roomId === 'number' || typeof sourceSystemId === 'number'
+        || !mongoose.isValidObjectId(roomId) || !mongoose.isValidObjectId(sourceSystemId)) return false;
     const sourceId = new mongoose.Types.ObjectId(String(sourceSystemId));
     const targetId = new mongoose.Types.ObjectId(String(roomId));
     const deadline = performance.now() + 2000;
     const busy = cause => new AppError({ statusCode: 503, code: 'TRANSFER_TARGET_LOOKUP_BUSY',
         message: 'Transfer target classification could not complete. Retry the request.', cause });
     const remaining = () => { const value = Math.floor(deadline - performance.now()); if (value < 1) throw busy(); return value; };
-    const connection = require('../../../persistence/modelFactory.js').connectionFor('management');
+    const connection = require('../../../infrastructure/database/modelFactory.js').connectionFor('management');
     const cursor = connection.db.collection('organizationRegistry').find({ recordKind: 'ENVIRONMENT', provisioningState: 'READY', systemId: { $ne: sourceId } },
         { session, timeoutMS: remaining(), maxTimeMS: remaining(), projection: { _id: 1, systemId: 1, databaseName: 1, connectionKey: 1, schemaVersion: 1 } }).sort({ _id: 1 }).batchSize(100);
     try {

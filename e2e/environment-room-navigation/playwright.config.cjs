@@ -1,0 +1,3 @@
+'use strict';
+const path=require('node:path'),{candidate,evidence}=require('./settings.cjs'),{defineConfig}=require(path.join(candidate,'node_modules/@playwright/test'));
+module.exports=defineConfig({testDir:__dirname,testMatch:process.env.TAMAR_ENV_BASELINE==='1'?'baseline.spec.cjs':process.env.TAMAR_ENV_PREPARATION==='1'?'preparation.spec.cjs':['navigation.spec.cjs','layout.spec.cjs','creation.spec.cjs'],timeout:60000,expect:{timeout:15000},workers:1,fullyParallel:true,retries:0,forbidOnly:true,reporter:[['list'],['json',{outputFile:path.join(evidence,'playwright-results.json')}]],outputDir:path.join(evidence,'test-results'),use:{channel:'chrome',headless:true,locale:'he-IL',serviceWorkers:'block',trace:'retain-on-failure',screenshot:'only-on-failure'}});

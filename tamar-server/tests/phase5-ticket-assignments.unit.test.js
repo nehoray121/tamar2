@@ -100,7 +100,7 @@ test('Phase 5 OpenAPI is valid JSON-compatible OpenAPI 3.1 and documents only as
 });
 
 test('central Assignment router exposes all Phase 5 routes without transfer or assign-me', async () => {
-    const source = await readFile(path.join(__dirname, '../src/routes/ticketAssignments.routes.js'), 'utf8');
+    const source = await readFile(path.join(__dirname, '../src/api/routes/ticketAssignments.routes.js'), 'utf8');
     for (const route of [
         "router.put('/:id/assignees'", "router.get('/:id/assignable-users'",
         "router.get('/:id/assignments'", "router.post('/bulk/assignees'"

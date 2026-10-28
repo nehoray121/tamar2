@@ -1,5 +1,5 @@
 const { loadEnvironment } = require('./src/config/env.js');
-const createServiceContainer = require('./src/services/createServiceContainer.js');
+const createServiceContainer = require('./src/infrastructure/bootstrap/createServiceContainer.js');
 const createApp = require('./src/app.js');
 const request = require('http');
 

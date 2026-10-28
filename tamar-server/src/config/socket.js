@@ -1,4 +1,4 @@
-const AppError = require('../errors/AppError.js');
+const AppError = require('../shared/errors/AppError.js');
 
 const isAllowedOrigin = (origin, allowedOrigins) => !origin || allowedOrigins.includes(origin);
 
@@ -18,6 +18,7 @@ const createOriginValidator = (allowedOrigins) => (origin, callback) => {
 const createHttpCorsOptions = (allowedOrigins) => ({
     origin: createOriginValidator(allowedOrigins),
     credentials: true,
+    exposedHeaders: ['ETag', 'X-Request-Id'],
     optionsSuccessStatus: 204
 });
 

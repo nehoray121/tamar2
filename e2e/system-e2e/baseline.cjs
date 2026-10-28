@@ -7,9 +7,9 @@ const sha = file => crypto.createHash('sha256').update(fs.readFileSync(file)).di
 const command = (exe, args) => execFileSync(exe, args, { cwd: root, encoding: 'utf8' }).trim();
 const pointer = path.join(__dirname, 'active-run.json');
 function sources() {
-    return command('rg', ['--files', '--hidden', 'src', 'tamar-server/src', 'tamar-server/scripts', 'scripts', 'e2e', 'docs', 'tests', 'tamar-server/tests', 'tamar-server/docs', '-g', '!system-e2e/**', '-g', '!e2e/system-e2e/**']).split(/\r?\n/)
+    return command('rg', ['--files', '--hidden', 'tamar-front/src', 'tamar-server/src', 'tamar-server/scripts', 'scripts', 'e2e', 'docs', 'tests', 'tamar-server/tests', 'tamar-server/docs', '-g', '!system-e2e/**', '-g', '!e2e/system-e2e/**']).split(/\r?\n/)
         .map(file => file.replaceAll('\\', '/')).filter(file => !file.startsWith('e2e/system-e2e/'))
-        .concat(['package.json', 'package-lock.json', 'tamar-server/package.json', 'tamar-server/package-lock.json', 'vite.config.js', 'tailwind.config.js', 'postcss.config.js'].filter(file => fs.existsSync(file))).sort();
+        .concat(['package.json', 'package-lock.json', 'tamar-server/package.json', 'tamar-server/package-lock.json', 'tamar-front/vite.config.js', 'tamar-front/tailwind.config.js', 'tamar-front/postcss.config.js'].filter(file => fs.existsSync(file))).sort();
 }
 if (process.argv[2] === 'init') {
     if (fs.existsSync(pointer)) throw Error('Audit run already exists; resume it instead of replacing evidence.');

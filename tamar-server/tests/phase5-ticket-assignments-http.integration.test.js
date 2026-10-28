@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
 const createApp = require('../src/app.js');
-const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const { ROLES, SCOPE_TYPES } = require('../src/shared/auth/policy/constants.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const { clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
 const { createTestConfig, createVerifier, initializeAuthKeys, signToken } = require('./helpers/authFixture.js');
 
@@ -70,7 +70,7 @@ const createFixture = async (actorRole = ROLES.ROOM_MANAGER) => {
     const create = await requestJson('/api/tickets', {
         token: actor.token,
         method: 'POST',
-        body: { roomId: String(room._id), subject: 'Assignment HTTP ticket', description: 'HTTP assignment flow', priority: 'MEDIUM' }
+        body: { roomId: String(room._id), subject: 'Assignment HTTP ticket', description: 'HTTP assignment flow', priority: 'MEDIUM', fieldValues: require('./helpers/ticketCustomerFields.js')() }
     });
     return { graph, actor, target, ticket: create.body.data };
 };
@@ -186,7 +186,7 @@ test('bulk ADD commits all ticket results and stale bulk request rolls back atom
     const data = await createFixture();
     const second = await requestJson('/api/tickets', {
         token: data.actor.token, method: 'POST',
-        body: { roomId: String(data.graph.room._id), subject: 'Second HTTP ticket', description: 'Bulk assignment', priority: 'LOW' }
+        body: { roomId: String(data.graph.room._id), subject: 'Second HTTP ticket', description: 'Bulk assignment', priority: 'LOW', fieldValues: require('./helpers/ticketCustomerFields.js')() }
     });
     const tickets = [data.ticket, second.body.data].map((ticket) => ({ ticketId: ticket.id, expectedVersion: 1 }));
     const added = await requestJson('/api/tickets/bulk/assignees', {

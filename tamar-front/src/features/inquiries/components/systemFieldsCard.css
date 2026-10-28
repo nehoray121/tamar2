@@ -1,0 +1,27 @@
+/* Keep complete field groups and a usable description when the desktop card
+   has less height than its contents. Narrow layouts retain the form's scroll. */
+.system-fields-card .system-fields-card__body > * {
+  flex-shrink: 0;
+}
+
+.system-fields-card .system-fields-card__description {
+  flex: 1 0 auto;
+}
+
+.system-fields-card .system-fields-card__description textarea {
+  min-block-size: 8rem;
+  flex: 1 0 auto;
+}
+
+@media (min-width: 901px) {
+  .system-fields-card .system-fields-card__body {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+}
+
+/* The portal keeps its existing single scrolling menu even in short windows. */
+.system-fields-template-menu.inquiry-menu-surface {
+  max-width: calc(100vw - 32px);
+  max-height: min(320px, calc(100dvh - 32px));
+}

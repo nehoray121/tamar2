@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises');
 const mongoose = require('mongoose');
-const PersonalNumberService = require('../src/auth/PersonalNumberService.js');
-const { runPersonalNumberMigration } = require('../migrations/personalNumberMigration.js');
+const PersonalNumberService = require('../src/shared/auth/PersonalNumberService.js');
+const { runPersonalNumberMigration } = require('../src/infrastructure/database/migrations/personalNumberMigration.js');
 
 const option = (args, name) => args.find((value) => value.startsWith(`--${name}=`))?.slice(name.length + 3);
 const fail = (code) => Object.assign(new Error('Invalid migration configuration'), { code });

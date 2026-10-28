@@ -408,7 +408,7 @@ async function verify(root, { read = (rel) => fs.readFileSync(path.join(root, ..
         assert.equal(toTransferDto(transferRecord()).acceptedBy, null);
     });
     test('automatic history has a visible label while ordinary history label is preserved', () => {
-        const text = read('src/pages/TicketListPage/TicketModal.jsx');
+        const text = read('tamar-front/src/pages/TicketListPage/TicketModal.jsx');
         assert.match(text, /entry\.metadata\?\.acceptanceMode === 'AUTOMATIC'/);
         assert.match(text, /העברת הפנייה התקבלה אוטומטית/);
         assert.match(text, /TICKET_TRANSFER_ACCEPTED: 'העברת הפנייה התקבלה'/);

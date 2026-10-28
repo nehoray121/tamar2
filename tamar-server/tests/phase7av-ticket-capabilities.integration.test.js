@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
-const OrganizationMembership = require('../src/models/OrganizationMembership.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const OrganizationMembership = require('../src/modules/memberships/models/OrganizationMembership.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const {
     clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase
 } = require('./helpers/testDatabase.js');

@@ -127,7 +127,7 @@
 
 לא נמצאו מערכי fallback, הגדרות שדה במסד, כללי validation או ענפי בניית payload נוספים המיועדים לשני המזהים. בניית payload של פנייה כבר התבססה על שדות אמיתיים; היא אומתה מחדש ולא הוחלפה. לא הוסר רנדרר שדות כללי, מנגנון תלות או פריסה.
 
-חיפוש ב־`src`, ב־`tamar-server/src`, בסקריפטים ובבדיקות מצא לאחר התיקון את המזהים/התוויות רק בבדיקות השליליות החדשות ובתרחיש שמזריק טיוטה ישנה בכוונה. ההפניות האלה נשארו כדי למנוע חזרה של התקלה. אין הפניה בייצור לאחד משני המזהים או התוויות; גיבויי שחזור, דוח זה וראיות היסטוריות נשמרו.
+חיפוש ב־`tamar-front/src`, ב־`tamar-server/src`, בסקריפטים ובבדיקות מצא לאחר התיקון את המזהים/התוויות רק בבדיקות השליליות החדשות ובתרחיש שמזריק טיוטה ישנה בכוונה. ההפניות האלה נשארו כדי למנוע חזרה של התקלה. אין הפניה בייצור לאחד משני המזהים או התוויות; גיבויי שחזור, דוח זה וראיות היסטוריות נשמרו.
 
 נבדק בדפדפן חדר A,B בלבד. הוזרקו שני מפתחות הדמה לטיוטה שמורה, בוצע רענון, הערכים האמיתיים נשמרו ומפתחות הדמה נעלמו. פנייה `6ac21f6166bed71807a93973` פורסמה בהצלחה. קבוצת מפתחות `fieldValues` בבקשה, ב־GET הטרי וב־Mongo הייתה זהה: `customerId`, `customerName`, `phone`, `treatment`, `location` ושני מזהי השדות האמיתיים. דחיפות ותיאור נשארו במאפייני הפנייה הקבועים. [ראיית השליחה והטיוטה](../artifacts/room-creation-field-contract/20261004T094005012Z/assertions/FAKE-ROOM-FIELDS-05-6ac21f5766bed71807a93970.json).
 
@@ -140,16 +140,16 @@
 | `tamar-server/src/services/settings/defaultRoomSettings.js` | אתחול שדות, מקטעים ועמודות לריק; הסרת רשימת 13 ההגדרות |
 | `tamar-server/src/services/organization/RoomFieldCopyService.js` | שמירת תצורת שדות נבחרים, רוחב ונראות; הגנה על מזהים קבועים/היסטוריים והעתקה על בסיס ריק |
 | `tamar-server/src/services/organization/OrganizationHierarchyMutationService.js` | הפרדה בין `undefined` לקלט לא תקין במקום `fieldCopies || []`; הסרת import שאינו נחוץ |
-| `src/features/settings/constants/settingsDefaults.js` | ברירת מחדל ריקה; מטא־נתוני רשומות ישנות תחת `legacyInquiryFields` |
-| `src/features/settings/services/settingsRepository.js` | שמירת מערכים ריקים, הסרת הזרקת תיאור, כשל מפורש בטעינה/מערך לא תקין |
-| `src/pages/SettingsPage/SettingsPage.jsx` | שש החלפות של fallback לפי אורך ל־`??` בלבד |
-| `src/pages/HierarchyPage/RoomFieldCopyPicker.jsx` | הסבר הפקדים הקבועים וניתוק מפורש גם מאב מוגן |
-| `src/features/superAdmin/components/OrganizationTab.jsx` | העברת `fieldCopies` ו־`requestId` |
-| `src/features/inquiries/components/RoomFieldsCard.jsx` | הסרת שני פקדי הדמה והקבועים שלהם בלבד |
-| `src/features/inquiries/hooks/useInquiryForm.js` | הסרת ערכי הדמה וחיבור שחזור טיוטה מוגבל לפקדים קיימים |
-| `src/features/inquiries/domain/inquiryDraftValues.js` — חדש | פונקציית שחזור טיוטה לפי מפתחות הטופס הנוכחי |
-| `src/features/inquiries/layout/inquiryDetailLayout.js` — חדש | מודל תצוגה לשדות הקבועים בפרטי פנייה, בלי כתיבה להגדרות |
-| `src/pages/TicketListPage/TicketModal.jsx` | שימוש במודל התצוגה הקבוע והעברת עריכת דחיפות למאפיין הקבוע שלה |
+| `tamar-front/src/features/settings/constants/settingsDefaults.js` | ברירת מחדל ריקה; מטא־נתוני רשומות ישנות תחת `legacyInquiryFields` |
+| `tamar-front/src/features/settings/services/settingsRepository.js` | שמירת מערכים ריקים, הסרת הזרקת תיאור, כשל מפורש בטעינה/מערך לא תקין |
+| `tamar-front/src/pages/SettingsPage/SettingsPage.jsx` | שש החלפות של fallback לפי אורך ל־`??` בלבד |
+| `tamar-front/src/pages/HierarchyPage/RoomFieldCopyPicker.jsx` | הסבר הפקדים הקבועים וניתוק מפורש גם מאב מוגן |
+| `tamar-front/src/features/superAdmin/components/OrganizationTab.jsx` | העברת `fieldCopies` ו־`requestId` |
+| `tamar-front/src/features/inquiries/components/RoomFieldsCard.jsx` | הסרת שני פקדי הדמה והקבועים שלהם בלבד |
+| `tamar-front/src/features/inquiries/hooks/useInquiryForm.js` | הסרת ערכי הדמה וחיבור שחזור טיוטה מוגבל לפקדים קיימים |
+| `tamar-front/src/features/inquiries/domain/inquiryDraftValues.js` — חדש | פונקציית שחזור טיוטה לפי מפתחות הטופס הנוכחי |
+| `tamar-front/src/features/inquiries/layout/inquiryDetailLayout.js` — חדש | מודל תצוגה לשדות הקבועים בפרטי פנייה, בלי כתיבה להגדרות |
+| `tamar-front/src/pages/TicketListPage/TicketModal.jsx` | שימוש במודל התצוגה הקבוע והעברת עריכת דחיפות למאפיין הקבוע שלה |
 
 קובץ התיעוד `tamar-server/docs/room-field-copy.md` עודכן, ונוסף דוח זה. [תיקון הייצור המיוחס למשימה](../artifacts/room-creation-field-contract/20261004T094005012Z/OWN-PRODUCTION-CHANGES.patch) מבוסס על snapshots מתחילת העבודה, ולא על HEAD הישן. [המניפסט הסופי](../artifacts/room-creation-field-contract/20261004T094005012Z/final-review.json) כולל SHA-256; כל 13 הקבצים זהים לגרסה שנבדקה.
 
@@ -160,14 +160,14 @@
 | `tamar-server/tests/room-creation-field-contract.unit.test.cjs` — חדש | 8 בדיקות: ריק, אחד, B,D, תצורה, תלות, ניתוק, קלט לא תקין, מזהים מוגנים ועצמאות אובייקטים |
 | `tamar-server/tests/room-field-copy.unit.test.cjs` | ציפייה לריק ללא בחירה; fixture מפורש של שדה מוגן |
 | `tamar-server/tests/organization-hierarchy-http.integration.test.js` | שוויון קבוצה מדויק; חסר/ריק/קלט לא תקין; כשל לאחר insert, rollback וניסיון חוזר |
-| `src/features/settings/__tests__/roomCreationFieldContract.test.js` — חדש | 6 בדיקות: ריק, קלט לא תקין, קבוצה מדויקת, שמירת רשומות ישנות ותצוגת מערכת נפרדת |
-| `src/features/settings/__tests__/fieldEditorDraft.test.js` | fixture היסטורי מפורש במקום תלות בברירות מחדל חדשות |
-| `src/features/inquiries/__tests__/fieldInputAudit.test.js` | fixture היסטורי מפורש לבדיקת עריכה ושדות ישנים |
-| `src/features/inquiries/__tests__/fakeRoomFields.test.js` — חדש | 5 בדיקות: ריק/אחד/כמה, שחזור טיוטה וסריקת הפניות ייצור |
-| `tests/settings-dashboard-ui.v1.test.cjs` | fixture היסטורי מפורש; לא הוחלשו אסרטציות כדי להסתיר כשל |
+| `tamar-front/src/features/settings/__tests__/roomCreationFieldContract.test.js` — חדש | 6 בדיקות: ריק, קלט לא תקין, קבוצה מדויקת, שמירת רשומות ישנות ותצוגת מערכת נפרדת |
+| `tamar-front/src/features/settings/__tests__/fieldEditorDraft.test.js` | fixture היסטורי מפורש במקום תלות בברירות מחדל חדשות |
+| `tamar-front/src/features/inquiries/__tests__/fieldInputAudit.test.js` | fixture היסטורי מפורש לבדיקת עריכה ושדות ישנים |
+| `tamar-front/src/features/inquiries/__tests__/fakeRoomFields.test.js` — חדש | 5 בדיקות: ריק/אחד/כמה, שחזור טיוטה וסריקת הפניות ייצור |
+| `tamar-front/tests/settings-dashboard-ui.v1.test.cjs` | fixture היסטורי מפורש; לא הוחלשו אסרטציות כדי להסתיר כשל |
 | `e2e/room-creation-field-contract/creation.spec.cjs` — חדש | 10 תרחישי Chrome אמיתיים עם בקשות API וקריאות Mongo |
 
-תשתית הבדיקה החדשה נמצאת באותה תיקיית E2E: `runtime.cjs`, `helpers.cjs`, `audit.config.cjs`, `run.cjs`, `vite.config.js` ו־`README.md`. היא נשענת על מנגנון הרצה ובעלות תהליכים הקיים, מפעילה רק תהליכים מבודדים שלה ושומרת ראיות בתיקייה חדשה בכל הפעלה.
+תשתית הבדיקה החדשה נמצאת באותה תיקיית E2E: `runtime.cjs`, `helpers.cjs`, `audit.config.cjs`, `run.cjs`, `tamar-front/vite.config.js` ו־`README.md`. היא נשענת על מנגנון הרצה ובעלות תהליכים הקיים, מפעילה רק תהליכים מבודדים שלה ושומרת ראיות בתיקייה חדשה בכל הפעלה.
 
 | דרישת רגרסיה | ראיה |
 |---|---|

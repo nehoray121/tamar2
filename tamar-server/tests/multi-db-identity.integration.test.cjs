@@ -3,19 +3,19 @@ const { before, beforeEach, after, test } = require('node:test');
 const mongoose = require('mongoose');
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
 const { createTestConfig } = require('./helpers/authFixture.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
-const { withDatabaseContext, withActorDatabaseContext, provisionEnvironment } = require('../src/persistence/modelFactory.js');
-const { environmentDatabaseName } = require('../src/persistence/topology.js');
-const User = require('../src/models/User.js');
-const Membership = require('../src/models/OrganizationMembership.js');
-const System = require('../src/models/System.js');
-const SubEnvironment = require('../src/models/SubEnvironment.js');
-const Room = require('../src/models/Room.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
+const { withDatabaseContext, withActorDatabaseContext, provisionEnvironment } = require('../src/infrastructure/database/modelFactory.js');
+const { environmentDatabaseName } = require('../src/infrastructure/database/topology.js');
+const User = require('../src/modules/users/models/User.js');
+const Membership = require('../src/modules/memberships/models/OrganizationMembership.js');
+const System = require('../src/modules/organization/models/System.js');
+const SubEnvironment = require('../src/modules/organization/models/SubEnvironment.js');
+const Room = require('../src/modules/organization/models/Room.js');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
 const TicketHistory = require('../src/modules/tickets/models/TicketHistory.js');
 const AssignmentRepository = require('../src/modules/tickets/repositories/TicketAssignmentRepository.js');
-const UserDeletionService = require('../src/services/users/UserDeletionService.js');
-const { assertIdentitySessionCurrent } = require('../src/auth/DeletedIdentityRevocation.js');
+const UserDeletionService = require('../src/modules/users/services/UserDeletionService.js');
+const { assertIdentitySessionCurrent } = require('../src/shared/auth/DeletedIdentityRevocation.js');
 
 before(connectTestDatabase);
 beforeEach(clearTestCollections);
@@ -89,10 +89,11 @@ test('one canonical String user spans environments while central collections and
     const names = async (database) => (await client.db(database).listCollections({}, { nameOnly: true }).toArray())
         .map((row) => row.name).filter((name) => !name.startsWith('system.')).sort();
     assert.deepEqual(await names('tamar_users'), ['accessRequests', 'memberships', 'userLifecycle', 'users']);
-    assert.deepEqual(await names('tamar_management'), ['auditEvents', 'organizationRegistry', 'runtime', 'ticketDirectory']);
+    assert.deepEqual(await names('tamar_management'), ['auditEvents', 'intakeDirectory', 'integrationClients', 'operationsReportReceipts', 'operationsReports', 'organizationRegistry', 'runtime', 'ticketDirectory']);
     for (const branch of f.branches) {
         const database = branch.environment.databaseName;
-        assert.equal((await names(database)).length, 9);
+        assert.deepEqual(await names(database), ['boardCategories', 'events', 'intakeCategories', 'intakeRequests', 'integrationTicketLinks', 'itziRouting',
+            'operationsActivity', 'operationsSessions', 'operationsViews', 'organizationNodes', 'runtime', 'settings', 'slaPolicies', 'ticketMessages', 'tickets', 'userBoardState']);
         assert.equal(await client.db(database).collection('organizationNodes').countDocuments({ recordKind: 'ROOM' }), 1);
     }
     const access = await f.services.scopeResolver.resolveEffectiveAccess(f.target._id);

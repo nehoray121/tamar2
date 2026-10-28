@@ -19,6 +19,7 @@ function descendants(rows, rootPid) {
     return found;
 }
 async function captureOwnedTree(child, { timeoutMs = 6000 } = {}) {
+    if (process.platform === 'linux') return require('./linux-owned-processes.cjs').captureLinuxTree(child, { timeoutMs });
     if (process.platform !== 'win32') return { supported: false, reason: 'Only the live child handle is stopped on this host', processes: [] };
     if (child.exitCode !== null || child.signalCode !== null) return { supported: true, processes: [], reason: 'Root already exited; descendant discovery refused' };
     const raw = await powershell("@(Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ pid=[int]$_.ProcessId; parentPid=[int]$_.ParentProcessId; createdAt=$_.CreationDate.ToUniversalTime().ToString('o') } }) | ConvertTo-Json -Compress", timeoutMs);
@@ -29,6 +30,7 @@ async function captureOwnedTree(child, { timeoutMs = 6000 } = {}) {
     return { supported: true, verifiedAt: new Date().toISOString(), rootPid: child.pid, rootStartedAt: new Date(child._tamarOwnedStartMs).toISOString(), processes: tree };
 }
 async function stopVerifiedDescendants(snapshot, { timeoutMs = 6000 } = {}) {
+    if (snapshot.platform === 'linux') return require('./linux-owned-processes.cjs').stopLinuxDescendants(snapshot, { timeoutMs });
     const targets = snapshot.processes.filter(row => row.depth > 0).sort((a, b) => b.depth - a.depth);
     if (!targets.length) return [];
     const serialized = Buffer.from(JSON.stringify(targets), 'utf8').toString('base64');

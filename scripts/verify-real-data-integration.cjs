@@ -3,7 +3,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const sourceRoots = [
-    path.join(root, 'src'),
+    path.join(root, 'tamar-front/src'),
     path.join(root, 'tamar-server', 'src')
 ];
 const requiredDocs = [
@@ -16,46 +16,56 @@ const requiredDocumentationMarkers = new Map([
 ]);
 // Draft persistence retains one store: async load plus synchronous teardown commit.
 const expectedBrowserStorageCounts = new Map([
-    ['src/features/auth/local/localDevelopmentAuth.js', 3],
-    ['src/features/dashboard/utils/dashboard.utils.js', 2],
-    ['src/features/dashboard/utils/dashboardDrilldown.js', 7],
-    ['src/features/inquiries/services/inquiryDraftRepository.js', 5],
-    ['src/features/theme/ThemeContext.jsx', 2],
-    ['src/store/session.store.js', 3]
+    ['tamar-front/src/features/auth/local/localDevelopmentAuth.js', 3],
+    ['tamar-front/src/features/dashboard/utils/dashboard.utils.js', 2],
+    ['tamar-front/src/features/dashboard/utils/dashboardDrilldown.js', 7],
+    ['tamar-front/src/features/inquiries/services/inquiryDraftRepository.js', 5],
+    ['tamar-front/src/features/theme/ThemeContext.jsx', 2],
+    ['tamar-front/src/store/session.store.js', 3]
 ]);
 const expectedDateNowCounts = new Map([
+    // Validate signed token issue time; never synthesize business identifiers.
+    ['tamar-server/src/shared/auth/AccessTokenVerifier.js', 1],
+    // Signed external person's issued-at and expiry bounds, including presence
+    // reconciliation; never requester/ticket identity or fabricated activity.
+    ['tamar-server/src/modules/itzi/ExternalUserIdentityVerifier.js', 2],
+    // Schedule an authorized server-count refresh at its lease expiry; the
+    // browser does not manufacture counts or business timestamps.
+    ['tamar-front/src/features/itzi/operations/OperationsActivity.jsx', 1],
+    // Credential-scoped request rate window; never source timestamps or IDs.
+    ['tamar-server/src/modules/itzi/ItziService.js', 1],
     // Permanent-deletion confirmation expiry only; never account identity.
-    ['tamar-server/src/services/users/UserDeletionService.js', 2],
+    ['tamar-server/src/modules/users/services/UserDeletionService.js', 2],
     // Signed manager recommendation expiry only; never synthetic ticket identity.
     ['tamar-server/src/modules/tickets/services/CreationAssignmentService.js', 2],
-    ['src/features/dashboard/utils/dashboardDrilldown.js', 3],
-    ['src/features/inquiries/services/draftAutosaver.js', 1],
-    ['src/features/inquiries/services/inquiryDraftRepository.js', 2],
-    ['src/features/notifications/notificationBus.js', 2],
-    ['src/pages/DashboardPage/DashboardPage.jsx', 1],
+    ['tamar-front/src/features/dashboard/utils/dashboardDrilldown.js', 3],
+    ['tamar-front/src/features/inquiries/services/draftAutosaver.js', 1],
+    ['tamar-front/src/features/inquiries/services/inquiryDraftRepository.js', 2],
+    ['tamar-front/src/features/notifications/notificationBus.js', 2],
+    ['tamar-front/src/pages/DashboardPage/DashboardPage.jsx', 1],
     ['tamar-server/src/modules/sla/SlaService.js', 5],
     // Existing cycle budgets plus independent Environment cadence scheduling.
     ['tamar-server/src/modules/sla/SlaWorker.js', 6],
     // Migration lease renewal/checkpoint expiry; never business identity/data.
-    ['tamar-server/src/persistence/migration/engine.js', 2],
+    ['tamar-server/src/infrastructure/database/migrations/engine.js', 2],
     ['tamar-server/src/modules/tickets/services/TicketService.js', 1],
-    ['tamar-server/src/services/accessRequests/IdentityRequestThrottle.js', 1],
-    ['tamar-server/src/socket/initializeSocket.js', 1]
+    ['tamar-server/src/modules/accessRequests/services/IdentityRequestThrottle.js', 1],
+    ['tamar-server/src/infrastructure/socket/initializeSocket.js', 1]
 ]);
 const expectedMathRandomCounts = new Map([
-    ['src/features/dashboard/utils/dashboardDrilldown.js', 1],
-    ['src/features/notifications/notificationBus.js', 1]
+    ['tamar-front/src/features/dashboard/utils/dashboardDrilldown.js', 1],
+    ['tamar-front/src/features/notifications/notificationBus.js', 1]
 ]);
 const forbiddenFiles = [
-    'src/features/dashboard/data/dashboard.mock.js',
-    'src/features/users/data/mockUserManagementData.js',
-    'src/features/users/data/mockUserDirectory.js',
-    'src/features/tickets/data/tickets.mock.js',
-    'src/features/tickets/data/mockRoomUsers.js',
-    'src/features/tickets/data/mockInquiryOrganizationData.js',
-    'src/features/tickets/services/legacyMyTasksService.js',
-    'src/features/tickets/services/inquiryOrganizationService.js',
-    'src/features/rooms/data/roomHierarchy.mock.js'
+    'tamar-front/src/features/dashboard/data/dashboard.mock.js',
+    'tamar-front/src/features/users/data/mockUserManagementData.js',
+    'tamar-front/src/features/users/data/mockUserDirectory.js',
+    'tamar-front/src/features/tickets/data/tickets.mock.js',
+    'tamar-front/src/features/tickets/data/mockRoomUsers.js',
+    'tamar-front/src/features/tickets/data/mockInquiryOrganizationData.js',
+    'tamar-front/src/features/tickets/services/legacyMyTasksService.js',
+    'tamar-front/src/features/tickets/services/inquiryOrganizationService.js',
+    'tamar-front/src/features/rooms/data/roomHierarchy.mock.js'
 ];
 
 const normalize = (value) => value.split(path.sep).join('/');

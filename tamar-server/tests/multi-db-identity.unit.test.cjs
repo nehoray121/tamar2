@@ -1,13 +1,13 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { sessionReads } = require('../src/services/authorization/sessionReads.js');
-const AuthenticatedIdentityService = require('../src/auth/AuthenticatedIdentityService.js');
+const { sessionReads } = require('../src/infrastructure/database/sessionReads.js');
+const AuthenticatedIdentityService = require('../src/shared/auth/AuthenticatedIdentityService.js');
 const { loadLocalAuthConfig } = require('../scripts/local-auth/config.js');
-const { centralAuditRecord, appendCentralAudit } = require('../src/services/authorization/centralAudit.js');
+const { centralAuditRecord, appendCentralAudit } = require('../src/shared/auth/authorization/centralAudit.js');
 const mongoose = require('mongoose');
-const UserLifecycleLock = require('../src/models/UserLifecycleLock.js');
-const { withUserLifecycleTransaction } = require('../src/services/users/UserLifecycleService.js');
-const { withActorDatabaseContext, getDatabaseContext } = require('../src/persistence/modelFactory.js');
+const UserLifecycleLock = require('../src/modules/users/models/UserLifecycleLock.js');
+const { withUserLifecycleTransaction } = require('../src/modules/users/services/UserLifecycleService.js');
+const { withActorDatabaseContext, getDatabaseContext } = require('../src/infrastructure/database/modelFactory.js');
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
 test('transactional reads start one at a time and preserve ordered results', async () => {

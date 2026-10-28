@@ -66,8 +66,8 @@ test.beforeAll(async () => {
     });
     await waitForOutput(orchestrator, '"event":"dev-tamar.ready"');
     await waitForHttp(FRONTEND_URL);
-    const viteCli = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
-    productionVite = await start(process.execPath, [viteCli, '--host', '127.0.0.1', '--port', String(PRODUCTION_LIKE_PORT), '--strictPort'], {
+    const viteCli = path.join(ROOT, 'tamar-front/node_modules', 'vite', 'bin', 'vite.js');
+    productionVite = await start(process.execPath, [viteCli, path.join(ROOT, 'tamar-front'), '--host', '127.0.0.1', '--port', String(PRODUCTION_LIKE_PORT), '--strictPort'], {
         env: { ...process.env, VITE_API_PROXY_TARGET: `http://127.0.0.1:${BACKEND_PORT}` }
     });
     await waitForHttp(PRODUCTION_LIKE_URL);

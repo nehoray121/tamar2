@@ -1,0 +1,14 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{EventEmitter}=require('node:events');
+// Pure launch-boundary regressions. No real browser, service, database or socket is started.
+function fixture(name,{rejectRuntime=false}={}){
+ const file=path.resolve(__dirname,'../e2e/customer-email-notifications',name),calls=[],launched=Error('STOP_AT_BROWSER_LAUNCH'),runtimeError=Error('REJECT_EXPLICIT_RUNTIME'),stream={end(){},write(){}};
+ const child=new EventEmitter();Object.assign(child,{exitCode:null,signalCode:null,stdout:{pipe(){}},stderr:{pipe(){}},kill(){this.exitCode=0;this.emit('exit',0)}});
+ const mocks={'node:fs':{createWriteStream:()=>stream,existsSync:()=>true},'node:net':{createServer:()=>({listen(_port,_host,callback){calls.push({kind:'port'});callback()},address:()=>({port:49999}),close:callback=>callback?.()})},'node:child_process':{spawn(executable,args,options){calls.push({kind:'spawn',executable,args,options});return child}},'@playwright/test':{chromium:{async launch(options){calls.push({kind:'browser',options});throw launched}},expect:()=>{throw Error('UI assertions must not execute in this pure boundary test')}},'../system-e2e-remediation/runtime-executables.cjs':{prepareRuntimeExecutables(){calls.push({kind:'runtime'});if(rejectRuntime)throw runtimeError;return{frontend:{executable:'/owned/node24'}}}}};
+ const module={exports:{}};vm.runInNewContext(fs.readFileSync(file,'utf8'),{module,exports:module.exports,require:id=>Object.hasOwn(mocks,id)?mocks[id]:require(id),__dirname:path.dirname(file),process:{pid:4242,execPath:'/owned/node20',env:{}},fetch:async()=>({ok:true}),URL,AbortSignal,setTimeout,clearTimeout,console},{filename:file,timeout:1000});
+ const run=()=>Object.values(module.exports)[0]({config:{clientOrigins:[]},worker:{start(){},async stop(){}},capture:{},a:{},baseUrl:'http://127.0.0.1:49998',output:'/owned/output',request(){},jobs(){},evidence(){}});return{run,calls,launched,runtimeError};
+}
+for(const name of ['browser.cjs','review-unknown-browser.cjs']){
+ test(name+' uses the verified frontend runtime and enables the real browser sandbox',async()=>{const f=fixture(name);await assert.rejects(f.run(),error=>error===f.launched);const command=f.calls.find(x=>x.kind==='spawn'),browser=f.calls.find(x=>x.kind==='browser');assert.equal(command.executable,'/owned/node24');assert.equal(command.args[1],'preview');assert.equal(command.options.env.VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN,'false');assert.equal(browser.options.channel,'chrome');assert.equal(browser.options.chromiumSandbox,true);assert.equal(browser.options.headless,true)});
+ test(name+' rejects an invalid explicit runtime before allocating a port or child',async()=>{const f=fixture(name,{rejectRuntime:true});await assert.rejects(f.run(),error=>error===f.runtimeError);assert.deepEqual(f.calls.map(x=>x.kind),['runtime'])});
+}

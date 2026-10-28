@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const createErrorHandler = require('../src/middleware/errorHandler.js');
+const createErrorHandler = require('../src/shared/middleware/errorHandler.js');
 
 test('database identity values never reach HTTP error logs in development or production', () => {
     for (const nodeEnv of ['development', 'test', 'production']) {

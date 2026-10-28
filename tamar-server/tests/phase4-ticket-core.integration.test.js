@@ -2,12 +2,12 @@ const syntheticPersonalNumber = require('./helpers/syntheticPersonalNumber.js');
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
 const mongoose = require('mongoose');
-const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
-const OrganizationMembership = require('../src/models/OrganizationMembership.js');
+const { ROLES, SCOPE_TYPES } = require('../src/shared/auth/policy/constants.js');
+const OrganizationMembership = require('../src/modules/memberships/models/OrganizationMembership.js');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
 const TicketHistory = require('../src/modules/tickets/models/TicketHistory.js');
 const TicketSequence = require('../src/modules/tickets/models/TicketSequence.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const { clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
@@ -65,8 +65,8 @@ const createTicket = (user, graph, overrides = {}) => services.tickets.ticketSer
     subject: 'Core ticket',
     description: 'Ticket description',
     priority: 'MEDIUM',
-    fieldValues: { source: 'integration' },
-    ...overrides
+    ...overrides,
+    fieldValues: require('./helpers/ticketCustomerFields.js')({ source: 'integration', ...overrides.fieldValues })
 });
 
 before(async () => {

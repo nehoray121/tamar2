@@ -1,0 +1,34 @@
+'use strict';
+const assert = require('node:assert/strict');
+const { test, before, after, beforeEach } = require('node:test');
+const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
+const { application, createFixture, request, configure, ingest, detail, approval, id } = require('../../e2e/itzi/fixture.cjs');
+const Ticket = require('../src/modules/tickets/models/Ticket.js');
+let runtime;
+const ok = (r, status = 200) => assert.equal(r.status, status, JSON.stringify(r.body));
+before(async () => { await connectTestDatabase(); runtime = await application(); });
+beforeEach(clearTestCollections);
+after(async () => { await new Promise(resolve => runtime.server.close(resolve)); await dropAndDisconnectTestDatabase(); });
+test('G02 G11: category rename/archive, counts and saved pins use real independent Intake state with CAS', async () => {
+    const f = await createFixture(runtime); ok(await configure(runtime, f));
+    const receipt = await ingest(runtime, f); ok(receipt, 201);
+    const board = `/api/itzi/rooms/${id(f.rooms[0])}`, token = f.users.manager.token;
+    const category = await request(runtime, board + '/categories', { token, method: 'POST', body: { name: 'קטגוריה ישנה', color: '#2563eb' } }); ok(category, 201);
+    const state = await request(runtime, board + '/items/' + receipt.body.intakeRequestId + '/state', { token, method: 'PATCH', headers: { 'If-Match': '"0"' }, body: { categoryId: category.data.id, isPinned: true } }); ok(state);
+    const changed = await request(runtime, board + '/categories/' + category.data.id, { token, method: 'PATCH', headers: { 'If-Match': `"${category.data.version}"` }, body: { name: 'קטגוריה חדשה' } }); ok(changed);
+    const stale = await request(runtime, board + '/categories/' + category.data.id, { token, method: 'PATCH', headers: { 'If-Match': `"${category.data.version}"` }, body: { name: 'שם מיושן' } }); assert.equal(stale.status, 409);
+    const listed = await request(runtime, board + '/items?categoryId=' + category.data.id, { token }); ok(listed); assert.equal(listed.data.pagination.totalItems, 1);
+    const archived = await request(runtime, board + '/categories/' + category.data.id + '/archive', { token, method: 'POST', headers: { 'If-Match': `"${changed.data.version}"` }, body: {} }); ok(archived);
+    const after = await request(runtime, board + '/items/' + receipt.body.intakeRequestId + '/state', { token }); ok(after);
+    assert.equal(after.data.category, null); assert.equal(after.data.isPinned, true);
+    const categories = await request(runtime, board + '/categories', { token }); ok(categories); assert.equal(categories.data.items.length, 0);
+    assert.equal(await Ticket.countDocuments({}), 0);
+});
+test('E05 G07: different authenticated human reviewers race to approve exactly one Ticket', async () => {
+    const f = await createFixture(runtime); ok(await configure(runtime, f));
+    const receipt = await ingest(runtime, f); ok(receipt, 201); const item = await detail(runtime, f, receipt.body); ok(item);
+    const results = await Promise.all([approval(runtime, f, item.data, {}, 'manager'), approval(runtime, f, item.data, {}, 'super')]);
+    assert.ok(results.every(r => [200, 409].includes(r.status))); assert.ok(results.some(r => r.status === 200));
+    const tickets = await Ticket.find({}).lean(); assert.equal(tickets.length, 1);
+    assert.ok([f.users.manager.id, f.users.super.id].includes(String(tickets[0].createdBy)));
+});

@@ -59,7 +59,7 @@ async function main() {
         const file = data.path.text.replaceAll('\\', '/').replace(/^\.\//, '');
         const text = data.lines.text.trim();
         let classification;
-        if (/^(src|tamar-server\/src)\//.test(file) && !/\.test\./.test(file)) classification = 'ACTIVE_RUNTIME_REQUIRES_REVIEW';
+        if (/^(tamar-front\/src|tamar-server\/src)\//.test(file) && !/\.test\./.test(file)) classification = 'ACTIVE_RUNTIME_REQUIRES_REVIEW';
         else if (/^\.tamar2?-backups\//.test(file)) classification = 'HISTORICAL_BACKUP_NOT_IMPORTED';
         else if (/\.md$|^docs\/|tamar-server\/docs\//.test(file)) classification = 'HISTORICAL_OR_CURRENT_DOCUMENTATION';
         else if (/migrations\//.test(file)) classification = 'EXPLICIT_MIGRATION_TOOLING';
@@ -74,7 +74,7 @@ async function main() {
     assert.equal(categories.UNCLASSIFIED_REQUIRES_REVIEW || 0, 0);
 
     const candidateDrift = candidate.files.filter(row => hash(path.join(candidate.path, row.path)) !== row.sha256).map(r => r.path);
-    const production = candidate.files.filter(r => /^(?:src\/|tamar-server\/(?:src|scripts|tests|migrations)\/|scripts\/|tests\/)|^(?:package|tamar-server\/package).*\.json$/.test(r.path));
+    const production = candidate.files.filter(r => /^(?:tamar-front\/src\/|tamar-server\/(?:src|scripts|tests|migrations)\/|scripts\/|tests\/)|^(?:package|tamar-server\/package).*\.json$/.test(r.path));
     const currentDrift = production.filter(row => !fs.existsSync(path.join(audit.root, row.path)) || hash(path.join(audit.root, row.path)) !== row.sha256).map(r => r.path);
     write('CANDIDATE-CONSISTENCY.json', { recordedAt: new Date().toISOString(), candidateId: candidate.candidateId, candidateFilesChecked: candidate.files.length, integratedSourceFilesChecked: production.length, candidateDrift, currentDrift });
     assert.deepEqual(candidateDrift, []); assert.deepEqual(currentDrift, []);

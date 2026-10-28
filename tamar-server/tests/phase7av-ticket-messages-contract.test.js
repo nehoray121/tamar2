@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { spawnSync } = require('node:child_process');
 
 const projectRoot = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(projectRoot, file), 'utf8');
@@ -52,7 +53,7 @@ test('Phase 7A OpenAPI documents the complete approved chat contract and exclusi
 });
 
 test('Message routes remain centralized, unique, ordered, and later-phase free', () => {
-    const routeDirectory = path.join(projectRoot, 'src', 'routes');
+    const routeDirectory = path.join(projectRoot, 'src', 'api', 'routes');
     const routeFiles = fs.readdirSync(routeDirectory).filter((name) => name.endsWith('.js'));
     const definitions = [];
     for (const file of routeFiles) {
@@ -64,15 +65,15 @@ test('Message routes remain centralized, unique, ordered, and later-phase free',
     assert.deepEqual(definitions, approvedRoutes.map((route) => ({
         file: 'ticketMessages.routes.js', route
     })));
-    const registry = read('src/routes/index.js');
+    const registry = read('src/api/routes/index.js');
     assert.ok(registry.lastIndexOf('createTicketMessageRoutes') < registry.lastIndexOf('createTicketTransferRoutes'));
-    const messageRoutes = read('src/routes/ticketMessages.routes.js');
+    const messageRoutes = read('src/api/routes/ticketMessages.routes.js');
     assert.doesNotMatch(messageRoutes, /attachment|upload|download|internal.?note|private.?message|hidden.?message/i);
 });
 
 test('OpenAPI route map and Express definitions are identical for Message endpoints', () => {
     const routeMap = read('docs/api-route-map.md');
-    const routeSource = read('src/routes/ticketMessages.routes.js');
+    const routeSource = read('src/api/routes/ticketMessages.routes.js');
     const actual = [...routeSource.matchAll(/router\.(get|post|patch|delete)\('([^']+)'/g)]
         .map((match) => `${match[1]} ${match[2]}`);
     assert.deepEqual(actual, approvedRoutes);
@@ -82,7 +83,7 @@ test('OpenAPI route map and Express definitions are identical for Message endpoi
     }
 });
 
-test('test database helper hard-fails outside an explicitly owned replica and preserves exact 4+4+9N topology', () => {
+test('test database helper hard-fails outside an explicitly owned replica and preserves exact current 4+8+16N topology', () => {
     const helper = read('tests/helpers/testDatabase.js');
     assert.match(helper, /const TEST_DATABASE_NAME = DATABASES\.management/);
     assert.match(helper, /process\.env\.NODE_ENV !== 'test'/);
@@ -92,34 +93,30 @@ test('test database helper hard-fails outside an explicitly owned replica and pr
     assert.match(helper, /const database = environment\.databaseName/);
     assert.match(helper, /!isEnvironmentDatabaseName\(database, environment\._id\)/);
     assert.doesNotMatch(helper, /const TEST_MONGODB_URI\s*=\s*process\.env\.TEST_MONGODB_URI\s*\|\|/);
-    const { assertTestIsolation, TEST_DATABASE_NAME } = require('./helpers/testDatabase.js');
-    const { DATABASES, COLLECTIONS } = require('../src/persistence/topology.js');
-    assert.equal(TEST_DATABASE_NAME, 'tamar_management');
+    const { DATABASES, COLLECTIONS } = require('../src/infrastructure/database/topology.js');
     assert.deepEqual(DATABASES, { users: 'tamar_users', management: 'tamar_management' });
     assert.deepEqual(COLLECTIONS.users, ['users', 'memberships', 'accessRequests', 'userLifecycle']);
-    assert.deepEqual(COLLECTIONS.management, ['organizationRegistry', 'ticketDirectory', 'runtime', 'auditEvents']);
-    assert.deepEqual(COLLECTIONS.environment, ['organizationNodes', 'settings', 'tickets', 'ticketMessages', 'events', 'boardCategories', 'userBoardState', 'slaPolicies', 'runtime']);
-    const originalEnvironment = process.env.NODE_ENV;
-    const originalUri = process.env.TEST_MONGODB_URI;
-    const originalOwnership = process.env.TAMAR_TEST_OWNERSHIP;
-    try {
-        process.env.NODE_ENV = 'production';
-        assert.throws(assertTestIsolation, /NODE_ENV=test/);
-        process.env.NODE_ENV = 'test';
-        delete process.env.TAMAR_TEST_OWNERSHIP;
-        assert.throws(assertTestIsolation, /TAMAR_TEST_OWNERSHIP/);
-    } finally {
-        for (const [key, value] of Object.entries({ NODE_ENV: originalEnvironment,
-            TEST_MONGODB_URI: originalUri, TAMAR_TEST_OWNERSHIP: originalOwnership })) {
-            if (value === undefined) delete process.env[key]; else process.env[key] = value;
-        }
+    assert.deepEqual(COLLECTIONS.management, ['organizationRegistry', 'ticketDirectory', 'runtime', 'auditEvents', 'integrationClients', 'intakeDirectory', 'operationsReports', 'operationsReportReceipts']);
+    assert.deepEqual(COLLECTIONS.environment, ['organizationNodes', 'settings', 'tickets', 'ticketMessages', 'events', 'boardCategories', 'userBoardState', 'slaPolicies', 'runtime', 'itziRouting', 'intakeRequests', 'integrationTicketLinks', 'intakeCategories', 'operationsViews', 'operationsSessions', 'operationsActivity']);
+    // The real helper intentionally checks ownership at import time. Test that
+    // boundary in fresh processes; never fabricate a replica owner just to load it.
+    for (const nodeEnv of ['production', 'test']) {
+        const env = { ...process.env, NODE_ENV: nodeEnv,
+            TEST_MONGODB_URI: 'mongodb://127.0.0.1:1/qa_unavailable?serverSelectionTimeoutMS=100' };
+        delete env.TAMAR_TEST_OWNERSHIP;
+        const result = spawnSync(process.execPath, ['-e', "require('./tests/helpers/testDatabase.js')"], {
+            cwd: projectRoot, env, encoding: 'utf8', timeout: 10000, windowsHide: true
+        });
+        assert.equal(result.error, undefined);
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /Tests require NODE_ENV=test, explicit TEST_MONGODB_URI and owned fresh-replica manifest TAMAR_TEST_OWNERSHIP/);
     }
 });
 
 test('Phase 7A-V scope contains no frontend integration', () => {
     const backendSources = [
-        'src/routes/ticketMessages.routes.js',
-        'src/modules/tickets/messages/controllers/TicketMessageController.js',
+        'src/api/routes/ticketMessages.routes.js',
+        'src/api/controllers/tickets/TicketMessageController.js',
         'src/modules/tickets/messages/repositories/TicketMessageRepository.js',
         'src/modules/tickets/messages/services/TicketMessageService.js',
         'src/modules/tickets/messages/services/TicketMessageQueryService.js',

@@ -2,7 +2,7 @@
 
 | # | Acceptance criterion | Implementation evidence | Executable evidence | Result |
 |---:|---|---|---|---|
-| 1 | Root cause identified rather than hidden | `src/store/session.store.js`, `src/features/rooms/services/runtimeOrganizationApi.js`, `src/features/tickets/boards/domain/inquiryRuntimeState.js` | `RTI-E2E-008` through `RTI-E2E-012` | PASS |
+| 1 | Root cause identified rather than hidden | `tamar-front/src/store/session.store.js`, `tamar-front/src/features/rooms/services/runtimeOrganizationApi.js`, `tamar-front/src/features/tickets/boards/domain/inquiryRuntimeState.js` | `RTI-E2E-008` through `RTI-E2E-012` | PASS |
 | 2 | Canonical Backend Room ObjectId | Runtime hierarchy normalizes the Backend `id` as both `id` and `backendId`; session accepts only hierarchy members | `RTI-E2E-008`, runtime integration unit tests | PASS |
 | 3 | No Production `VITE_TAMAR_ROOM_ID` truth | Board enablement derives only from the selected canonical Room | Architecture/static searches | PASS |
 | 4 | Missing authentication is not a Room error | Authentication state has higher precedence than organizational context | `RTI-E2E-010` | PASS |

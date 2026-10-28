@@ -1,13 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
+const { ROLES, SCOPE_TYPES } = require('../src/shared/auth/policy/constants.js');
 const {
     assertApprovedRoleNotHigher,
     assertRequestRoleScopeCompatibility,
     assertRoleScopeCompatibility
-} = require('../src/domain/access/validators.js');
-const ScopeResolver = require('../src/services/authorization/ScopeResolver.js');
-const AccessRequestApprovalPolicy = require('../src/services/accessRequests/AccessRequestApprovalPolicy.js');
+} = require('../src/shared/auth/policy/validators.js');
+const ScopeResolver = require('../src/shared/auth/authorization/ScopeResolver.js');
+const AccessRequestApprovalPolicy = require('../src/modules/accessRequests/services/AccessRequestApprovalPolicy.js');
 const { createHierarchyFixture, roomScope, subEnvironmentScope } = require('./helpers/hierarchyFixture.js');
 
 const makePolicyFixture = ({ actorRole, actorScope, actorActive = true }) => {

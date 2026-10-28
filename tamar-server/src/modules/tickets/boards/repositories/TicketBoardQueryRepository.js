@@ -1,8 +1,8 @@
 const mongoose = require('mongoose');
 const TicketBoardItemState = require('../models/TicketBoardItemState.js');
 const TicketBoardCategory = require('../models/TicketBoardCategory.js');
-const factory = require('../../../../persistence/modelFactory.js');
-const { comparator } = require('../../../../persistence/distributedAggregate.js');
+const factory = require('../../../../infrastructure/database/modelFactory.js');
+const { comparator } = require('../../../../infrastructure/database/distributedAggregate.js');
 require('../../models/Ticket.js');
 require('../../transfers/models/TicketTransfer.js');
 const BATCH_SIZE = 100;

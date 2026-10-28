@@ -6,16 +6,16 @@ const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const { before, after } = test;
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
-const factory = require('../src/persistence/modelFactory.js');
-const { COLLECTIONS, environmentDatabaseName } = require('../src/persistence/topology.js');
-const System = require('../src/models/System.js');
-const Environment = require('../src/models/Environment.js');
-const Sub = require('../src/models/SubEnvironment.js');
-const Room = require('../src/models/Room.js');
-const User = require('../src/models/User.js');
-const Membership = require('../src/models/OrganizationMembership.js');
+const factory = require('../src/infrastructure/database/modelFactory.js');
+const { COLLECTIONS, environmentDatabaseName } = require('../src/infrastructure/database/topology.js');
+const System = require('../src/modules/organization/models/System.js');
+const Environment = require('../src/modules/organization/models/Environment.js');
+const Sub = require('../src/modules/organization/models/SubEnvironment.js');
+const Room = require('../src/modules/organization/models/Room.js');
+const User = require('../src/modules/users/models/User.js');
+const Membership = require('../src/modules/memberships/models/OrganizationMembership.js');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
-const { withUserLifecycleTransaction } = require('../src/services/users/UserLifecycleService.js');
+const { withUserLifecycleTransaction } = require('../src/modules/users/services/UserLifecycleService.js');
 let fixture;
 const oid = () => new mongoose.Types.ObjectId();
 
@@ -43,7 +43,8 @@ before(async () => {
 });
 after(dropAndDisconnectTestDatabase);
 
-test('fresh provisioning creates exactly four/four/nine collections and identities remain plaintext strings', async () => {
+test('fresh provisioning creates the explicit 4/8/16 IT-Zi topology and identities remain plaintext strings', async () => {
+    assert.deepEqual(['users', 'management', 'environment'].map(scope => COLLECTIONS[scope].length), [4, 8, 16]);
     for (const scope of ['users', 'management']) {
         const collections = await factory.connectionFor(scope).db.listCollections({}, { nameOnly: true }).toArray();
         assert.deepEqual(collections.map(row => row.name).filter(name => !name.startsWith('system.')).sort(), [...COLLECTIONS[scope]].sort());

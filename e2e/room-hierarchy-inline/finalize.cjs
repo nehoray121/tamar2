@@ -1,6 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{spawnSync}=require('node:child_process');
-const run=JSON.parse(fs.readFileSync(path.join(__dirname,'active-run.json'))),css='src/features/inquiries/components/roomFieldsCard.css';
-const files=['src/styles.css',css,'src/features/inquiries/components/RoomFieldsCard.jsx','src/features/inquiries/components/RoomFieldSelect.jsx','src/features/inquiries/components/CheckboxGroup.jsx'];
+const run=JSON.parse(fs.readFileSync(path.join(__dirname,'active-run.json'))),css='tamar-front/src/features/inquiries/components/roomFieldsCard.css';
+const files=['tamar-front/src/styles.css',css,'tamar-front/src/features/inquiries/components/RoomFieldsCard.jsx','tamar-front/src/features/inquiries/components/RoomFieldSelect.jsx','tamar-front/src/features/inquiries/components/CheckboxGroup.jsx'];
 const hash=data=>crypto.createHash('sha256').update(data).digest('hex');
 const sources=files.map(file=>{const a=fs.readFileSync(path.join(run.output,'baseline',path.basename(file))),b=fs.readFileSync(file);return {file,before:hash(a),after:hash(b),unchanged:a.equals(b)};});
 fs.writeFileSync(path.join(run.output,'source-preservation.json'),JSON.stringify(sources,null,2));

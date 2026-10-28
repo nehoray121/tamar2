@@ -1,6 +1,8 @@
 const { test, expect, runtime, login, openUsers, api, withDb, scope, record, shot, ObjectId } = require('./helpers.cjs');
 
-const synthetic = { created: '009900103', requested: '009900102' };
+const { randomInt, randomUUID } = require('node:crypto');
+const freshNumber = () => '00' + String(randomInt(1000000, 9999999));
+const synthetic = { created: freshNumber(), requested: freshNumber() };
 const name = 'Synthetic plaintext acceptance';
 const profileName = `${name} updated`;
 async function chooseRoom(page, roomName = 'Room A') {
@@ -102,7 +104,11 @@ test('real UI creates, searches, edits, signs in and permanently deletes a canon
     await page.getByRole('button', { name: 'חפש', exact: true }).click();
     expect((await reloadedSearch).status()).toBe(200);
     await expect(page.getByRole('button', { name: 'ניהול משתמש', exact: true })).toHaveCount(0);
-    await new Promise(resolve => setTimeout(resolve, 1100));
+    const cutoffs = await withDb(db => db.collection('deletedUserIdentities').find({}, { projection: { revokedBefore: 1 } }).toArray());
+    const latestCutoff = Math.max(...cutoffs.map(row => new Date(row.revokedBefore).getTime()));
+    expect(Number.isFinite(latestCutoff)).toBe(true);
+    await expect.poll(() => Math.floor(Date.now() / 1000) * 1000, { timeout: 3000 }).toBeGreaterThan(latestCutoff);
+    record('USER-07-relogin-issued-after-revocation', { latestCutoff, observedAt: Date.now(), criterion: 'JWT second-granularity issued-at must exceed observed revocation cutoff' });
     await login(member, synthetic.created);
     expect((await api(member, '/api/auth/me')).data?.status).toBe('ACCESS_REQUIRED');
     expect(await withDb(db => db.collection('users').countDocuments({ personalNumber: synthetic.created }))).toBe(0);
@@ -114,10 +120,11 @@ test('real UI creates, searches, edits, signs in and permanently deletes a canon
 });
 
 test('real UI submits and approves an initial access request without keeping full identity in history', async ({ page, browser }) => {
+    const requestReason = `Synthetic plaintext access acceptance ${randomUUID()}`;
     await login(page, synthetic.requested);
     await expect(page.getByRole('button', { name: 'שליחת בקשה', exact: true })).toBeVisible();
     await page.getByRole('combobox', { name: 'חדר', exact: true }).selectOption({ label: 'Room A' });
-    await page.getByRole('textbox', { name: 'סיבת הבקשה (אופציונלי)', exact: true }).fill('Synthetic plaintext access acceptance');
+    await page.getByRole('textbox', { name: 'סיבת הבקשה (אופציונלי)', exact: true }).fill(requestReason);
     const requestResponse = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/access-requests');
     await page.getByRole('button', { name: 'שליחת בקשה', exact: true }).click();
     const response = await requestResponse; expect(response.status()).toBe(201);
@@ -129,7 +136,7 @@ test('real UI submits and approves an initial access request without keeping ful
     const context = await browser.newContext(); const admin = await context.newPage();
     await login(admin);
     await admin.getByRole('button', { name: 'ניהול בקשות גישה', exact: true }).click();
-    const article = admin.locator('article').filter({ hasText: 'Synthetic plaintext access acceptance' });
+    const article = admin.locator('article').filter({ hasText: requestReason });
     await expect(article).toBeVisible();
     const approvalResponse = admin.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/access-requests/${requested.id}/approve`);
     await article.getByRole('button', { name: 'אישור', exact: true }).click();

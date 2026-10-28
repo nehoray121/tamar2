@@ -4,13 +4,44 @@ Standalone Node.js backend for the Tamar React application.
 
 ## Current scope
 
-The server includes the Phase 1 runtime foundation, Phase 2A authorization model, Phase 3A canonical organization hierarchy, and Phase 2B organizational Access Token authentication plus authenticated Access Requests.
+The server includes verified identity, authorization, users and memberships, access requests, organization hierarchy, settings, tickets, assignments, transfers, chat, boards, analytics, SLA and customer notifications.
 
-Phase 2B uses verified bearer Access Tokens only. Tamar does not provide local passwords, a local login endpoint, a fake SSO provider, browser identity headers, or a token minting endpoint.
+The production API accepts verified bearer Access Tokens. Local development authentication is isolated in `scripts/local-auth`; its issuer, seed and reset entry points are excluded from production packages. SharePoint profile JSON is not authentication proof, and provider role/group claims do not grant Tamar permissions.
+
+## Source organization
+
+`src` has exactly five directories; `app.js` and `server.js` remain its entry-point files:
+
+```text
+src/
+  app.js
+  server.js
+  config/
+  api/
+    controllers/
+    routes/
+  modules/
+    users/ memberships/ accessRequests/ organization/ tickets/
+    settings/ sla/ analytics/ customerNotifications/
+  infrastructure/
+    database/
+      migrations/
+    socket/
+    bootstrap/
+  shared/
+    auth/ middleware/ errors/ validation/ contracts/ utils/
+```
+
+Controllers adapt HTTP requests and responses; routes register endpoints and ordered middleware. Business services, models and repositories live in their owning modules. Ticket board, message and transfer subdomains retain their existing boundaries. Shared authentication and authorization policy has one canonical implementation under `shared/auth`.
+
+Database connections, model routing, topology and transaction infrastructure live under `infrastructure/database`. The deferred model catalog preserves connection-specific registration and the existing 4/4/9 collection topology. `infrastructure/bootstrap/createServiceContainer.js` composes business services and HTTP controllers. `config/socket.js` supplies HTTP/socket CORS options; transport lifecycle and subscription authorization live in `infrastructure/socket`.
+
+The API process owns customer notifications and, by default, the SLA worker. Approved external SLA mode uses `scripts/sla-worker.js`; it does not change module ownership. The explicit local installation bootstrap and operator-only global administrator grant workflow are not normal startup actions.
 
 ## Prerequisites
 
-- Node.js 20 or newer.
+- Production backend: exactly Node.js 20.11.1 (fixed organizational runtime).
+- Frontend builds run independently on a modern runtime; see [deployment instructions](../docs/production-deployment.md).
 - npm.
 - MongoDB running as a Replica Set.
 - Approved organizational identity-provider metadata: issuer, audience, JWKS URI, claim names and asymmetric signing algorithms.
@@ -23,12 +54,19 @@ Copy .env.example to a local .env and replace placeholders with approved values.
 
 ## Install and run
 
-    npm install
+    npm ci
     npm run dev
 
 Production-style startup:
 
+    npm ci --omit=dev --ignore-scripts
+    npm run check:deployment
     npm start
+
+Use `.env.production.example` for production. The preflight opens no database or SMTP connections.
+Starting the application performs the existing database topology/index/provisioning checks and may write:
+do not start against an organizational database without the separate deployment/cutover approval.
+Node.js 20 is end-of-life; deployment requires an explicit organizational security exception.
 
 ## Authentication
 
@@ -55,12 +93,23 @@ See docs/sso-access-token-phase2b.md, docs/access-request-api-phase2b.md, docs/i
 
     npm test
     npm run smoke
+    npm run verify:architecture
 
-Tests use only tamar_test while NODE_ENV=test and drop that isolated database at the end. The smoke script uses a local ephemeral JWKS server and signed test Access Token; it does not impersonate a real production provider.
+The architecture verifier checks the five roots, canonical controllers/routes, relative import resolution and exact path casing, the unchanged deferred model catalog, duplicate model registration, dependency boundaries and new circular edges. It also retains the CommonJS/dynamic-JOSE and endpoint ordering/contract checks. It reads source without starting the application or connecting to MongoDB.
+
+`npm run test:node20` verifies the exact Node.js 20.11.1 runtime with database connections blocked.
+It uses unit tests and loopback HTTP/Socket/SMTP fixtures. It does not prove live database integration.
+The full suite and smoke require NODE_ENV=test, explicit TEST_MONGODB_URI and matching
+TAMAR_TEST_OWNERSHIP for a freshly owned isolated replica. Never use the regular database for these tests.
+Do not bypass Windows Application Control restrictions on isolated MongoDB execution.
 
 ## MongoDB
 
-Development is restricted to the tamar logical database. Test configuration rewrites the target to tamar_test. The application does not create a production user or SUPER_ADMIN automatically.
+The approved topology is tamar_users (4 collections), tamar_management (4 collections),
+and one Hebrew-named Environment database (9 collections) per Environment.
+Registry routing, shared-client cross-database transactions, validators and provisioning remain in place.
+The replica-set server version, host, TLS settings and privileges must be verified independently.
+The application does not create a production user or SUPER_ADMIN automatically.
 
 ## Graceful shutdown
 

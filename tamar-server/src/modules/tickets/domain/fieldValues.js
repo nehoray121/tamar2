@@ -1,4 +1,5 @@
 const { ticketError } = require('./errors.js');
+const { normalizeCustomerEmail } = require('../../customerNotifications/emailAddress.js');
 
 const MAX_KEYS = 100;
 const MAX_DEPTH = 4;
@@ -38,6 +39,13 @@ const sanitizeFieldValues = (value) => {
     if (value === undefined) return undefined;
     if (!isPlainObject(value)) throw invalid('fieldValues must be a plain object');
     const safe = copyJsonValue(value, 1, { keys: 0 });
+    if (Object.hasOwn(safe, 'customerEmail')) {
+        const email = normalizeCustomerEmail(safe.customerEmail);
+        if (email === null) throw ticketError(400, 'INVALID_CUSTOMER_EMAIL',
+            'יש להזין כתובת דוא״ל תקינה אחת של הלקוח, ללא שם נמען או נמענים נוספים.',
+            { customerEmail: 'כתובת דוא״ל לא תקינה' });
+        safe.customerEmail = email;
+    }
     let serialized;
     try { serialized = JSON.stringify(safe); } catch { throw invalid('fieldValues must be valid JSON'); }
     if (Buffer.byteLength(serialized, 'utf8') > MAX_BYTES) throw invalid('fieldValues exceeds the 64KB limit');

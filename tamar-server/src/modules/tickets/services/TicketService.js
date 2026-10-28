@@ -2,6 +2,8 @@ const { TICKET_HISTORY_EVENTS, TICKET_MUTABLE_FIELDS, TICKET_STATUSES, TICKET_VI
 const { ticketError, ticketNotFound } = require('../domain/errors.js');
 const { toHistoryDto, toTicketDto } = require('./ticketDto.js');
 const { slaMatch } = require('../../sla/slaCore.js');
+const { requireString, validationError } = require('../../../shared/validation/strictValidation.js');
+const { normalizeExternalClosureActor, EXTERNAL_REQUESTER_ROLE, EXTERNAL_PROFESSIONAL_ROLE, externalActorRole, externalActorSource } = require('../domain/ticketClosureActor.js');
 
 const sameId = (left, right) => String(left ?? '') === String(right ?? '');
 const escapedRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -131,7 +133,15 @@ class TicketService {
     }
 
     async create(userId, payload) {
-        const created = await this.transactionRunner.run(async (session) => {
+        const created = await this.transactionRunner.run(session => this.createWithinTransaction(userId, payload, session));
+        this.publishCreated(created);
+        const summaries=this.assigneeSummaryService ? await this.assigneeSummaryService.forTicket(created.ticket) : [];
+        return toTicketDto(created.ticket, this.capabilityService.forTicket(created.access, created.ticket),summaries);
+    }
+
+    // Shared command: the caller owns the session and publishes after commit.
+    async createWithinTransaction(userId, payload, session) {
+            if (!session) throw new Error('Ticket creation command requires a transaction session');
             await this.lifecycleLock?.(session);
             const access = await this.authorizationService.resolveAccess(userId, { session });
             const lineage = await this.operationalRoomLineage(payload.roomId, session, { missingForbidden: true });
@@ -140,7 +150,9 @@ class TicketService {
             }
             const consent = this.creationAssignmentService ? await this.creationAssignmentService.prepare(userId, payload, session) : {};
             if (consent.previous) return {ticket: consent.previous, access, replayed:true};
-            const fieldValues = this.validateFieldValues ? await this.validateFieldValues(lineage.roomId, payload.fieldValues || {}, session, undefined, { priority: payload.priority }) : payload.fieldValues || {};
+            payload = require('../domain/typedFieldValidation.js').validateTicketCreateContract(payload);
+            const fieldValues = this.validateFieldValues ? await this.validateFieldValues(lineage.roomId, payload.fieldValues || {}, session, undefined,
+                { priority: payload.priority, publishAndClose: payload.publishAndClose === true }) : payload.fieldValues || {};
             let sequenceNumber;
             let ticketNumber;
 
@@ -197,24 +209,34 @@ class TicketService {
             }, { session });
             await this.slaService?.record(ticket.toObject(), 'CREATED', userId, session, { snapshot: sla }, createdAt);
             const actorRole = this.authorizationService.actorRoleContext(access, ticket);
-            await this.historyRepository.append(this.historyPayload(
+            const openingEvent = await this.historyRepository.append(this.historyPayload(
                 ticket, TICKET_HISTORY_EVENTS.CREATED, userId, actorRole, 0,
                 ['subject', 'description', 'priority', 'fieldValues', 'status'], {}, { source: 'TICKET_API' }
             ), { session });
+            await this.customerNotifications?.enqueue({
+                ticket, eventType: 'OPENED', eventId: openingEvent._id,
+                eventAt: createdAt, eventSequence: ticket.version, session
+            });
+            let result = { ticket: ticket.toObject(), access };
             if (consent.candidateId) {
                 await this.ticketAssignmentService.assertEligibleTargets(ticket,[consent.candidateId],session);
                 const assignmentChange=await this.ticketAssignmentService.applyChange({ticket:ticket.toObject(),access,actorUserId:userId,desiredIds:[consent.candidateId],source:'SINGLE',removedReason:'REPLACED_ASSIGNMENT_SET',session});
-                return {...assignmentChange,assignmentChange};
+                result = {...assignmentChange,assignmentChange};
             }
-            return { ticket: ticket.toObject(), access };
-        });
+            if (payload.publishAndClose) {
+                const closure = await this.closeWithinTransaction(userId, result.ticket._id, result.ticket.version, payload.closureSummary, session);
+                result = { ...result, ...closure, publishedClosed: true };
+            }
+            return result;
+    }
+
+    publishCreated(created) {
         if (!created.replayed) {
             this.realtimePublisher.publish('ticket:created', created.ticket);
             if (created.assignmentChange) this.ticketAssignmentService.publishChanges([created.assignmentChange]);
             else this.realtimePublisher.publish('ticket:history:created', created.ticket);
+            if (created.publishedClosed) this.realtimePublisher.publish('ticket:closed', created.ticket);
         }
-        const summaries=this.assigneeSummaryService ? await this.assigneeSummaryService.forTicket(created.ticket) : [];
-        return toTicketDto(created.ticket, this.capabilityService.forTicket(created.access, created.ticket),summaries);
     }
 
     buildListFilter(access, userId, query, now = new Date()) {
@@ -331,29 +353,66 @@ class TicketService {
         return toTicketDto(projectedTicket, this.capabilityService.forTicket(result.access, result.ticket), summaries);
     }
 
-    async close(userId, ticketId, expectedVersion, closureSummary) {
-        const result = await this.transactionRunner.run(async (session) => {
-            const access = await this.authorizationService.resolveAccess(userId, { session });
-            const ticket = await this.ticketRepository.findById(ticketId, { session });
-            if (!ticket || !this.authorizationService.canView(access, ticket)) throw ticketNotFound();
-            if (ticket.status === TICKET_STATUSES.CLOSED) throw ticketError(409, 'TICKET_ALREADY_CLOSED', 'Ticket is already closed');
-            if (!this.authorizationService.canClose(access, ticket)) throw ticketError(403, 'TICKET_CLOSE_FORBIDDEN', 'You cannot close this ticket');
-            if (ticket.version !== expectedVersion) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket version is stale');
-            const closedAt = new Date();
-            const sla = this.slaService ? await this.slaService.forClose(ticket, closedAt, userId, session) : undefined;
-            const closed = await this.ticketRepository.close(ticketId, expectedVersion, {
-                status: TICKET_STATUSES.CLOSED, closedBy: userId, closedAt, closureSummary,
-                ...(sla !== undefined ? { sla } : {})
-            }, { session });
-            if (!closed) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket changed while it was being closed');
-            await this.historyRepository.append(this.historyPayload(
-                closed, TICKET_HISTORY_EVENTS.CLOSED, userId,
-                this.authorizationService.actorRoleContext(access, ticket), expectedVersion,
-                ['status', 'closedBy', 'closedAt', 'closureSummary'],
-                { status: { before: TICKET_STATUSES.OPEN, after: TICKET_STATUSES.CLOSED } }
-            ), { session });
-            return { ticket: closed, access };
+    async closeWithinTransaction(userId, ticketId, expectedVersion, closureSummary, session, treatmentReport) {
+        const access = await this.authorizationService.resolveAccess(userId, { session });
+        const ticket = await this.ticketRepository.findById(ticketId, { session });
+        if (!ticket || !this.authorizationService.canView(access, ticket)) throw ticketNotFound();
+        if (ticket.status === TICKET_STATUSES.CLOSED) throw ticketError(409, 'TICKET_ALREADY_CLOSED', 'Ticket is already closed');
+        if (!this.authorizationService.canClose(access, ticket)) throw ticketError(403, 'TICKET_CLOSE_FORBIDDEN', 'You cannot close this ticket');
+        const result = await this.closeAuthorizedWithinTransaction({ ticket, expectedVersion, closureSummary, treatmentReport,
+            actorUserId: userId, actorRoleContext: this.authorizationService.actorRoleContext(access, ticket) }, session);
+        return { ...result, access };
+    }
+
+    // Internal domain command. Its caller must authorize the staff member or
+    // verified requester against the same transaction and fence that authority.
+    // There is deliberately no HTTP-controlled authorization-bypass argument.
+    async closeAuthorizedWithinTransaction({ ticket, expectedVersion, closureSummary, treatmentReport, actorUserId, actorRoleContext, externalActor, professionalClose }, session) {
+        if (!session) throw new Error('Ticket closure command requires a transaction session');
+        if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw validationError('expectedVersion must be a positive integer');
+        closureSummary = requireString(closureSummary, 'closureSummary', { maxLength: 5000 });
+        if (closureSummary.length < 3) throw validationError('closureSummary must contain at least 3 characters');
+        if (!ticket) throw ticketNotFound();
+        if (ticket.status === TICKET_STATUSES.CLOSED) throw ticketError(409, 'TICKET_ALREADY_CLOSED', 'Ticket is already closed');
+        if (ticket.status !== TICKET_STATUSES.OPEN) throw ticketError(409, 'TICKET_CLOSE_BLOCKED', 'Only an open ticket can be closed');
+        if (ticket.version !== expectedVersion) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket version is stale');
+        if (ticket.activeTransferId) throw ticketError(409, 'TICKET_CLOSE_BLOCKED', 'Ticket cannot be closed while a transfer is pending');
+        const selectedReport = await require('../../itzi/operationsReportLifecycle.js').bindTreatmentReportForClose(ticket, treatmentReport, { session });
+        const verifiedActor = externalActor ? normalizeExternalClosureActor(externalActor) : null;
+        if (verifiedActor ? (actorUserId != null || actorRoleContext !== externalActorRole(verifiedActor))
+            : (!actorUserId || !actorRoleContext || [EXTERNAL_REQUESTER_ROLE, EXTERNAL_PROFESSIONAL_ROLE].includes(actorRoleContext))) {
+            throw ticketError(500, 'INVALID_TICKET_CLOSURE_ACTOR', 'Ticket closure actor is invalid');
+        }
+        if ((actorRoleContext === EXTERNAL_PROFESSIONAL_ROLE && !professionalClose) || (professionalClose && (actorRoleContext !== EXTERNAL_PROFESSIONAL_ROLE || professionalClose.expectedVersion !== expectedVersion
+            || typeof professionalClose.payloadFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(professionalClose.payloadFingerprint)))) {
+            throw ticketError(500, 'INVALID_TICKET_CLOSURE_ACTOR', 'Professional closure receipt is invalid');
+        }
+        const attribution = verifiedActor ? { source: externalActorSource(verifiedActor), externalActor: verifiedActor } : undefined;
+        const closedAt = new Date();
+        const sla = this.slaService ? await this.slaService.forClose(ticket, closedAt, actorUserId || null, session, attribution) : undefined;
+        const closed = await this.ticketRepository.close(ticket._id, expectedVersion, {
+            status: TICKET_STATUSES.CLOSED, closedBy: actorUserId || null, closedByExternal: verifiedActor, closedAt, closureSummary,
+            ...(sla !== undefined ? { sla } : {})
+        }, { session });
+        if (!closed) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket changed while it was being closed');
+        const history = this.historyPayload(closed, TICKET_HISTORY_EVENTS.CLOSED, actorUserId || null,
+            actorRoleContext, expectedVersion, ['status', 'closedBy', 'closedAt', 'closureSummary', ...(verifiedActor ? ['closedByExternal'] : [])],
+            { status: { before: TICKET_STATUSES.OPEN, after: TICKET_STATUSES.CLOSED } },
+            verifiedActor ? { source: externalActorSource(verifiedActor) } : {});
+        if (verifiedActor) history.externalActor = verifiedActor;
+        if (professionalClose) history.metadata.professionalClose = { expectedVersion, payloadFingerprint: professionalClose.payloadFingerprint };
+        if (selectedReport) history.metadata.treatmentReport = selectedReport;
+        const closureEvent = await this.historyRepository.append(history, { session });
+        await this.customerNotifications?.enqueue({
+            ticket: closed, eventType: 'CLOSED', eventId: closureEvent._id,
+            eventAt: closedAt, eventSequence: closed.version, session
         });
+        return { ticket: closed };
+    }
+
+    async close(userId, ticketId, expectedVersion, closureSummary, treatmentReport) {
+        const result = await this.transactionRunner.run(session =>
+            this.closeWithinTransaction(userId, ticketId, expectedVersion, closureSummary, session, treatmentReport));
         this.realtimePublisher.publish('ticket:closed', result.ticket);
         this.realtimePublisher.publish('ticket:history:created', result.ticket);
         const summaries = await this.assigneeSummaryService.forTicket(result.ticket);
@@ -440,6 +499,7 @@ class TicketService {
             const changedFields = [
                 'status',
                 'closedBy',
+                ...(ticket.closedByExternal ? ['closedByExternal'] : []),
                 'closedAt',
                 'closureSummary',
                 ...clearedFieldValues.map(
@@ -502,6 +562,30 @@ class TicketService {
         );
     }
 
+    async notificationStatus(userId, ticketId) {
+        const access = await this.authorizationService.resolveAccess(userId);
+        const ticket = await this.ticketRepository.findById(ticketId);
+        if (!ticket || !this.authorizationService.canView(access, ticket)) throw ticketNotFound();
+        const notifications = await this.customerNotifications.listForTicket({ ticket });
+        const mayRetry = this.authorizationService.hasManagementAuthority(access, ticket);
+        return { notifications: notifications.map(item => ({ ...item, canRetry: mayRetry && item.retryable === true })) };
+    }
+
+    async retryNotification(userId, ticketId, notificationId) {
+        // A fresh authorization check and retry transition share one transaction.
+        // The caller cannot change the captured recipient or replay a lifecycle action.
+        await this.transactionRunner.run(async session => {
+            const access = await this.authorizationService.resolveAccess(userId, { session });
+            const ticket = await this.ticketRepository.findById(ticketId, { session });
+            if (!ticket || !this.authorizationService.canView(access, ticket)) throw ticketNotFound();
+            if (!this.authorizationService.hasManagementAuthority(access, ticket)) {
+                throw ticketError(403, 'CUSTOMER_NOTIFICATION_RETRY_FORBIDDEN', 'אין הרשאה לנסות שוב את שליחת ההודעה.');
+            }
+            await this.customerNotifications.retry({ ticket, notificationId, session });
+        });
+        return this.notificationStatus(userId, ticketId);
+    }
+
     async history(userId, ticketId, query) {
         const [access, ticket] = await Promise.all([
             this.authorizationService.resolveAccess(userId), this.ticketRepository.findById(ticketId)
@@ -512,7 +596,7 @@ class TicketService {
             ticket.activeTransferId ? this.transferRepository.findById(ticket.activeTransferId) : null
         ]);
         return {
-            items: result.items.map(toHistoryDto),
+            items: (await require('../../itzi/operationsReportLifecycle.js').withReportContentAvailability(ticket, result.items)).map(toHistoryDto),
             pagination: pagination(query.page, query.limit, result.totalItems),
             sort: { sortDirection: query.sortDirection },
             capabilities: this.capabilityService.forTicket(access, ticket, activeTransfer)

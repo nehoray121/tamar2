@@ -6,6 +6,7 @@ const before = process.env.ROOM_FIELDS_BASELINE === '1';
 const phase = before ? 'before' : 'after';
 const legacyIds = ['priority','customerId','treatment','description','location','city','neighborhood','status','openDate','phone','network','closingDate','extraNotes'];
 const fixedLabels = ['מספר אישי של הלקוח','שם הלקוח','טלפון ליצירת קשר','רמת דחיפות','תיאור תקלה','אופן טיפול בפנייה','מיקום','סביבה','תת-סביבה','חדר'];
+const seededSources = new WeakMap(), loadedSources = new WeakMap();
 const fixtureFields = [
   { id:'A', name:'Field A', type:'text' },
   { id:'B', name:'Field B', type:'select', options:['Z','A','B'], required:true, width:'רוחב מלא', showInRow:false, helpText:'Synthetic help' },
@@ -24,12 +25,36 @@ async function seedSource(page, roomId = runtime.ids.roomA, fields = fixtureFiel
   const value = {...current.data.value, fields:structuredClone(fields), sections:[],tableFields:[]};
   const saved = await api(page, `/api/settings/rooms/${roomId}`, 'PUT', {value}, current.data.version);
   expect(saved.ok).toBe(true);
+  if (!seededSources.has(page)) seededSources.set(page, new Map());
+  seededSources.get(page).set(roomId, saved.data);
   return saved.data;
 }
 async function choose(page, names, sourceName='Room A') {
   const toggle = page.getByRole('checkbox', { name:'העתקת שדות נבחרים מחדרים בניהולי (רשות)', exact:true });
-  await toggle.check();
+  if (!(await toggle.isChecked())) {
+    const startedAt = new Date().toISOString(), started = Date.now();
+    const responseReady = page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith('/field-copy-sources'), {timeout:60000});
+    await toggle.check();
+    const response = await responseReady, body = await response.json();
+    record(`room-copy-source-readiness-${Date.now()}`, {startedAt,elapsedMs:Date.now()-started,status:response.status(),sourceCount:Array.isArray(body.data)?body.data.length:null,deadlineMs:60000,sourceName,requestedFieldNames:names});
+    expect(response.status()).toBe(200);
+    expect(Array.isArray(body.data)).toBe(true);
+    loadedSources.set(page, body.data);
+  }
+  const loaded = loadedSources.get(page)?.filter(s => s.name === sourceName);
+  expect(loaded, 'one canonical source in the actual source response').toHaveLength(1);
+  const expectedRoomId = sourceName === 'Room A' ? runtime.ids.roomA : runtime.ids.roomB;
+  expect(loaded[0].roomId).toBe(expectedRoomId);
+  const seeded = seededSources.get(page)?.get(expectedRoomId);
+  expect(seeded, 'source was seeded in this case').toBeTruthy();
+  expect(loaded[0].version).toBe(seeded.version);
+  for (const name of names) {
+    const expectedField = seeded.value.fields.find(f => f.name === name);
+    expect(expectedField).toBeTruthy();
+    expect(loaded[0].fields.find(f => f.name === name)?.id).toBe(expectedField.id);
+  }
   const source = page.getByRole('group', {name:sourceName,exact:true});
+  await expect(source).toBeVisible();
   for (const name of names) {
     await source.getByRole('checkbox', {name:new RegExp(`^${name} ·`)}).check();
     await source.getByRole('textbox', {name:`שם ביעד: ${name}`,exact:true}).fill(name);
@@ -219,30 +244,39 @@ if (!before) {
     await expect.poll(async()=> (await page.evaluate(draftForRoom,result.roomId))?.value.payload.fields[state.read.data.value.fields[0].id]).toBe('Real answer');
     await page.evaluate(id=>{
       const key=Object.keys(localStorage).find(k=>k.startsWith('tamar:new-inquiry-draft:')&&k.endsWith(':'+id));
-      const value=JSON.parse(localStorage.getItem(key));Object.assign(value.payload.fields,{extraRequired:'obsolete demo',extraOptional:'obsolete demo'});localStorage.setItem(key,JSON.stringify(value));
+      const value=JSON.parse(localStorage.getItem(key));Object.assign(value.payload.fields,{extraRequired:'obsolete demo',extraOptional:'obsolete demo',customerEmail:'invalid@@legacy'});localStorage.setItem(key,JSON.stringify(value));
     },result.roomId);
     await page.reload();await navigate(page,'פנייה חדשה');
     await expect(page.locator('input[aria-label="Field A"]:visible')).toHaveValue('Real answer');
     await expectValue(page.getByRole('combobox',{name:'Field B',exact:true}), 'Z');
-    await expect.poll(async()=>Object.keys((await page.evaluate(draftForRoom,result.roomId)).value.payload.fields).sort()).toEqual(['personalId','customerName','phone','priority','description','treatmentMode','location',...state.read.data.value.fields.map(f=>f.id)].sort());
+    await expect.poll(async()=>Object.keys((await page.evaluate(draftForRoom,result.roomId)).value.payload.fields).sort()).toEqual(['personalId','customerName','phone','priority','description','treatmentMode','location','closureSummary',...state.read.data.value.fields.map(f=>f.id)].sort());
+    expect(Object.hasOwn((await page.evaluate(draftForRoom,result.roomId)).value.payload.fields,'customerEmail')).toBe(false);
+    await expect(page.getByRole('textbox',{name:/דוא״ל הלקוח/})).toHaveCount(0);
+    expect((await page.evaluate(draftForRoom,result.roomId)).value.payload.fields.closureSummary).toBe('');
     const restoredDraftKeys=Object.keys((await page.evaluate(draftForRoom,result.roomId)).value.payload.fields);
     const response=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/tickets');
     await page.getByRole('button',{name:'פרסם פנייה',exact:true}).click();
     const r=await response;expect(r.status()).toBe(201);const body=await r.json();const payload=r.request().postDataJSON();
+    expect(Object.hasOwn(payload,'closureSummary')).toBe(false);
+    expect(Object.hasOwn(payload,'publishAndClose')).toBe(false);
+    expect(body.data.status).toBe('OPEN');
     const expectedKeys=['customerId','customerName','phone','treatment','location',...state.read.data.value.fields.map(f=>f.id)].sort();
     expect(Object.keys(payload.fieldValues).sort()).toEqual(expectedKeys);
+    expect(Object.hasOwn(payload.fieldValues,'customerEmail')).toBe(false);
     const fresh=await api(page,`/api/tickets/${body.data.id}`);
     expect(Object.keys(fresh.data.fieldValues).sort()).toEqual(expectedKeys);
+    expect(Object.hasOwn(fresh.data.fieldValues,'customerEmail')).toBe(false);
     const stored=await withDb(db=>db.collection('tickets').findOne({_id:new ObjectId(body.data.id)}));
     expect(stored.fieldValues).toEqual(fresh.data.fieldValues);
     expect(Object.keys(stored.fieldValues).sort()).toEqual(expectedKeys);
+    expect(Object.hasOwn(stored.fieldValues,'customerEmail')).toBe(false);
     record(`FAKE-ROOM-FIELDS-05-${result.roomId}`,{roomId:result.roomId,ticketId:body.data.id,payload,apiFieldValues:fresh.data.fieldValues,dbFieldValues:stored.fieldValues,restoredDraftKeys});
     await navigate(page,'פניות פתוחות');
     await page.getByPlaceholder('חיפוש לפי מספר פנייה, נושא או תיאור...').fill(body.data.ticketNumber);
     await page.getByText(body.data.ticketNumber,{exact:true}).first().click();
     await expect(page.getByText('Synthetic room contract inquiry',{exact:true})).toBeVisible();
     await expect(page.getByText('Real answer',{exact:true})).toBeVisible();
-    expect(await page.getByTestId('ticket-detail-card').evaluateAll(cards=>cards.map(card=>card.getAttribute('data-inquiry-field-content')).sort())).toEqual(['priority','customerId','customerName','phone','treatment','location','description',...state.read.data.value.fields.map(f=>f.id)].sort());
+    expect(await page.getByTestId('ticket-detail-card').evaluateAll(cards=>cards.map(card=>card.getAttribute('data-inquiry-field-content')).sort())).toEqual(['priority','customerId','customerName','customerEmail','phone','treatment','location','description',...state.read.data.value.fields.map(f=>f.id)].sort());
     await shot(page,`fixed-details-${body.data.id}`);
     expect((await api(page,`/api/settings/rooms/${result.roomId}`)).data.value.fields.map(f=>f.id)).toEqual(state.read.data.value.fields.map(f=>f.id));
   });

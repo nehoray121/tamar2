@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const mongoose = require('mongoose');
-const { DATABASES, COLLECTIONS, isEnvironmentDatabaseName, loadModelCatalog } = require('../../src/persistence/topology.js');
-const factory = require('../../src/persistence/modelFactory.js');
+const { DATABASES, COLLECTIONS, isEnvironmentDatabaseName, loadModelCatalog } = require('../../src/infrastructure/database/topology.js');
+const factory = require('../../src/infrastructure/database/modelFactory.js');
 loadModelCatalog();
 const TEST_DATABASE_NAME = DATABASES.management;
 const TEST_MONGODB_URI = process.env.TEST_MONGODB_URI;
@@ -35,7 +35,7 @@ async function connectTestDatabase() {
     try { await connectionPromise; } catch (error) { connectionPromise = undefined; throw error; }
     await verifyConnection();
     await factory.prepareTopology();
-    await require('../../src/config/requiredIndexes.js').ensureRequiredIndexes();
+    await require('../../src/infrastructure/database/requiredIndexes.js').ensureRequiredIndexes();
 }
 async function clearTestCollections() {
     await verifyConnection();
@@ -49,7 +49,7 @@ async function clearTestCollections() {
     for (const scope of ['users', 'management']) {
         for (const name of COLLECTIONS[scope]) await factory.connectionFor(scope).collection(name).deleteMany({});
     }
-    await require('../../src/models/UserLifecycleLock.js').updateOne({ _id: 'accounts' }, { $setOnInsert: { revision: 0 } }, { upsert: true });
+    await require('../../src/modules/users/models/UserLifecycleLock.js').updateOne({ _id: 'accounts' }, { $setOnInsert: { revision: 0 } }, { upsert: true });
     // Clear the fixture calculation cache; per-actor/service contexts remain separate.
     factory.getDatabaseContext()?.cache.clear();
 }

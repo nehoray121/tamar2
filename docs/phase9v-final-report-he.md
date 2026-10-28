@@ -174,8 +174,8 @@ Offline/online גרם ל־reconnect ול־refresh scoped. כל contexts, listene
 - `playwright.phase9v.config.cjs`
 - `e2e/phase9v/support/harness.cjs`
 - `e2e/phase9v/phase9v.spec.cjs`
-- `src/features/tickets/boards/__tests__/phase9vArchitecture.test.js`
-- `src/features/tickets/boards/__tests__/phase9vTraceability.test.js`
+- `tamar-front/src/features/tickets/boards/__tests__/phase9vArchitecture.test.js`
+- `tamar-front/src/features/tickets/boards/__tests__/phase9vTraceability.test.js`
 - `docs/phase9-verification-matrix.md`
 - `docs/phase9-e2e-test-harness.md`
 - `docs/phase9v-final-report-he.md`
@@ -184,15 +184,15 @@ Offline/online גרם ל־reconnect ול־refresh scoped. כל contexts, listene
 
 - `package.json`, `package-lock.json`
 - `docs/phase9-frontend-board-integration.md`
-- `src/features/tickets/hooks/useInquiryOrganization.js`
-- `src/features/tickets/boards/hooks/useTicketBoard.js`
-- `src/features/tickets/components/InquiryListRow.jsx`
-- `src/features/tickets/components/InquiryPinButton.jsx`
-- `src/features/tickets/components/InquiryCategoriesDropdown.jsx`
-- `src/features/tickets/components/InquiryCategoryDialog.jsx`
-- `src/features/tickets/components/InquiryBulkActions.jsx`
-- `src/components/common/PageHeader.jsx`
-- `src/pages/TicketListPage/TicketListPage.jsx`
+- `tamar-front/src/features/tickets/hooks/useInquiryOrganization.js`
+- `tamar-front/src/features/tickets/boards/hooks/useTicketBoard.js`
+- `tamar-front/src/features/tickets/components/InquiryListRow.jsx`
+- `tamar-front/src/features/tickets/components/InquiryPinButton.jsx`
+- `tamar-front/src/features/tickets/components/InquiryCategoriesDropdown.jsx`
+- `tamar-front/src/features/tickets/components/InquiryCategoryDialog.jsx`
+- `tamar-front/src/features/tickets/components/InquiryBulkActions.jsx`
+- `tamar-front/src/components/common/PageHeader.jsx`
+- `tamar-front/src/pages/TicketListPage/TicketListPage.jsx`
 
 ## קבצים שנמחקו
 

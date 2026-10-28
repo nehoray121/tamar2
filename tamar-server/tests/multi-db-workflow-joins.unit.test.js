@@ -2,12 +2,12 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const mongoose = require('mongoose');
-const User = require('../src/models/User.js');
+const User = require('../src/modules/users/models/User.js');
 const State = require('../src/modules/tickets/boards/models/TicketBoardItemState.js');
 const Category = require('../src/modules/tickets/boards/models/TicketBoardCategory.js');
-const { attachActorSummaries, attachWorkloadSummaries } = require('../src/services/analytics/centralUserSummaries.js');
+const { attachActorSummaries, attachWorkloadSummaries } = require('../src/modules/analytics/centralUserSummaries.js');
 const { roomBoardJoins } = require('../src/modules/tickets/boards/repositories/TicketBoardQueryRepository.js');
-const { mergeAuditEvents, centralAdministrativeEvents } = require('../src/services/analytics/administrativeAudit.js');
+const { mergeAuditEvents, centralAdministrativeEvents } = require('../src/modules/analytics/administrativeAudit.js');
 const oid = () => new mongoose.Types.ObjectId();
 const rowsQuery = rows => ({ select() { return this; }, session() { return this; }, lean() { return this; }, maxTimeMS() { return this; }, async exec() { return rows; } });
 

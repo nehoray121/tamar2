@@ -1,11 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const UserManagementService = require('../src/services/users/UserManagementService.js');
-const PersonalNumberService = require('../src/auth/PersonalNumberService.js');
-const User = require('../src/models/User.js');
-const Membership = require('../src/models/OrganizationMembership.js');
-const UserDeletionService = require('../src/services/users/UserDeletionService.js');
-const { normalizePersonalNumberSearch } = require('../src/services/users/personalNumberSearch.js');
+const UserManagementService = require('../src/modules/users/services/UserManagementService.js');
+const PersonalNumberService = require('../src/shared/auth/PersonalNumberService.js');
+const User = require('../src/modules/users/models/User.js');
+const Membership = require('../src/modules/memberships/models/OrganizationMembership.js');
+const UserDeletionService = require('../src/modules/users/services/UserDeletionService.js');
+const { normalizePersonalNumberSearch } = require('../src/modules/users/services/personalNumberSearch.js');
 
 const chain = (value) => {
     const query = { exec: async () => value };
@@ -70,7 +70,7 @@ test('search does not invoke identity validation or legacy protection', async (t
 });
 
 test('server search corrections match the frontend mixed search without altering names', async () => {
-    const frontend = await import('../../src/utils/personalNumberSearch.js');
+    const frontend = await import('../../tamar-front/src/utils/personalNumberSearch.js');
     for (const value of ['ד001234', 'S001234', 's001234', '001234', 'ד', 'שלום', 'Sam', 'Test@Example.invalid', 'S!123']) {
         assert.equal(normalizePersonalNumberSearch(value), frontend.normalizePersonalNumberSearch(value, { mixed: true }));
     }

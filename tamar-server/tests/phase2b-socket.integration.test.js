@@ -3,9 +3,9 @@ const { createServer } = require('node:http');
 const { after, before, beforeEach, test } = require('node:test');
 const { io: createSocketClient } = require('socket.io-client');
 const createApp = require('../src/app.js');
-const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
-const { closeSocket, initializeSocket } = require('../src/socket/initializeSocket.js');
+const { ROLES, SCOPE_TYPES } = require('../src/shared/auth/policy/constants.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
+const { closeSocket, initializeSocket } = require('../src/infrastructure/socket/initializeSocket.js');
 const { clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
 const { createTestConfig, createVerifier, initializeAuthKeys, signToken } = require('./helpers/authFixture.js');
 

@@ -53,10 +53,10 @@
 
 ## 5. קובצי הייצור ששונו במשימה זו
 
-- `src/pages/SettingsPage/SettingsPage.jsx` — הסרת חסימת הזמן, בחירת תבנית, מזהה זמני וסימון הבחירה.
-- `src/features/settings/hooks/useFieldEditorDraft.js` — מצבי יצירה/עריכה, בסיס נקי, יעד ממתין, שמירה ואישור מזהה קנוני.
-- `src/features/settings/services/fieldEditorDraft.js` — אתחול מושב טיוטה, זיהוי שינוי והכנת טיוטת יצירה לשמירה.
-- `src/features/settings/components/CentralFieldEditor.jsx` — כותרת מותאמת למצב, ביטול יצירה וכפתור שמירה.
+- `tamar-front/src/pages/SettingsPage/SettingsPage.jsx` — הסרת חסימת הזמן, בחירת תבנית, מזהה זמני וסימון הבחירה.
+- `tamar-front/src/features/settings/hooks/useFieldEditorDraft.js` — מצבי יצירה/עריכה, בסיס נקי, יעד ממתין, שמירה ואישור מזהה קנוני.
+- `tamar-front/src/features/settings/services/fieldEditorDraft.js` — אתחול מושב טיוטה, זיהוי שינוי והכנת טיוטת יצירה לשמירה.
+- `tamar-front/src/features/settings/components/CentralFieldEditor.jsx` — כותרת מותאמת למצב, ביטול יצירה וכפתור שמירה.
 
 השינויים המדויקים ביחס לעותקים שנשמרו מיד לפני התיקון נמצאים ב־[patches](../artifacts/field-template-navigation-fix/20261004-template-nav/patches/). טביעות הקבצים נמצאות ב־[production-manifest.json](../artifacts/field-template-navigation-fix/20261004-template-nav/production-manifest.json).
 
@@ -64,13 +64,13 @@
 
 ## 6. בדיקות שנוספו או עודכנו
 
-- `src/features/settings/__tests__/fieldTemplateNavigation.test.js` — שלוש בדיקות לבסיס נקי, שינוי והחזרה, יצירה עם מזהה קנוני והיעדר זליגת תצורה.
+- `tamar-front/src/features/settings/__tests__/fieldTemplateNavigation.test.js` — שלוש בדיקות לבסיס נקי, שינוי והחזרה, יצירה עם מזהה קנוני והיעדר זליגת תצורה.
 - `e2e/field-template-navigation/navigation.spec.cjs` — תרחישי `TEMPLATE-NAV-01` עד `TEMPLATE-NAV-14`, שש התבניות, תזמון נשלט, כשל וניסיון חוזר, לחיצות כפולות וארבע תצורות תצוגה.
 - `e2e/field-template-navigation/baseline.spec.cjs` — שחזור ותיעוד לפני התיקון.
 - `e2e/field-template-navigation/support.cjs` — API מבודד עם שדות מוגדרים במפורש, מעקב כתיבות והדמיית כשל.
 - `e2e/field-template-navigation/vite.config.js` ו־`playwright.field-template-navigation.config.cjs` — הרצה מקומית נפרדת; התעלמות מארכיוני תוצרים שננעלים ב־Windows בעבודות מקבילות.
 - `e2e/field-editor/field-editor.spec.cjs` — אתחול מפורש של נתוני השדות לבדיקות הרגרסיה הקיימות, בעקבות ברירת המחדל החדשה של חדר ריק.
-- `src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs` — התאמת בדיקת כפתור השמירה ל־`canSave`.
+- `tamar-front/src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs` — התאמת בדיקת כפתור השמירה ל־`canSave`.
 
 ## 7. ראיות דפדפן
 
@@ -103,7 +103,7 @@
 פקודות שחזור:
 
 ```powershell
-node --test src/features/settings/__tests__/fieldTemplateNavigation.test.js src/features/settings/__tests__/fieldEditorDraft.test.js src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs src/features/settings/__tests__/settingsContentFill.v4aq.test.cjs
+node --test tamar-front/src/features/settings/__tests__/fieldTemplateNavigation.test.js tamar-front/src/features/settings/__tests__/fieldEditorDraft.test.js tamar-front/src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs tamar-front/src/features/settings/__tests__/settingsContentFill.v4aq.test.cjs
 npx playwright test --config playwright.field-template-navigation.config.cjs
 npx playwright test --config playwright.field-editor.config.cjs
 npm run build

@@ -11,7 +11,7 @@ const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 test('all seven Board operations exist only in the canonical central route file', () => {
-    const source = read('src/routes/ticketBoards.routes.js');
+    const source = read('src/api/routes/ticketBoards.routes.js');
     const calls = [...source.matchAll(/router\.(get|post|patch|delete)\(`\$\{board\}([^`]*)`/gu)]
         .map((match) => `${match[1]} ${match[2]}`);
     assert.deepEqual(calls, [
@@ -24,7 +24,7 @@ test('all seven Board operations exist only in the canonical central route file'
         'requireEffectiveMembership', 'parseBoardParams', 'parseStateIfMatch', 'parseCategoryIfMatch'
     ]) assert.match(source, new RegExp(middleware));
     assert.doesNotMatch(source, /mongoose|findOne|findById|\.emit\(|ROOM_MANAGER|SYSTEM_ADMIN|SUPER_ADMIN/);
-    assert.match(read('src/routes/index.js'), /createTicketBoardRoutes/);
+    assert.match(read('src/api/routes/index.js'), /createTicketBoardRoutes/);
     assert.equal(verifyArchitecture().result, 'PASS');
 });
 

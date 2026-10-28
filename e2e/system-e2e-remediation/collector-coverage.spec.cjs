@@ -13,6 +13,7 @@ test('[RES-03-auxiliary] auxiliary pages collect all channels and separate autho
         await probe.route('**/collector-self-test', route => route.abort('failed'));
         await probe.evaluate(() => {
             console.error('RES03_SYNTHETIC_CONSOLE');
+            console.warn('RES03_SYNTHETIC_WARNING');
             setTimeout(() => Promise.reject(new Error('RES03_SYNTHETIC_REJECTION')), 0);
             fetch('/collector-self-test').catch(() => {});
         });
@@ -22,6 +23,7 @@ test('[RES-03-auxiliary] auxiliary pages collect all channels and separate autho
         expect(result.perPage.every(p => p.attachedBeforeNavigation)).toBe(true);
         expect(result.perPage[0].expectedDeniedRequests).toHaveLength(1);
         expect(result.perPage[1].consoleErrors.some(e => e.message.includes('RES03_SYNTHETIC_CONSOLE'))).toBe(true);
+        expect(result.perPage[1].consoleWarnings.some(e => e.message.includes('RES03_SYNTHETIC_WARNING'))).toBe(true);
         expect(result.perPage[1].failedRequests.some(e => e.path === '/collector-self-test')).toBe(true);
         await context.route('**/collector-popup-self-test', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Collector synthetic popup</title><script>console.error("RES03_POPUP_INITIAL_CONSOLE");Promise.reject(new Error("RES03_POPUP_INITIAL_REJECTION"));</script>' }));
         const popupEvent = context.waitForEvent('page');

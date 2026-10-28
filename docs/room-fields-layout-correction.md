@@ -76,7 +76,7 @@
 - [useHierarchyDropdownPolish.js](C:/Users/nehor/Desktop/tamar/src/features/inquiries/hooks/useHierarchyDropdownPolish.js): חריג עיצוב למחלקה החדשה בלבד.
 - [correction.spec.cjs](C:/Users/nehor/Desktop/tamar/e2e/room-fields-correction/correction.spec.cjs), [audit.config.cjs](C:/Users/nehor/Desktop/tamar/e2e/room-fields-correction/audit.config.cjs), מצביע הריצה והראיות: אימות בדפדפן.
 
-הערכים הידניים הקיימים — gap של 12px, גובה 36px, גופן 12px בפקדים, padding הכרטיס והכותרת, והיררכיה בשורה — נשמרו. לא שונה `src/styles.css`. לוגיקת `useInquiryForm`, תלויות, required והסרת שדות מדומים נשארו זהות ב־hash. ההפרש המקומי נמצא ב־[THIS-WORKSTREAM.diff](C:/Users/nehor/Desktop/tamar/artifacts/room-fields-correction/20261004T103553358Z/THIS-WORKSTREAM.diff), וההשוואה ב־[FINAL-SOURCES.json](C:/Users/nehor/Desktop/tamar/artifacts/room-fields-correction/20261004T103553358Z/FINAL-SOURCES.json). עותקי המקור משמשים כראיות בלבד; לא שוחזרו לעץ העבודה.
+הערכים הידניים הקיימים — gap של 12px, גובה 36px, גופן 12px בפקדים, padding הכרטיס והכותרת, והיררכיה בשורה — נשמרו. לא שונה `tamar-front/src/styles.css`. לוגיקת `useInquiryForm`, תלויות, required והסרת שדות מדומים נשארו זהות ב־hash. ההפרש המקומי נמצא ב־[THIS-WORKSTREAM.diff](C:/Users/nehor/Desktop/tamar/artifacts/room-fields-correction/20261004T103553358Z/THIS-WORKSTREAM.diff), וההשוואה ב־[FINAL-SOURCES.json](C:/Users/nehor/Desktop/tamar/artifacts/room-fields-correction/20261004T103553358Z/FINAL-SOURCES.json). עותקי המקור משמשים כראיות בלבד; לא שוחזרו לעץ העבודה.
 
 השינוי הנפרד ל־Settings נעשה בהמשך לבקשה המפורשת לתקן את 12 הבדיקות, ומתועד ב־[דוח תיקון הבדיקות](C:/Users/nehor/Desktop/tamar/docs/settings-dashboard-test-repair.md).
 
@@ -86,7 +86,7 @@
 |---|---|
 | בדיקות ממוקדות New Inquiry, שדות חדר, טיוטות ותלויות | 63/63 PASS |
 | בדיקות Chrome למסך, שבע מידות, מקלדת, dropdown, מגע, תלויות ויישור מספר | 6/6 PASS |
-| כל בדיקות frontend תחת `src` ו־`tests` לאחר תיקון Settings | 424/424 PASS |
+| כל בדיקות frontend תחת `tamar-front/src` ו־`tests` לאחר תיקון Settings | 424/424 PASS |
 | `npm test` | 112/112 PASS |
 | `npm run build` | PASS; אזהרת bundle מעל 500KB בלבד |
 

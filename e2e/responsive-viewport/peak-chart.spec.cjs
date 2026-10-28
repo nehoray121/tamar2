@@ -1,0 +1,7 @@
+'use strict';
+const R=require('../dashboard-restoration/affected-geometry.cjs');
+const {test,expect}=require('@playwright/test'),H=require('./helpers.cjs');
+for(const [width,height]of [[390,740],[1208,500]])for(const theme of ['light','dark'])test(`period maximum-axis value chip ${width}x${height} ${theme}`,async({page})=>{
+ await page.route('**/api/dashboard?**',async route=>{expect(new URL(route.request().url()).origin).toBe(H.origin);const response=await route.fetch(),body=await response.json(),items=body.data.trend.flatMap(g=>g.items);items.slice(0,10).forEach(item=>{item.createdAt='2024-01-12T08:00:00Z'});const groups=new Map();for(const item of items){const label=item.createdAt.slice(0,7);if(!groups.has(label))groups.set(label,[]);groups.get(label).push(item);}body.data.trend=[...groups].map(([label,rows])=>({label,sortKey:label,total:rows.length,items:rows}));await route.fulfill({response,json:body});});
+ const events=await H.open(page,{width,height,theme,populated:true}),id=`peak-${width}x${height}-${theme}`;await expect(page.locator('.dashboard-chart-v4a__value-chip').filter({hasText:/^10$/})).toHaveCount(1);await R.assertAffectedGeometry(page,await H.capture(page,id,{events,fixture:'Same36 synthetic tickets; first10 rebucketed into2024-01, max10 equals numeric axis maximum10'}));await page.locator('.tamar-period-trend-v2').getByRole('button',{name:'הרחב',exact:true}).click();await H.stable(page);await R.assertAffectedGeometry(page,await H.capture(page,id+'-expanded',{events}),{expanded:true});H.assertTransport(events);
+});

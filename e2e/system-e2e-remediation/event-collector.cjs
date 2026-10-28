@@ -64,7 +64,7 @@ function createCollector({ scenarioId = 'unspecified' } = {}) {
         const requestPage = request => { try { return locatePage(request.frame().page()); } catch { return null; } };
         // Context events exist before a popup's Page object/first document event.
         // Keep unattributable context events visible rather than dropping them.
-        listen(context, 'console', message => { if (message.type() === 'error') add(locatePage(message.page()), 'console-error', { contextId: metadata.id, message: scrub(message.text()), path: pathname(message.location().url) }); });
+        listen(context, 'console', message => { if (['error', 'warning'].includes(message.type())) add(locatePage(message.page()), message.type() === 'warning' ? 'console-warning' : 'console-error', { contextId: metadata.id, message: scrub(message.text()), path: pathname(message.location().url) }); });
         listen(context, 'weberror', error => add(locatePage(error.page()), 'pageerror', { contextId: metadata.id, message: scrub(error.error().message) }));
         listen(context, 'request', request => { const info = requestInfo(request); if (info.path.startsWith('/api/')) add(requestPage(request), 'request', { contextId: metadata.id, ...info }); });
         listen(context, 'requestfailed', request => { const page = requestPage(request); add(page, 'requestfailed', { contextId: metadata.id, ...requestInfo(request), failure: request.failure()?.errorText, duringTeardown: teardownStartedAt !== null || !!metadata.closingAt, pageClosedAtFailure: page?.isClosed() ?? null }); });
@@ -144,7 +144,7 @@ function createCollector({ scenarioId = 'unspecified' } = {}) {
         const classified = events.map(e => {
             const consoleStatus = e.kind === 'console-error' && e.message.match(/^Failed to load resource: the server responded with a status of (\d+)/)?.[1];
             const match = expected.find(x => x.pageId === e.pageId && x.path === e.path && ((x.method === e.method && x.status === e.status) || (consoleStatus && x.status === Number(consoleStatus))));
-            let classification = match ? 'expected-denied' : e.kind === 'response' && e.status < 400 ? 'successful-response' : ['requestfailed', 'console-error', 'pageerror', 'unhandled-rejection', 'page-crash'].includes(e.kind) || e.kind === 'response' && e.status >= 400 ? 'unexpected-or-unreviewed' : 'observation';
+            let classification = match ? 'expected-denied' : e.kind === 'response' && e.status < 400 ? 'successful-response' : ['requestfailed', 'console-error', 'console-warning', 'pageerror', 'unhandled-rejection', 'page-crash'].includes(e.kind) || e.kind === 'response' && e.status >= 400 ? 'unexpected-or-unreviewed' : 'observation';
             let cancellation;
             if (e.kind === 'requestfailed' && e.failure?.includes('ERR_ABORTED')) {
                 const related = events.filter(x => x.pageId === e.pageId && x.path === e.path && ['settings-abort-signal','api-abort-signal'].includes(x.kind) && Math.abs(Date.parse(x.at) - Date.parse(e.at)) <= 2000);
@@ -157,7 +157,7 @@ function createCollector({ scenarioId = 'unspecified' } = {}) {
         });
         const excludedPages = [...pages.values()].filter(page => !page.attachedBeforeNavigation).map(page => page.id);
         return { scenarioId, coverage: { pages: [...pages.values()], contexts: [...contexts.values()], contextCount: contexts.size, teardownStartedAt,
-            channels: ['console-error', 'pageerror', 'unhandled-rejection', 'requestfailed', 'HTTP errors and API responses', 'page/context lifecycle', 'Application AbortSignal observation', 'Native WebSocket close/send state without frame contents'],
+            channels: ['console-error', 'console-warning', 'pageerror', 'unhandled-rejection', 'requestfailed', 'HTTP errors and API responses', 'page/context lifecycle', 'Application AbortSignal observation', 'Native WebSocket close/send state without frame contents'],
             exclusions: [...(excludedPages.length ? [`Events before collector attachment on: ${excludedPages.join(', ')}`] : []),
                 ...[...contexts.values()].filter(context => context.closeError).map(context => `Context ${context.id} teardown failed: ${context.closeError}`),
                 ...(classified.some(event => event.pageId === null) ? ['Some context-level events have no attributable Page object; retained with contextId and requestId'] : []),
@@ -166,7 +166,7 @@ function createCollector({ scenarioId = 'unspecified' } = {}) {
             intendedBoundary: 'Final fixture snapshot follows bounded close attempts for every registered context; actual closed flags and teardown errors determine completeness',
             instrumentation: 'Test-only Settings fetch observer passes identical arguments/this, returns original promise, never prevents cancellation/errors, and records no payload/header/token' },
             expectedDenials: expected, events: classified,
-            perPage: [...pages.values()].map(p => ({ ...p, consoleErrors: classified.filter(e => e.pageId === p.id && e.kind === 'console-error'), pageErrors: classified.filter(e => e.pageId === p.id && e.kind === 'pageerror'), unhandledRejections: classified.filter(e => e.pageId === p.id && e.kind === 'unhandled-rejection'), failedRequests: classified.filter(e => e.pageId === p.id && e.kind === 'requestfailed'), expectedDeniedRequests: classified.filter(e => e.pageId === p.id && e.kind === 'response' && e.classification === 'expected-denied'), unexpectedHttpFailures: classified.filter(e => e.pageId === p.id && e.kind === 'response' && e.status >= 400 && e.classification !== 'expected-denied') })) };
+            perPage: [...pages.values()].map(p => ({ ...p, consoleWarnings: classified.filter(e => e.pageId === p.id && e.kind === 'console-warning'), consoleErrors: classified.filter(e => e.pageId === p.id && e.kind === 'console-error'), pageErrors: classified.filter(e => e.pageId === p.id && e.kind === 'pageerror'), unhandledRejections: classified.filter(e => e.pageId === p.id && e.kind === 'unhandled-rejection'), failedRequests: classified.filter(e => e.pageId === p.id && e.kind === 'requestfailed'), expectedDeniedRequests: classified.filter(e => e.pageId === p.id && e.kind === 'response' && e.classification === 'expected-denied'), unexpectedHttpFailures: classified.filter(e => e.pageId === p.id && e.kind === 'response' && e.status >= 400 && e.classification !== 'expected-denied') })) };
     }
     async function closeContexts() {
         teardownStartedAt = new Date().toISOString();

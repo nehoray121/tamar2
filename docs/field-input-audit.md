@@ -23,8 +23,8 @@
 
 | קובץ ייצור | השינוי המדויק |
 |---|---|
-| `src/features/settings/services/settingsRepository.js:72` | תוכן מחרוזת נשמר במלואו, לרבות ריק ורווחים. מערך מפורש, גם `[]`, גובר על מקורות legacy; ברירות מחדל נוצרות רק אם אין מערך שמור באף מקור מוכר. אין מחיקה לפי תוכן או איחוד תבניות שונות בעלות תוכן זהה. מזהים תקינים, סדר, שם אופציונלי ו־enabled נשמרים |
-| `src/features/settings/styles/centralFieldEditor.css:99` | רק עד רוחב 640px, כשדיאלוג העורך עם פעולות פתוח, אזור ההתראות עובר ל־top:20px במקום bottom:20px. גובהו מוגבל ל־35dvh עם גלילה לפי צורך. לא השתנו גופנים, גובה כפתורים, עמודות או פריסת העורך |
+| `tamar-front/src/features/settings/services/settingsRepository.js:72` | תוכן מחרוזת נשמר במלואו, לרבות ריק ורווחים. מערך מפורש, גם `[]`, גובר על מקורות legacy; ברירות מחדל נוצרות רק אם אין מערך שמור באף מקור מוכר. אין מחיקה לפי תוכן או איחוד תבניות שונות בעלות תוכן זהה. מזהים תקינים, סדר, שם אופציונלי ו־enabled נשמרים |
+| `tamar-front/src/features/settings/styles/centralFieldEditor.css:99` | רק עד רוחב 640px, כשדיאלוג העורך עם פעולות פתוח, אזור ההתראות עובר ל־top:20px במקום bottom:20px. גובהו מוגבל ל־35dvh עם גלילה לפי צורך. לא השתנו גופנים, גובה כפתורים, עמודות או פריסת העורך |
 
 קובצי הבדיקות: `templateContentReview.test.js` חדש (11 מקרים), `review-live.spec.cjs` חדש, `review.spec.cjs` חדש; `live-acceptance.spec.cjs` עודכן להמתנה לתוצאת הדשבורד, ו־`acceptance.spec.cjs` בודק הודעה פעילה ומקפיא את שעון הבדיקה רק בענף ביטול שמירה שטרם נשלחה. תצורת הדפדפן כוללת את הבדיקה החדשה. עודכנו מטריצת הכיסוי, הדוח וסקריפטי האריזה/הבדלי המקור; אלה אינם קובצי ייצור.
 
@@ -34,7 +34,7 @@
 
 ### דיאלוג עם הודעה פעילה ודשבורד מרונדר
 
-הגורם לחפיפה: `GlobalToastViewport.jsx:93` מגדיר fixed/bottom:20px ו־z-index:10000; `.tamar-ui-modal-layer` ב־`src/styles.css:6936` הוא z-index:100 ובמדיה הצרה (`:7321`) נצמד לתחתית. ב־420×740 ההודעה הייתה ב־y=640–720, והפעולות ב־y≈639–719. היא **כיסתה אותן חזותית**. לחיצה רגילה כן עברה אליהן דרך root שהדיאלוג מסמן inert; לא אומתה חסימת pointer ואין כאן טענה כזו. [מדידות לפני](../artifacts/field-input-audit/review-followup/before-toast-overlap.json), [צילום לפני](../artifacts/field-input-audit/review-followup/before-toast-overlap.png).
+הגורם לחפיפה: `GlobalToastViewport.jsx:93` מגדיר fixed/bottom:20px ו־z-index:10000; `.tamar-ui-modal-layer` ב־`tamar-front/src/styles.css:6936` הוא z-index:100 ובמדיה הצרה (`:7321`) נצמד לתחתית. ב־420×740 ההודעה הייתה ב־y=640–720, והפעולות ב־y≈639–719. היא **כיסתה אותן חזותית**. לחיצה רגילה כן עברה אליהן דרך root שהדיאלוג מסמן inert; לא אומתה חסימת pointer ואין כאן טענה כזו. [מדידות לפני](../artifacts/field-input-audit/review-followup/before-toast-overlap.json), [צילום לפני](../artifacts/field-input-audit/review-followup/before-toast-overlap.png).
 
 אחרי התיקון ההודעה ב־y=20–100, הפעולות נשארות ב־y≈639–719 ובגופן 16px. בכל אחד מ־6 תרחישים — שמירה, ביטול והמשך עריכה, בבהיר ובכהה — נבדקו היעדר חפיפה, נקודת לחיצה פנויה, היעדר גלישה אופקית ופעולות ב־viewport. הלחיצה רגילה עם timeout של 800ms, ללא force; **ההודעה חייבת להישאר גלויה גם אחרי הפעולה**. אין הסתרה או המתנה לפקיעה. [מדידות אחרי לדוגמה](../artifacts/field-input-audit/review-followup/active-toast-dark-save.json).
 
@@ -46,7 +46,7 @@
 
 | פקודה | תוצאה | סוג ראיה ולוג |
 |---|---|---|
-| `node --test src/features/settings/__tests__/templateContentReview.test.js src/features/settings/__tests__/autosaveAcceptance.test.js src/features/inquiries/__tests__/fieldInputAudit.test.js` | **19 עברו**, 0 נכשלו/דולגו | יחידות, לא DB; [focused-unit.log](../artifacts/field-input-audit/review-followup/focused-unit.log) |
+| `node --test tamar-front/src/features/settings/__tests__/templateContentReview.test.js tamar-front/src/features/settings/__tests__/autosaveAcceptance.test.js tamar-front/src/features/inquiries/__tests__/fieldInputAudit.test.js` | **19 עברו**, 0 נכשלו/דולגו | יחידות, לא DB; [focused-unit.log](../artifacts/field-input-audit/review-followup/focused-unit.log) |
 | `npm test` | **112 עברו**, 0 נכשלו/דולגו | סוויטה קיימת; [existing-unit.log](../artifacts/field-input-audit/review-followup/existing-unit.log) |
 | `npx playwright test --config=playwright.field-input-audit.config.cjs` | **26 עברו, 5 before דולגו**, 0 נכשלו | אפליקציה בדפדפן עם API מדומה; ששת מקרי ההודעה נכללים ב־26; [browser-regression.log](../artifacts/field-input-audit/review-followup/browser-regression.log) |
 | `npx playwright test --config=playwright.field-editor.config.cjs` | **24 עברו**, 0 נכשלו | רגרסיות עורך, API מדומה; Save מפורש, תלויות, pagination, preview, טיוטות, גובה וערכות צבע; [central-regression.log](../artifacts/field-input-audit/review-followup/central-regression.log) |
@@ -85,15 +85,15 @@ Save מפורש של העורך המרכזי נשמר; יתר Settings ממשי�
 
 | קובץ בסבב הקבלה | שינוי |
 |---|---|
-| src/features/settings/hooks/useRoomSettings.js | ניהול debounce, retry/discard וחשיפת dirty ל־guard |
-| src/features/settings/services/settingsSaveQueue.js | ביטול snapshot שטרם נשלח, תוך שמירת ההמתנה לכתיבה פעילה |
-| src/features/settings/hooks/useSettingsAutosaveGuard.js — חדש | פרוטוקול המעבר, שגיאות ו־beforeunload |
-| src/features/settings/hooks/useFieldEditorDraft.js | beforeRequest שמחבר את ה־guard הקיים להגדרות |
-| src/features/settings/components/FieldEditorDialog.jsx | הודעה מותאמת באותו דיאלוג משותף |
-| src/pages/SettingsPage/SettingsPage.jsx | חיבור guard/dialog של autosave |
-| src/features/tickets/domain/closureSummary.js — חדש | validator מוקדם תואם שרת |
-| src/features/tickets/components/CloseInquiryDialog.jsx | הפעלת validator ושגיאה נגישה, ללא החלפת הטיוטה |
-| src/pages/HierarchyPage/HierarchyPage.jsx | שימור טופס פתוח ברענון רקע |
+| tamar-front/src/features/settings/hooks/useRoomSettings.js | ניהול debounce, retry/discard וחשיפת dirty ל־guard |
+| tamar-front/src/features/settings/services/settingsSaveQueue.js | ביטול snapshot שטרם נשלח, תוך שמירת ההמתנה לכתיבה פעילה |
+| tamar-front/src/features/settings/hooks/useSettingsAutosaveGuard.js — חדש | פרוטוקול המעבר, שגיאות ו־beforeunload |
+| tamar-front/src/features/settings/hooks/useFieldEditorDraft.js | beforeRequest שמחבר את ה־guard הקיים להגדרות |
+| tamar-front/src/features/settings/components/FieldEditorDialog.jsx | הודעה מותאמת באותו דיאלוג משותף |
+| tamar-front/src/pages/SettingsPage/SettingsPage.jsx | חיבור guard/dialog של autosave |
+| tamar-front/src/features/tickets/domain/closureSummary.js — חדש | validator מוקדם תואם שרת |
+| tamar-front/src/features/tickets/components/CloseInquiryDialog.jsx | הפעלת validator ושגיאה נגישה, ללא החלפת הטיוטה |
+| tamar-front/src/pages/HierarchyPage/HierarchyPage.jsx | שימור טופס פתוח ברענון רקע |
 
 [הפרש הייצור בסבב הקבלה](../artifacts/field-input-audit/acceptance/production.patch) משווה לצילום המקור בתחילת הבקשה הנוכחית, ולא ל־HEAD. [קבצים ו־hashes](../artifacts/field-input-audit/acceptance/changed-files.json) מאמתים שקובצי השרת והסגנונות לא השתנו. ההפרש מהביקורת הראשונית נשמר בנפרד ב־artifacts/field-input-audit/production.patch; אין לערבב שינויים קודמים ב־checkout עם סבב זה.
 
@@ -134,7 +134,7 @@ SlaSettingsCard.jsx מכיל את כפתורי התצוגה המקדימה, הה
 |---|---|---|
 | npm run build | עבר; 249 מודולים, אזהרת chunk קיימת מעל 500KB | [build.log](../artifacts/field-input-audit/acceptance/build.log) |
 | npm test | 112 עברו | [existing-unit.log](../artifacts/field-input-audit/acceptance/existing-unit.log) |
-| node --test src/features/settings/__tests__/autosaveAcceptance.test.js src/features/tickets/__tests__/closureSummary.test.js src/features/inquiries/__tests__/personalNumberInput.test.js src/features/inquiries/__tests__/fieldInputAudit.test.js | 53 עברו: 17 חדשות ו־36 מהסבב הקודם | [focused-unit.log](../artifacts/field-input-audit/acceptance/focused-unit.log) |
+| node --test tamar-front/src/features/settings/__tests__/autosaveAcceptance.test.js tamar-front/src/features/tickets/__tests__/closureSummary.test.js tamar-front/src/features/inquiries/__tests__/personalNumberInput.test.js tamar-front/src/features/inquiries/__tests__/fieldInputAudit.test.js | 53 עברו: 17 חדשות ו־36 מהסבב הקודם | [focused-unit.log](../artifacts/field-input-audit/acceptance/focused-unit.log) |
 | npx playwright test --config=playwright.field-input-audit.config.cjs | 20 עברו; 4 בדיקות לפני התיקון דולגו בכוונה | [browser.log](../artifacts/field-input-audit/acceptance/browser.log) |
 | npx playwright test --config=playwright.field-input-audit.config.cjs acceptance.spec.cjs | 4 עברו, before אחת דולגה; כולל צילום צר לאחר פקיעת toast רגילה | [guard-closure.log](../artifacts/field-input-audit/acceptance/guard-closure.log); נכללות ב־20, לא תוספת |
 | npx playwright test --config=playwright.field-editor.config.cjs | 24 עברו לאחר חיבור guard ההגדרות | [central-regression.log](../artifacts/field-input-audit/acceptance/central-regression.log) |
@@ -183,19 +183,19 @@ PNG ישירים מדפדפן, ללא resize/zoom/transform: [guard כהה](../a
 
 | קובץ | שינוי |
 |---|---|
-| `src/features/settings/components/InquiryLayoutBuilder.jsx` — `normalizeSections`, סביב שורה 42 | שימור שם קבוצה ריק |
-| `src/features/settings/services/settingsRepository.js` — שורות 37, 98, 134, 172, 267 | שימור טקסט אופציונלי ריק בנרמול |
-| `src/features/settings/hooks/useRoomSettings.js` — סביב שורה 45 | שימור טיוטה בכישלון autosave |
-| `src/features/settings/services/settingsSaveQueue.js` — שורות 5, 39 | אפשרות לשמור precondition מקורי בכישלון; ברירת המחדל לקוראים אחרים אינה משתנה |
-| `src/features/inquiries/layout/InquiryFormField.jsx` | ערך מבוקר בשדה העריך |
-| `src/features/inquiries/domain/fieldDependencies.js` — שורה 24 | ניקוי צאצאים תלויים |
-| `src/features/inquiries/hooks/useInquiryForm.js` — שורות 311, 369, 451 | שימוש בניקוי; נרמול שאילתות היסטוריה וכפילות |
-| `src/features/inquiries/components/SystemFieldsCard.jsx` — סביב שורה 85 | קלט מספר הלקוח המשמש לחיפוש; תווית נגישה לבקר |
-| `src/features/users/hooks/useUserManagement.js` | נרמול בגבול שאילתת המשתמשים ומעקב אחר השאילתה שתוצאותיה נטענו |
-| `src/pages/UserManagementPage/UserManagementPage.jsx` — שורות 65, 1027 | קלט חיפוש משותף; תמיכה בתוצאה ללא שיוך |
-| `src/features/superAdmin/components/UsersPermissionsTab.jsx` | חיפוש אישי דרך API, עם השהיה של 250ms; בחירה לפי המזהה שהוחזר |
-| **חדש:** `src/utils/personalNumberSearch.js` | מיפוי ושירות נרמול לחיפוש בלבד |
-| **חדש:** `src/components/ui/PersonalNumberSearchInput.jsx` | קלט מבוקר, composition, בחירה וסמן, undo/redo מקומיים |
+| `tamar-front/src/features/settings/components/InquiryLayoutBuilder.jsx` — `normalizeSections`, סביב שורה 42 | שימור שם קבוצה ריק |
+| `tamar-front/src/features/settings/services/settingsRepository.js` — שורות 37, 98, 134, 172, 267 | שימור טקסט אופציונלי ריק בנרמול |
+| `tamar-front/src/features/settings/hooks/useRoomSettings.js` — סביב שורה 45 | שימור טיוטה בכישלון autosave |
+| `tamar-front/src/features/settings/services/settingsSaveQueue.js` — שורות 5, 39 | אפשרות לשמור precondition מקורי בכישלון; ברירת המחדל לקוראים אחרים אינה משתנה |
+| `tamar-front/src/features/inquiries/layout/InquiryFormField.jsx` | ערך מבוקר בשדה העריך |
+| `tamar-front/src/features/inquiries/domain/fieldDependencies.js` — שורה 24 | ניקוי צאצאים תלויים |
+| `tamar-front/src/features/inquiries/hooks/useInquiryForm.js` — שורות 311, 369, 451 | שימוש בניקוי; נרמול שאילתות היסטוריה וכפילות |
+| `tamar-front/src/features/inquiries/components/SystemFieldsCard.jsx` — סביב שורה 85 | קלט מספר הלקוח המשמש לחיפוש; תווית נגישה לבקר |
+| `tamar-front/src/features/users/hooks/useUserManagement.js` | נרמול בגבול שאילתת המשתמשים ומעקב אחר השאילתה שתוצאותיה נטענו |
+| `tamar-front/src/pages/UserManagementPage/UserManagementPage.jsx` — שורות 65, 1027 | קלט חיפוש משותף; תמיכה בתוצאה ללא שיוך |
+| `tamar-front/src/features/superAdmin/components/UsersPermissionsTab.jsx` | חיפוש אישי דרך API, עם השהיה של 250ms; בחירה לפי המזהה שהוחזר |
+| **חדש:** `tamar-front/src/utils/personalNumberSearch.js` | מיפוי ושירות נרמול לחיפוש בלבד |
+| **חדש:** `tamar-front/src/components/ui/PersonalNumberSearchInput.jsx` | קלט מבוקר, composition, בחירה וסמן, undo/redo מקומיים |
 
 `LocalDevelopmentAuthUi.jsx` ו־`RoomFieldsCard.jsx` זהים בעותק הסופי לעותקים שנשמרו בתחילת המשימה. השינויים שכבר היו בהם ב־Git אינם שייכים לתיקון זה. [רשימת 11 הקבצים הקיימים שהשתנו](../artifacts/field-input-audit/changed-existing-files.json), [הפרש הייצור](../artifacts/field-input-audit/production.patch).
 
@@ -291,8 +291,8 @@ PNG ישירים מדפדפן, ללא resize/zoom/transform: [guard כהה](../a
 |---|---|---|
 | `npm run build` | עבר, 249 מודולים | [build.log](../artifacts/field-input-audit/build.log); אזהרת chunk מעל 500KB נשארה |
 | `npm test` | 112 עברו | [existing-unit.log](../artifacts/field-input-audit/existing-unit.log); אין להסיק מכך שכל API נבדק עם DB |
-| `node --test src/features/inquiries/__tests__/personalNumberInput.test.js src/features/inquiries/__tests__/fieldInputAudit.test.js` | 36 עברו | [focused-unit.log](../artifacts/field-input-audit/focused-unit.log); מיפוי, idempotence, תלויות, ריק/0/false, תור וחוזה זהות |
-| `node --test src/features/settings/__tests__/fieldEditorDraft.test.js src/features/settings/__tests__/inquiryLayoutBuilder.test.js src/features/inquiries/__tests__/draftAutosaver.test.js src/features/sla/__tests__/sla-contracts.v1.test.js src/features/tickets/__tests__/inquiryView.v1.test.js` | 87 עברו | [existing-focused.log](../artifacts/field-input-audit/existing-focused.log); קיימת חפיפה ל־npm test — לא לחבר לסכום בדיקות ייחודיות |
+| `node --test tamar-front/src/features/inquiries/__tests__/personalNumberInput.test.js tamar-front/src/features/inquiries/__tests__/fieldInputAudit.test.js` | 36 עברו | [focused-unit.log](../artifacts/field-input-audit/focused-unit.log); מיפוי, idempotence, תלויות, ריק/0/false, תור וחוזה זהות |
+| `node --test tamar-front/src/features/settings/__tests__/fieldEditorDraft.test.js tamar-front/src/features/settings/__tests__/inquiryLayoutBuilder.test.js tamar-front/src/features/inquiries/__tests__/draftAutosaver.test.js tamar-front/src/features/sla/__tests__/sla-contracts.v1.test.js tamar-front/src/features/tickets/__tests__/inquiryView.v1.test.js` | 87 עברו | [existing-focused.log](../artifacts/field-input-audit/existing-focused.log); קיימת חפיפה ל־npm test — לא לחבר לסכום בדיקות ייחודיות |
 | `node --test tamar-server/tests/phase2b-authentication.unit.test.js tamar-server/tests/local-auth.unit.test.js tamar-server/tests/user-search-regression.test.cjs tamar-server/tests/sla-core.v1.test.cjs tamar-server/tests/room-field-copy.unit.test.cjs` | 106 עברו | [backend-unit.log](../artifacts/field-input-audit/backend-unit.log); יחידות/stubs, לא מסד אמיתי |
 | `npx playwright test --config=playwright.field-input-audit.config.cjs` | 16 עברו, 3 דולגו | [browser.log](../artifacts/field-input-audit/browser.log); Chrome עם רכיבי האפליקציה ו־API מבודד/מדומה. שלוש בדיקות ה־before דולגו במכוון אחרי התיקון |
 | `npx playwright test --config=playwright.field-input-audit.config.cjs search.spec.cjs` | 3 עברו בריצה האחרונה | [final-search.log](../artifacts/field-input-audit/final-search.log); נכללות ב־16, לא תוספת לסכום |

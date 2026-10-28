@@ -6,9 +6,9 @@ const path = require('node:path');
 const mongoose = require('mongoose');
 const { spawnSync } = require('node:child_process');
 const { MongoClient, ObjectId } = require('mongoose').mongo;
-const topology = require('../src/persistence/topology.js');
-const { LEGACY_COLLECTIONS, digest } = require('../src/persistence/migration/mapping.js');
-const { runMigration, sourceInventory } = require('../src/persistence/migration/engine.js');
+const topology = require('../src/infrastructure/database/topology.js');
+const { LEGACY_COLLECTIONS, digest } = require('../src/infrastructure/database/migrations/mapping.js');
+const { runMigration, sourceInventory } = require('../src/infrastructure/database/migrations/engine.js');
 
 // This suite has no 27017/default-database fallback. The caller supplies the
 // supervisor's ownership manifest for a newly isolated synthetic replica set.
@@ -16,7 +16,7 @@ const manifestFile = process.env.TAMAR_MIGRATION_TEST_OWNER;
 const enabled = Boolean(manifestFile);
 let client, manifest, sourceName, sourceHash, plan, services;
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
-const actor = (userId, work) => require('../src/persistence/modelFactory.js').withActorDatabaseContext(userId, work);
+const actor = (userId, work) => require('../src/infrastructure/database/modelFactory.js').withActorDatabaseContext(userId, work);
 const id = n => new ObjectId(n.toString(16).padStart(24, '0'));
 const instant = new Date('2025-01-01T08:00:00.000Z');
 const results = [];
@@ -77,7 +77,7 @@ before(async () => {
     const legacyModels = { accessRequests: 'AccessRequest', deletedUserIdentities: 'DeletedUserIdentity', environments: 'Environment', organizationMemberships: 'OrganizationMembership', organizationSettings: 'OrganizationSetting', rooms: 'Room', slaEvents: 'TamarSlaEvent', slaPolicies: 'TamarSlaPolicy', slaRuntime: 'TamarSlaRuntime', subEnvironments: 'SubEnvironment', systems: 'System', ticketAssignments: 'TicketAssignment', ticketBoardCategories: 'TicketBoardCategory', ticketBoardItemStates: 'TicketBoardItemState', ticketHistory: 'TicketHistory', ticketmessages: 'TicketMessage', ticketNumberReservations: 'TicketNumberReservation', ticketSequences: 'TicketSequence', tickets: 'Ticket', ticketTransfers: 'TicketTransfer', userDeletionReceipts: 'UserDeletionReceipt', userLifecycleLocks: 'UserLifecycleLock', users: 'User' };
     for (const [name, docs] of Object.entries(syntheticDocuments())) {
         await source.createCollection(name);
-        const definition = require('../src/persistence/modelFactory.js').definitions.get(legacyModels[name]);
+        const definition = require('../src/infrastructure/database/modelFactory.js').definitions.get(legacyModels[name]);
         const indexes = definition.schema.indexes().filter(([key]) => !key.databaseName).map(([key, original]) => {
             const { background, partialFilterExpression, ...rest } = original;
             const partial = { ...(partialFilterExpression || {}) }; delete partial.recordKind;
@@ -111,13 +111,14 @@ isolated('real dry-run preserves source and creates no target databases', async 
     assert.equal(cli.status, 0, cli.stderr || cli.error?.message);
     const completed = cli.stdout.trim().split(/\r?\n/).map(line => JSON.parse(line)).find(row => row.event === 'multi-db.migration.completed');
     assert.equal(completed.phase, 'dry-run'); assert.equal(completed.status, 'READY'); assert.equal(completed.targetFingerprint, plan.targetFingerprint);
-    assert.equal(plan.databases.length, 5); assert.equal(Object.keys(plan.expectedCounts).length, 35);
+    assert.equal(plan.databases.length, 5);
+    assert.equal(Object.keys(plan.expectedCounts).length, topology.COLLECTIONS.users.length + topology.COLLECTIONS.management.length + 3 * topology.COLLECTIONS.environment.length);
     assert.equal((await client.db('admin').admin().listDatabases()).databases.some(row => row.name === 'tamar_users'), false);
     assert.equal((await sourceInventory(client.db(sourceName))).fingerprint, sourceHash);
     results.push({ stage: 'dry-run', status: plan.status, cliDefaultPhaseExitCode: cli.status, sourceFingerprint: plan.sourceFingerprint, targetFingerprint: plan.targetFingerprint, sourceCollectionCounts: plan.sourceCollections.map(row => ({ name: row.name, count: row.count })) });
 });
 
-isolated('prepare provisions exact 4/4/9 collections and refuses another run ownership', async () => {
+isolated('prepare provisions exact 4/8/16 collections and refuses another run ownership', async () => {
     let releasePreparation; let preparationEntered;
     const blocked = new Promise(resolve => { preparationEntered = resolve; });
     const resume = new Promise(resolve => { releasePreparation = resolve; });
@@ -190,17 +191,22 @@ isolated('pre-write rollback retains both sides and cutover produces only a read
 });
 
 isolated('real application services read migrated identity, permissions, empty settings and history then accept the migrated transfer', async () => {
-    const { connectToDatabase } = require('../src/config/database.js');
+    const { connectToDatabase } = require('../src/infrastructure/database/database.js');
     const { createAuthConfig } = require('./helpers/authFixture.js');
     await connectToDatabase({ mongodbUri: manifest.uri, mongodbDatabase: 'tamar_management' }, logger);
-    services = require('../src/services/createServiceContainer.js')({ logger, config: { auth: createAuthConfig({ providerKey: 'synthetic' }) } });
+    services = require('../src/infrastructure/bootstrap/createServiceContainer.js')({ logger, config: { auth: createAuthConfig({ providerKey: 'synthetic' }) } });
     const bound = await services.auth.authenticatedIdentityService.resolveUser({ provider: 'synthetic', subject: 'subject-100', personalNumber: '0012345' });
     assert.equal(String(bound._id), String(id(100))); assert.equal(bound.personalNumber, '0012345');
     const access = await actor(id(100), () => services.scopeResolver.resolveEffectiveAccess(id(100)));
     assert.deepEqual([...access.environmentIds].sort(), [String(id(10)), String(id(20))].sort());
     assert.deepEqual([...access.roomIds].sort(), [String(id(12)), String(id(22))].sort());
     const settings = await actor(id(101), () => services.settingsService.get(id(101), id(12)));
-    assert.equal(settings.version, 7); assert.deepEqual(settings.value, { title: '', isEnabled: false, size: 0, templates: [], fields: [] });
+    assert.equal(settings.version, 7);
+    // The API enriches legacy settings with mandatory layout sections; the raw
+    // migrated value is still compared exactly by the earlier BSON verification.
+    const { sections, ...legacyValues } = settings.value;
+    assert.deepEqual(legacyValues, { title: '', isEnabled: false, size: 0, templates: [], fields: [] });
+    assert.deepEqual(sections.map(section => section.id), ['fixed-critical', 'fixed-details', 'fixed-description']);
     const history = await actor(id(101), () => services.tickets.ticketService.history(id(101), id(200), { page: 1, limit: 25, sortDirection: 'asc' }));
     assert.ok(history.items.some(row => row.id === String(id(260))));
     const messages = await actor(id(100), () => services.tickets.messageQueryService.list(id(100), id(200), { limit: 25 }));
@@ -235,7 +241,8 @@ isolated('real application services read migrated identity, permissions, empty s
 isolated('migrated target supports create assign chat close and refuses rollback after actual application writes', async () => {
     assert.ok(services, 'Application reconciliation must have initialized the target service container');
     let ticket = await actor(id(101), () => services.tickets.ticketService.create(id(101), {
-        roomId: String(id(12)), subject: 'Post-migration critical journey', description: 'Created through the real migrated persistence path', priority: 'MEDIUM'
+        roomId: String(id(12)), subject: 'Post-migration critical journey', description: 'Created through the real migrated persistence path', priority: 'MEDIUM',
+        fieldValues: { customerId: '0012345', customerName: 'Synthetic customer', phone: '0501234567' }
     }));
     const createdTicketId = ticket.id;
     ticket = await actor(id(101), () => services.tickets.assignmentService.replace(id(101), ticket.id, ticket.version, [String(id(100))]));

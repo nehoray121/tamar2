@@ -1,3 +1,4 @@
+const { assertAuditHistory } = require('../system-e2e-remediation/assert-audit-history.cjs');
 const path=require('node:path');
 const {test,expect,audit,runtime,login,api,shot,inspect,record,enterRoom,navigate,dbRead}=require('./helpers.cjs');
 const journey=()=>require(path.join(audit.output,'assertions/JOURNEY-01.json')).created;
@@ -65,7 +66,7 @@ test('[XFER-03] connected B to C chain auto-acceptance by eligible manager prese
     await modal.getByRole('button',{name:'שליחת הפנייה',exact:true}).click();const response=await pending;expect(response.ok()).toBe(true);const transfer=(await response.json()).data;
     const fresh=(await api(page,`/api/tickets/${ticket.id}`)).data;expect(fresh.currentRoomId).toBe('6ab808917877f1e54dc99f38');expect(fresh.activeTransferId).toBe(null);expect(fresh.creator).toEqual(before.creator);expect(fresh.visibleRoomIds).toEqual(expect.arrayContaining([runtime.roomId,'6ab808917877f1e54dc99f37','6ab808917877f1e54dc99f38']));
     const db=await persistedTicket(ticket.id);if(await page.getByTestId('ticket-details-close').count())await page.getByTestId('ticket-details-close').click();await page.getByRole('button',{name:'חזרה לבחירת חדרים',exact:true}).click();await enterRoom(page,'Room C');
-    const detail=await openTicket(page,ticket);await detail.getByRole('button',{name:'היסטוריית שינויים',exact:true}).click();await expect(detail.getByText(/^העברת הפנייה התקבלה/).first()).toBeVisible();
+    const detail=await openTicket(page,ticket);await assertAuditHistory({page,modal:detail,ticket,api,expect,events:['TICKET_TRANSFER_ACCEPTED']});
     await shot(page,'XFER-03-chain-history');record('XFER-03',{before,transfer,fresh,db});
 });
 test('[TICKET-03] destination closes connected inquiry with summary validation and history persistence',async({page})=>{
@@ -81,6 +82,6 @@ test('[TICKET-04] reopen closed connected inquiry through confirmation and prese
     await modal.getByRole('button',{name:'החזרה לפתוחות',exact:true}).click();const confirm=page.getByRole('dialog',{name:'החזרת פנייה לפתוחות',exact:true});
     const pending=page.waitForResponse(r=>new URL(r.url()).pathname===`/api/tickets/${ticket.id}/reopen`&&r.request().method()==='POST');await confirm.getByTestId('confirm-reopen-inquiry').click();expect((await pending).ok()).toBe(true);
     const fresh=(await api(page,`/api/tickets/${ticket.id}`)).data;expect(fresh.status).toBe('OPEN');expect(fresh.closure).toBe(null);expect(fresh.activeAssigneeIds).toEqual([]);
-    await page.reload();await enterRoom(page,'Room C');const reopened=await openTicket(page,ticket);await reopened.getByRole('button',{name:'היסטוריית שינויים',exact:true}).click();await expect(reopened.getByText(/^הפנייה נסגרה ·/).first()).toBeVisible();await expect(reopened.getByText(/^הפנייה נפתחה מחדש ·/).first()).toBeVisible();
+    await page.reload();await enterRoom(page,'Room C');const reopened=await openTicket(page,ticket);await assertAuditHistory({page,modal:reopened,ticket,api,expect,events:['TICKET_CLOSED','TICKET_REOPENED']});
     record('TICKET-04',{fresh,db:await persistedTicket(ticket.id)});await shot(page,'TICKET-04-reopened-history');
 });

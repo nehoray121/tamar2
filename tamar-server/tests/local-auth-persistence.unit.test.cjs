@@ -97,3 +97,97 @@ test('HTTP persistence failure stays 500 with no returned session, preserves old
         assert.equal((await post('/session/refresh', { sessionToken: recovered.body.sessionToken })).status, 401);
     } finally { fs.renameSync = rename; await new Promise(resolve => provider.server.close(resolve)); cleanup(root); }
 });
+
+test('local issuer HTTP preflight preserves origin boundaries and existing sessions', { timeout: 20000 }, async (t) => {
+    const mongoose = require('mongoose');
+    const temporaryParent = fs.realpathSync(os.tmpdir());
+    const root = fs.mkdtempSync(path.join(temporaryParent, 'tamar-issuer-preflight-test-'));
+    const owner = { pid: process.pid, nonce: crypto.randomUUID() };
+    fs.writeFileSync(path.join(root, 'owner.json'), JSON.stringify(owner), { flag: 'wx' });
+    let provider;
+    t.after(async () => {
+        if (provider?.server.listening) {
+            await new Promise((resolve, reject) => {
+                const timer = setTimeout(() => reject(new Error('Owned issuer close deadline')), 3000);
+                provider.server.close((error) => {
+                    clearTimeout(timer);
+                    if (error) reject(error); else resolve();
+                });
+                provider.server.closeAllConnections();
+            });
+        }
+        if (provider) {
+            assert.equal(provider.server.listening, false);
+            assert.equal(provider.server.address(), null);
+        }
+        assert.equal(path.dirname(path.resolve(root)), temporaryParent);
+        assert.ok(path.basename(root).startsWith('tamar-issuer-preflight-test-'));
+        assert.equal(fs.realpathSync(root), root);
+        assert.equal(fs.lstatSync(root).isSymbolicLink(), false);
+        assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'owner.json'))), owner);
+        const rejectLinks = (directory) => {
+            for (const entry of fs.readdirSync(directory)) {
+                const item = path.join(directory, entry), stat = fs.lstatSync(item);
+                assert.equal(stat.isSymbolicLink(), false);
+                if (stat.isDirectory()) rejectLinks(item); else assert.ok(stat.isFile());
+            }
+        };
+        rejectLinks(root);
+        fs.rmSync(root, { recursive: true });
+    });
+    const source = {
+        NODE_ENV: 'development', TAMAR_AUTH_MODE: 'local-personal-number',
+        MONGODB_DATABASE: 'tamar_management', LOCALAPPDATA: root,
+        LOCAL_AUTH_HOST: '127.0.0.1', LOCAL_AUTH_PORT: '45103',
+        LOCAL_AUTH_ISSUER: 'http://127.0.0.1:45103/',
+        LOCAL_AUTH_AUDIENCE: 'api://tamar-preflight-test',
+        LOCAL_AUTH_CLIENT_ORIGIN: 'http://127.0.0.1:45104', LOCAL_AUTH_TOKEN_TTL_SECONDS: '120'
+    };
+    assert.equal(Object.hasOwn(source, 'MONGODB_URI'), false);
+    assert.ok(mongoose.connections.every(connection => connection.readyState === 0));
+    provider = await createLocalIdentityProvider({ source });
+    const retainedSession = provider.sessions.create('990000005');
+    const sessionBytes = fs.readFileSync(provider.sessions.filePath);
+    await new Promise((resolve, reject) => {
+        provider.server.once('error', reject);
+        provider.server.listen(0, '127.0.0.1', resolve);
+    });
+    const address = provider.server.address();
+    assert.equal(address.address, '127.0.0.1');
+    assert.ok(address.port > 0 && ![4000, 4100, 5173, 27017].includes(address.port));
+    const cases = [
+        { name: 'allowed origin receives exact preflight headers and no credential', origin: source.LOCAL_AUTH_CLIENT_ORIGIN, status: 204 },
+        { name: 'foreign origin is denied without CORS permission or credential', origin: 'http://127.0.0.1:45105', status: 403 },
+        { name: 'missing origin is denied without CORS permission or credential', origin: null, status: 403 }
+    ];
+    for (const scenario of cases) {
+        await t.test(scenario.name, async () => {
+            const headers = { 'Content-Type': 'application/json', Connection: 'close' };
+            if (scenario.origin !== null) headers.Origin = scenario.origin;
+            const response = await fetch(`http://127.0.0.1:${address.port}/session/login`, {
+                method: 'OPTIONS', headers, body: JSON.stringify({ personalNumber: '991000006' }),
+                signal: AbortSignal.timeout(3000)
+            });
+            assert.equal(response.status, scenario.status);
+            assert.equal(response.headers.get('set-cookie'), null);
+            const body = await response.text();
+            if (scenario.status === 204) {
+                assert.equal(body, '');
+                assert.equal(response.headers.get('access-control-allow-origin'), source.LOCAL_AUTH_CLIENT_ORIGIN);
+                assert.equal(response.headers.get('vary'), 'Origin');
+                assert.equal(response.headers.get('access-control-allow-methods'), 'POST, GET, OPTIONS');
+                assert.equal(response.headers.get('access-control-allow-headers'), 'content-type');
+            } else {
+                assert.deepEqual(JSON.parse(body), { error: 'ORIGIN_NOT_ALLOWED' });
+                for (const name of ['access-control-allow-origin', 'access-control-allow-methods', 'access-control-allow-headers']) {
+                    assert.equal(response.headers.get(name), null);
+                }
+                assert.equal(response.headers.get('cache-control'), 'no-store');
+            }
+            assert.deepEqual(fs.readFileSync(provider.sessions.filePath), sessionBytes);
+            assert.equal(provider.sessions.get(retainedSession).personalNumber, '990000005');
+            assert.deepEqual(fs.readdirSync(path.dirname(provider.sessions.filePath)), ['local-auth-sessions-v1.json']);
+            assert.ok(mongoose.connections.every(connection => connection.readyState === 0));
+        });
+    }
+});

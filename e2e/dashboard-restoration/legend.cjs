@@ -1,0 +1,18 @@
+'use strict';
+const {expect}=require('@playwright/test'),H=require('../responsive-viewport/helpers.cjs');
+// Full text must be painted; a row button's hit box alone cannot establish this.
+function inspectLegendRow(row){
+ const rect=e=>{const r=e.getBoundingClientRect();return{left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}},r=rect(row),children=[...row.querySelectorAll(':scope > span:nth-child(2),:scope > span:nth-child(3),:scope > strong')].map(e=>{
+  const range=document.createRange();range.selectNodeContents(e);const g=range.getBoundingClientRect(),ink={left:g.left,right:g.right,top:g.top,bottom:g.bottom,width:g.width,height:g.height},own=rect(e),style=getComputedStyle(e),clips=[];
+  for(let a=e;a&&a!==document.documentElement;a=a.parentElement){const s=getComputedStyle(a),b=a.getBoundingClientRect(),box={left:b.left+a.clientLeft,right:b.left+a.clientLeft+a.clientWidth,top:b.top+a.clientTop,bottom:b.top+a.clientTop+a.clientHeight};clips.push({tag:a.tagName,className:a.className,overflowX:s.overflowX,overflowY:s.overflowY,box,dx:s.overflowX==='visible'?0:Math.max(0,box.left-ink.left,ink.right-box.right),dy:s.overflowY==='visible'?0:Math.max(0,box.top-ink.top,ink.bottom-box.bottom)});}
+  const hit=document.elementFromPoint((g.left+g.right)/2,(g.top+g.bottom)/2);return{text:e.textContent.trim(),ink,own,overflowX:style.overflowX,overflowY:style.overflowY,clips,hit:!!hit&&(hit===e||e.contains(hit))};
+ });return{row:r,children,viewport:{width:innerWidth,height:innerHeight},overlaps:children.flatMap((a,i)=>children.slice(i+1).map(b=>({a:a.text,b:b.text,width:Math.min(a.ink.right,b.ink.right)-Math.max(a.ink.left,b.ink.left),height:Math.min(a.ink.bottom,b.ink.bottom)-Math.max(a.ink.top,b.ink.top)})))};
+}
+function assertLegendRow(record){
+ expect(record.children).toHaveLength(3);for(const c of record.children){expect(c.ink.width,c.text).toBeGreaterThan(0);expect(c.ink.height,c.text).toBeGreaterThan(0);expect(c.own.width,c.text).toBeGreaterThan(0);expect(c.ink.left,c.text+' full horizontal cell').toBeGreaterThanOrEqual(c.own.left-1);expect(c.ink.right,c.text+' full horizontal cell').toBeLessThanOrEqual(c.own.right+1);expect(c.ink.top).toBeGreaterThanOrEqual(record.row.top-1);expect(c.ink.bottom).toBeLessThanOrEqual(record.row.bottom+1);expect(c.ink.top).toBeGreaterThanOrEqual(-1);expect(c.ink.bottom).toBeLessThanOrEqual(record.viewport.height+1);expect(c.clips.every(x=>x.dx<=1&&x.dy<=1),JSON.stringify(c)).toBe(true);expect(c.hit,c.text+' actual text hit').toBe(true);}expect(record.overlaps.every(x=>x.width<=1||x.height<=1),JSON.stringify(record.overlaps)).toBe(true);
+}
+async function proveLegend(page,onRecord=()=>{}){
+ const rows=page.locator('.tamar-claude-urgency-legend__row');expect(await rows.count()).toBe(3);const records=[];
+ for(let i=0;i<3;i++){const row=rows.nth(i);await H.reachable(row);const owner=page.locator('.tamar-claude-urgency-legend'),before=await owner.evaluate(e=>({top:e.scrollTop,height:e.clientHeight,extent:e.scrollHeight}));if(before.extent>before.height+1){const b=await owner.boundingBox();await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.wheel(0,i===0?-10000:10000);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));await H.reachable(row);}const record=await row.evaluate(inspectLegendRow);records.push({before,after:await owner.evaluate(e=>({top:e.scrollTop,height:e.clientHeight,extent:e.scrollHeight})),...record});onRecord(records);expect(record.children.map(x=>x.text)).toEqual([['גבוהה','בינונית','נמוכה'][i],'33%','12']);assertLegendRow(record);}return records;
+}
+module.exports={inspectLegendRow,assertLegendRow,proveLegend};

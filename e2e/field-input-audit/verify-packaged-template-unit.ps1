@@ -4,14 +4,14 @@ $probeRoot = [IO.Path]::GetFullPath((Join-Path $probeWorkspace 'artifacts/field-
 if (-not $probeRoot.StartsWith($probeWorkspace + [IO.Path]::DirectorySeparatorChar)) { throw 'Probe outside workspace' }
 $probeFiles = @(
     'package.json',
-    'src/features/settings/__tests__/templateContentReview.test.js',
-    'src/features/settings/services/settingsRepository.js',
-    'src/features/settings/constants/settingsDefaults.js',
-    'src/features/settings/utils/retiredSystemFields.js',
-    'src/features/settings/api/settingsApi.js',
-    'src/features/tickets/boards/api/authenticatedHttpClient.js',
-    'src/features/tickets/boards/api/boardApiErrors.js',
-    'src/features/notifications/notificationBus.js'
+    'tamar-front/src/features/settings/__tests__/templateContentReview.test.js',
+    'tamar-front/src/features/settings/services/settingsRepository.js',
+    'tamar-front/src/features/settings/constants/settingsDefaults.js',
+    'tamar-front/src/features/settings/utils/retiredSystemFields.js',
+    'tamar-front/src/features/settings/api/settingsApi.js',
+    'tamar-front/src/features/tickets/boards/api/authenticatedHttpClient.js',
+    'tamar-front/src/features/tickets/boards/api/boardApiErrors.js',
+    'tamar-front/src/features/notifications/notificationBus.js'
 )
 $probeArchive = [IO.Compression.ZipFile]::OpenRead((Join-Path $probeWorkspace 'artifacts/field-input-audit/field-input-audit-acceptance.zip'))
 try {
@@ -27,7 +27,7 @@ try {
 } finally { $probeArchive.Dispose() }
 Push-Location -LiteralPath $probeRoot
 try {
-    node --test src/features/settings/__tests__/templateContentReview.test.js
+    node --test tamar-front/src/features/settings/__tests__/templateContentReview.test.js
     if ($LASTEXITCODE -ne 0) { throw 'Packaged repository regression failed' }
 } finally { Pop-Location }
 Write-Output '11 repository tests ran from the nine extracted package files; no API/database request or runtime dependency installation.'

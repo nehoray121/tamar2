@@ -1,6 +1,6 @@
 const {test,expect,runtime,login,enterRoom,navigate,openTicket,api,responseFor,dbRead,ObjectId,record,shot}=require('./qa-fixtures.cjs');
 const {randomUUID}=require('node:crypto');
-const {isEnvironmentDatabaseName}=require('../../tamar-server/src/persistence/environmentDatabaseName.js');
+const {isEnvironmentDatabaseName}=require('../../tamar-server/src/infrastructure/database/environmentDatabaseName.js');
 const {MongoClient}=require('../../tamar-server/node_modules/mongodb');
 
 test('[HEB-01] Hebrew Environment A to B to C preserves canonical routing and chat through real UI',async({page})=>{

@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'../..');
 const runId=new Date().toISOString().replace(/[-:.]/g,'');
 const output=path.join(root,'artifacts/room-fields-layout',runId);
 fs.mkdirSync(path.join(output,'before-source'),{recursive:true});
-const files=['src/features/inquiries/components/RoomFieldsCard.jsx','src/features/inquiries/components/roomFieldsCard.css','src/styles.css','src/pages/NewInquiryPage/NewInquiryPage.jsx','src/features/inquiries/__tests__/fakeRoomFields.test.js'];
+const files=['tamar-front/src/features/inquiries/components/RoomFieldsCard.jsx','tamar-front/src/features/inquiries/components/roomFieldsCard.css','tamar-front/src/styles.css','tamar-front/src/pages/NewInquiryPage/NewInquiryPage.jsx','tamar-front/src/features/inquiries/__tests__/fakeRoomFields.test.js'];
 const sources=files.map(file=>{
   const data=fs.readFileSync(path.join(root,file));
   const dest=path.join(output,'before-source',file);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,data,{flag:'wx'});

@@ -3,12 +3,12 @@ const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const mongoose = require('mongoose');
-const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
-const { assertRoleScopeCompatibility } = require('../src/domain/access/validators.js');
-const OrganizationMembership = require('../src/models/OrganizationMembership.js');
-const AccessRequest = require('../src/models/AccessRequest.js');
-const ScopeResolver = require('../src/services/authorization/ScopeResolver.js');
-const AccessRequestApprovalPolicy = require('../src/services/accessRequests/AccessRequestApprovalPolicy.js');
+const { ROLES, SCOPE_TYPES } = require('../src/shared/auth/policy/constants.js');
+const { assertRoleScopeCompatibility } = require('../src/shared/auth/policy/validators.js');
+const OrganizationMembership = require('../src/modules/memberships/models/OrganizationMembership.js');
+const AccessRequest = require('../src/modules/accessRequests/models/AccessRequest.js');
+const ScopeResolver = require('../src/shared/auth/authorization/ScopeResolver.js');
+const AccessRequestApprovalPolicy = require('../src/modules/accessRequests/services/AccessRequestApprovalPolicy.js');
 const { createHierarchyFixture, roomScope, subEnvironmentScope } = require('./helpers/hierarchyFixture.js');
 
 const projectRoot = path.resolve(__dirname, '..');
@@ -122,7 +122,7 @@ test('authorized SYSTEM_ADMIN may lower ROOM_MANAGER request to ROOM_USER for th
 });
 
 test('Socket.IO uses Access Token middleware and exposes no client-controlled room join event', async () => {
-    const source = await readFile(path.join(projectRoot, 'src/socket/initializeSocket.js'), 'utf8');
+    const source = await readFile(path.join(projectRoot, 'src/infrastructure/socket/initializeSocket.js'), 'utf8');
     assert.match(source, /io\.use\s*\(/);
     assert.match(source, /accessTokenVerifier/);
     assert.doesNotMatch(source, /socket\.on\(['"](?:join|subscribe|join-room)/i);
@@ -131,8 +131,8 @@ test('Socket.IO uses Access Token middleware and exposes no client-controlled ro
 test('central API registry mounts Access Request routes with authentication middleware', async () => {
     const [appSource, registrySource, routeSource] = await Promise.all([
         readFile(path.join(projectRoot, 'src/app.js'), 'utf8'),
-        readFile(path.join(projectRoot, 'src/routes/index.js'), 'utf8'),
-        readFile(path.join(projectRoot, 'src/routes/accessRequests.routes.js'), 'utf8')
+        readFile(path.join(projectRoot, 'src/api/routes/index.js'), 'utf8'),
+        readFile(path.join(projectRoot, 'src/api/routes/accessRequests.routes.js'), 'utf8')
     ]);
     assert.match(appSource, /app\.use\('\/api', createApiRouter/);
     assert.match(registrySource, /router\.use\('\/access-requests'/);
@@ -141,8 +141,8 @@ test('central API registry mounts Access Request routes with authentication midd
 
 test('central API registry mounts authenticated auth/me infrastructure', async () => {
     const [registrySource, routeSource] = await Promise.all([
-        readFile(path.join(projectRoot, 'src/routes/index.js'), 'utf8'),
-        readFile(path.join(projectRoot, 'src/routes/auth.routes.js'), 'utf8')
+        readFile(path.join(projectRoot, 'src/api/routes/index.js'), 'utf8'),
+        readFile(path.join(projectRoot, 'src/api/routes/auth.routes.js'), 'utf8')
     ]);
     assert.match(registrySource, /createAuthRoutes/);
     assert.match(routeSource, /router\.get\('\/me', authenticateAccessToken/);

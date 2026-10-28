@@ -1,4 +1,6 @@
-import { defineConfig, mergeConfig } from 'vite';
+import { createRequire } from 'node:module';
+const frontendDependencies = createRequire(new URL('../../tamar-front/package.json', import.meta.url));
+const { defineConfig, mergeConfig } = frontendDependencies('vite');
 import editorConfig from '../field-editor/vite.config.js';
 
 export default mergeConfig(editorConfig, defineConfig({

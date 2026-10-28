@@ -40,16 +40,26 @@ async function stopOwnedChild(child, { graceMs = 3000, requestStop, budgetMs = 1
     if (!alive(child)) return { stopped: true, method: 'already-exited' };
     const stopStarted = Date.now(), deadline = stopStarted + budgetMs, remaining = () => Math.max(0, deadline - Date.now());
     const errors = [];
-    const ownership = await captureOwnedTree(child, { timeoutMs: Math.min(6000, Math.max(1, remaining() - 3000)) }).catch(error => ({ supported: false, processes: [], reason: `Ownership inspection failed: ${error.message}` }));
-    let method = 'owned-handle-SIGTERM';
+    // Keep time for signalling and exit verification, but do not reserve the
+    // entire short fallback budget before ownership can be established.
+    const shutdownReserveMs = Math.min(3000, Math.ceil(budgetMs * 2 / 3));
+    const ownership = await captureOwnedTree(child, { timeoutMs: Math.min(6000, Math.max(1, remaining() - shutdownReserveMs)) }).catch(error => ({ supported: false, processes: [], reason: `Ownership inspection failed: ${error.message}` }));
+    const linuxRoot = process.platform === 'linux' ? ownership.processes.find(row => row.pid === child.pid && row.depth === 0) : null;
+    if (process.platform === 'linux' && (!ownership.rootPid || !linuxRoot)) {
+        return { stopped: !alive(child), method: 'linux-unverified-root-stop-refused', ownership, descendants: [], descendantStopVerified: false, errors: ['Linux root identity could not be verified; no PID signal sent'], budgetMs, durationMs: Date.now() - stopStarted };
+    }
+    const signalOwnedRoot = async value => process.platform === 'linux'
+        ? require('./linux-owned-processes.cjs').sendOwnedSignal(linuxRoot, value, Math.max(1, remaining()))
+        : child.kill(value);
+    let method = process.platform === 'linux' ? 'owned-pidfd-SIGTERM' : 'owned-handle-SIGTERM';
     if (requestStop) {
         try { await within(Promise.resolve().then(requestStop), Math.max(1, Math.min(1000, remaining())), 'Graceful stop request'); }
         catch (error) { errors.push(error.message); }
         if (await waitForExit(child, Math.min(graceMs, Math.max(1, remaining() - 3000)))) method = 'owned-graceful-stop';
     }
-    try { if (alive(child)) child.kill('SIGTERM'); } catch (error) { errors.push(error.message); }
+    try { if (alive(child)) await signalOwnedRoot('SIGTERM'); } catch (error) { errors.push(error.message); }
     if (!(await waitForExit(child, Math.min(graceMs, Math.max(1, remaining() - 2000)))) && alive(child)) {
-        try { child.kill('SIGKILL'); method = 'owned-handle-SIGKILL'; } catch (error) { errors.push(error.message); }
+        try { await signalOwnedRoot('SIGKILL'); method = process.platform === 'linux' ? 'owned-pidfd-SIGKILL' : 'owned-handle-SIGKILL'; } catch (error) { errors.push(error.message); }
     }
     const stopped = await waitForExit(child, Math.min(1000, Math.max(1, remaining() - 1000)));
     const descendants = remaining() > 0 ? await stopVerifiedDescendants(ownership, { timeoutMs: remaining() }).catch(error => [{ status: 'STOP_FAILED', message: error.message }])

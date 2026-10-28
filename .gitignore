@@ -3,3 +3,9 @@ dist
 .vite
 .DS_Store
 .env.tamar.local
+/.env.production
+/.env.production.local
+/tamar-front/.env
+/tamar-front/.env.*
+!/tamar-front/.env.example
+!/tamar-front/.env.*.example

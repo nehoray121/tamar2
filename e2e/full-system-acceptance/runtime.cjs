@@ -76,7 +76,7 @@ async function processControl() {
                 }
                 start('backend', process.execPath, ['tamar-server/src/server.js'], appEnv);
                 await waitHttp(`http://127.0.0.1:${ports.backend}/api/health`);
-                start('frontend', process.execPath, [path.join(root,'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(ports.frontend), '--strictPort'], frontendEnv);
+                start('frontend', process.execPath, [path.join(root,'tamar-front/node_modules/vite/bin/vite.js'), path.join(appRoot, 'tamar-front'), '--host', '127.0.0.1', '--port', String(ports.frontend), '--strictPort'], frontendEnv);
                 await waitHttp(`http://127.0.0.1:${ports.frontend}`);
                 const after = {};
                 for (const name of Object.keys(before)) after[name] = await connection.useDb('tamar_dev').db.collection(name).countDocuments();
@@ -163,7 +163,7 @@ async function main() {
     }, null, 2));
     const origin = `http://127.0.0.1:${ports.frontend}`;
     const auth = `http://127.0.0.1:${ports.auth}`;
-    const env = { ...process.env, NODE_PATH: [path.join(root,'tamar-server/node_modules'),path.join(root,'node_modules')].join(path.delimiter), NODE_ENV: 'development', PORT: String(ports.backend), CLIENT_ORIGINS: `${origin},http://127.0.0.1:${ports.preview}`,
+    const env = { ...process.env, NODE_PATH: [path.join(root,'tamar-server/node_modules'),path.join(root,'tamar-front/node_modules'),path.join(root,'node_modules')].join(path.delimiter), NODE_ENV: 'development', PORT: String(ports.backend), CLIENT_ORIGINS: `${origin},http://127.0.0.1:${ports.preview}`,
         MONGODB_URI: uri, MONGODB_DATABASE: 'tamar_dev', LOG_LEVEL: 'error', AUTH_MODE: 'access_token',
         TAMAR_AUTH_MODE: 'local-personal-number', SSO_ISSUER: `${auth}/`, SSO_AUDIENCE: 'api://tamar-local-development',
         SSO_JWKS_URI: `${auth}/.well-known/jwks.json`, SSO_PROVIDER_KEY: 'local-development', SSO_ALLOWED_ALGORITHMS: 'RS256',
@@ -204,7 +204,7 @@ async function main() {
     frontendEnv = {
         ...env, VITE_API_PROXY_TARGET: `http://127.0.0.1:${ports.backend}`, VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN: 'true', VITE_TAMAR_LOCAL_AUTH_URL: auth
     };
-    start('frontend', process.execPath, [path.join(root,'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(ports.frontend), '--strictPort'], frontendEnv);
+    start('frontend', process.execPath, [path.join(root,'tamar-front/node_modules/vite/bin/vite.js'), path.join(appRoot, 'tamar-front'), '--host', '127.0.0.1', '--port', String(ports.frontend), '--strictPort'], frontendEnv);
     await waitHttp(origin);
     const room = await connection.useDb('tamar_dev').db.collection('rooms').findOne({ key: 'room-a' });
     const db = connection.useDb('tamar_dev').db;

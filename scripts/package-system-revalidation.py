@@ -19,7 +19,7 @@ SENSITIVE_NAMES = r'accessToken|refreshToken|idToken|previewToken|confirmationTo
 SENSITIVE = re.compile(r'^(?:' + SENSITIVE_NAMES + r')$', re.I)
 ANSI = re.compile(r'\x1b\[[0-9;]*m')
 ALLOWED = {'.json', '.jsonl', '.md', '.txt', '.log', '.png', '.patch', '.cjs', '.js', '.jsx', '.css', '.py', '.csv'}
-EXCLUDED_PARTS = {'private', 'node_modules', '.git', 'dist', '__pycache__'}
+EXCLUDED_PARTS = {'private', 'node_modules', '.git', 'tamar-front/dist', '__pycache__'}
 DOCUMENTATION_SUFFIXES = {'.md', '.txt', '.json', '.jsonl', '.csv'}
 
 
@@ -189,7 +189,7 @@ def main():
             raise ValueError(f'Missing required evidence: {required}')
 
     changed = sorted(name for name, digest in candidate['hashes'].items() if baseline['hashes'].get(name) != digest)
-    production = [name for name in changed if (name.startswith('src/') or name.startswith('tamar-server/src/')) and '/__tests__/' not in name]
+    production = [name for name in changed if (name.startswith('tamar-front/src/') or name.startswith('tamar-server/src/')) and '/__tests__/' not in name]
     tests = [name for name in changed if name not in production and not name.endswith('.md') and ('test' in name or name.startswith('e2e/'))]
     supporting = sorted(set(changed) - set(production) - set(tests))
     documentation_hashes = documentation_snapshot(ROOT, run, baseline, candidate['hashes'])

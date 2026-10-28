@@ -1,5 +1,5 @@
-const PersonalNumberService = require('../../src/auth/PersonalNumberService.js');
-const { externalRevocationKey } = require('../../src/auth/DeletedIdentityRevocation.js');
+const PersonalNumberService = require('../../src/shared/auth/PersonalNumberService.js');
+const { externalRevocationKey } = require('../../src/shared/auth/DeletedIdentityRevocation.js');
 const { createDevelopmentSubject } = require('./identity.js');
 
 // The local provider owns refresh credentials. Consult the application's durable

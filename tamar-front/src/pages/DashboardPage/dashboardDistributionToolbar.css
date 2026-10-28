@@ -1,0 +1,128 @@
+/* Distribution-card controls only. Override the historical 230/205px widths
+   without changing the shared filter primitives or the period-chart toolbar. */
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions {
+  min-width: 0 !important;
+  gap: 8px !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  padding-inline: 0 !important;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions > .tamar-claude-toolbar-pill,
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions > .tamar-sla-filter {
+  box-sizing: border-box;
+  flex: 0 1 180px !important;
+  width: 180px !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  padding-inline: 8px !important;
+  gap: 5px !important;
+  flex-wrap: nowrap !important;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions > .tamar-sla-filter {
+  flex-basis: 170px !important;
+  width: 170px !important;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions .tamar-claude-toolbar-pill__label {
+  flex: 0 0 auto;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions .tamar-claude-select-wrap {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions .tamar-claude-select-input {
+  padding-left: 22px !important;
+  background-position: left 2px center !important;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions .tamar-claude-date-input,
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions > .tamar-sla-filter select {
+  flex: 1 1 0;
+  min-width: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 36px !important;
+  min-height: 0 !important;
+}
+
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions > .tamar-ui-btn {
+  box-sizing: border-box;
+  flex: 0 0 76px;
+  width: 76px;
+  min-width: 76px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 8px;
+}
+
+/* A single frame and keyboard ring belong to the control wrapper. Native
+   option popups stay outside card clipping and retain browser RTL navigation. */
+.dashboard-page-v4b.dashboard-responsive :is(.tamar-claude-select-input,.tamar-sla-filter select) {
+  border:0 !important; box-shadow:none !important; outline:none !important; background-color:transparent !important;
+}
+.dashboard-page-v4b.dashboard-responsive :is(.tamar-claude-select-pill,.tamar-sla-filter):focus-within {
+  box-shadow:none !important; outline:none !important;
+}
+.dashboard-page-v4b.dashboard-responsive :is(.tamar-claude-select-pill,.tamar-sla-filter):has(select:focus-visible) {
+  outline:2px solid var(--color-focus,var(--color-primary)) !important; outline-offset:2px;
+}
+
+/* Keep the title's own space while the controls wrap in RTL reading order.
+   The existing phone header layout and absolute expand button remain intact. */
+@media (min-width: 769px) {
+  .dashboard-page-v4b.dashboard-responsive .tamar-claude-dashboard-card--expanded:has(.tamar-claude-urgency-expanded) > .tamar-claude-card-header {
+    display: grid !important;
+    grid-template-columns: 150px minmax(0, 1fr);
+    gap: 12px !important;
+    align-items: center !important;
+  }
+}
+
+/* The expanded title and its controls share the card's actual width. Preserve
+   the approved pills; let them shrink together before intentionally stacking. */
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-dashboard-card--expanded:has(.tamar-claude-urgency-expanded) {
+  container: tamar-expanded-distribution / inline-size;
+}
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions {
+  flex-wrap: nowrap !important;
+}
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions > .tamar-claude-toolbar-pill {
+  min-width: 150px !important;
+}
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions > .tamar-sla-filter {
+  min-width: 140px !important;
+}
+/* Below the complete row's minimum, use equal intentional rows instead of
+   stranding the category control. The expand button remains out of flow. */
+@container tamar-expanded-distribution (max-width: 1088px) {
+  .dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+  .dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions > :is(.tamar-claude-toolbar-pill, .tamar-sla-filter, .tamar-ui-btn) {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+}
+@container tamar-expanded-distribution (max-width: 760px) {
+  .dashboard-page-v4b.dashboard-responsive .tamar-claude-dashboard-card--expanded:has(.tamar-claude-urgency-expanded) > .tamar-claude-card-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container tamar-expanded-distribution (max-width: 620px) {
+  .dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container tamar-expanded-distribution (max-width: 390px) {
+  .dashboard-page-v4b.dashboard-responsive .tamar-claude-urgency-header-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

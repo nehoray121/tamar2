@@ -1,4 +1,4 @@
-const { validationError } = require('../../../validation/strictValidation.js');
+const { validationError } = require('../../../shared/validation/strictValidation.js');
 
 // Ticket descriptions are long text (including appended templates). Keep the
 // existing normalization and size limit, permitting only line breaks among

@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ObjectId } = require('mongoose').mongo;
-const { createMapper } = require('../src/persistence/migration/mapping.js');
+const { createMapper } = require('../src/infrastructure/database/migrations/mapping.js');
 const oid = () => new ObjectId();
 function fixture() {
     const systems = [{ _id: oid() }, { _id: oid() }];
@@ -24,7 +24,7 @@ function fixture() {
                 async *[Symbol.asyncIterator]() { yield* rows; } };
         }
     }; } };
-    return { data, state, category, map: createMapper({ source, environmentDatabaseName: require('../src/persistence/environmentDatabaseName.js').environmentDatabaseName }) };
+    return { data, state, category, map: createMapper({ source, environmentDatabaseName: require('../src/infrastructure/database/environmentDatabaseName.js').environmentDatabaseName }) };
 }
 
 test('migrated shared board state carries the same discriminator as the target reader', async () => {

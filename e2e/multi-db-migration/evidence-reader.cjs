@@ -20,7 +20,7 @@ function evidenceReader(client) {
   if(database)return [client.db(database).collection(collection)];
   const rows=await client.db('tamar_management').collection('organizationRegistry').find({recordKind:'ENVIRONMENT',provisioningState:'READY'}).toArray();
   return rows.map(row=>{
-   if(!require('../../tamar-server/src/persistence/environmentDatabaseName.js').isEnvironmentDatabaseName(row.databaseName,row._id)||row.connectionKey!=='primary')throw Error('Invalid persisted evidence route');
+   if(!require('../../tamar-server/src/infrastructure/database/environmentDatabaseName.js').isEnvironmentDatabaseName(row.databaseName,row._id)||row.connectionKey!=='primary')throw Error('Invalid persisted evidence route');
    return client.db(row.databaseName).collection(collection);
   });
  }

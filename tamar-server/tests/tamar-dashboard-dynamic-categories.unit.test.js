@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { parseQuery } = require('../src/routes/analytics.routes.js');
-const AnalyticsService = require('../src/services/analytics/AnalyticsService.js');
+const { parseQuery } = require('../src/api/routes/analytics.routes.js');
+const AnalyticsService = require('../src/modules/analytics/AnalyticsService.js');
 
 test('dashboard groupField query accepts safe room-field ids and rejects unsafe paths', () => {
     const parsed = parseQuery({ groupField: 'field-select-1234_abcd', grouping: 'monthly' });

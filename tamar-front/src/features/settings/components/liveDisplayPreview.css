@@ -1,0 +1,57 @@
+.tamar-display-workspace {display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px;align-items:start;}
+.tamar-display-workspace>section {grid-column:1 / -1;}
+.tamar-live-preview {grid-column:1;grid-row:2;position:sticky;top:0;align-self:start;z-index:2;min-width:0;border:1px solid var(--color-border-strong);border-radius:12px;background:var(--color-surface-raised);color:var(--color-text-primary);overflow:hidden;}
+.tamar-live-preview>header {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;font-size:13px;}
+.tamar-live-preview button {border:1px solid var(--color-border-strong);border-radius:8px;padding:6px 10px;flex-shrink:0;}
+.tamar-live-preview button:focus-visible {outline:2px solid var(--color-primary);}
+.tamar-live-preview>p {font-size:11px;padding:0 10px 8px;color:var(--color-text-secondary);}
+.tamar-live-preview-body {max-height:min(58dvh,650px);overflow:auto;padding:8px;}
+.tamar-live-table {min-width:0;}
+.tamar-display-editor {grid-column:2;grid-row:2;min-width:0;}
+.tamar-display-empty {padding:18px; margin-block:8px; border:1px dashed var(--color-border-strong); border-radius:12px; color:var(--color-text-secondary); line-height:1.7;}
+.tamar-display-empty strong {display:block; color:var(--color-text-primary);}
+.tamar-display-editor select:focus-visible {outline:2px solid var(--color-primary); outline-offset:3px;}
+.tamar-display-editor select option {background:var(--color-surface-raised); color:var(--color-text-primary);}
+.tamar-layout-field-name {flex:1 1 100%;overflow-wrap:anywhere;}
+.tamar-layout-field-actions {min-width:0;max-width:100%;}
+.tamar-layout-default-badge {font-size:10px;line-height:1.5;padding:1px 5px;border-radius:5px;background:var(--color-primary-soft);color:var(--color-text-secondary);white-space:nowrap;}
+@media(max-width:1200px){
+ .tamar-display-workspace{grid-template-columns:minmax(0,1fr);}
+ .tamar-live-preview{grid-column:1;grid-row:2;position:static;}
+ .tamar-live-preview-body{max-height:22dvh;}
+ .tamar-display-editor{grid-column:1;grid-row:3;}
+}
+
+/* Restore the table configuration's full-width preview above its column cards.
+   The details editor keeps its existing split workspace. */
+.tamar-display-workspace[data-surface="table"] {grid-template-columns:minmax(0,1fr);gap:10px;}
+.tamar-display-workspace[data-surface="table"]>.tamar-live-preview,
+.tamar-display-workspace[data-surface="table"]>.tamar-display-editor {grid-column:1; width:100%; max-width:1240px; margin-inline:auto;}
+.tamar-display-workspace[data-surface="table"]>.tamar-live-preview {grid-row:2; position:static;}
+.tamar-display-workspace[data-surface="table"]>.tamar-display-editor {grid-row:3;}
+.tamar-live-preview[data-surface="table"]>.tamar-live-preview-body {max-height:none; padding:16px;}
+.tamar-live-preview[data-surface="table"] .tamar-live-table .inquiry-secondary-text {white-space:normal; overflow-wrap:break-word; text-overflow:clip;}
+
+/* The previous column is on the right in RTL; keep each action in normal flow. */
+.tamar-table-layout-actions .tamar-table-layout-control {display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;border:1px solid transparent;}
+.tamar-table-layout-actions .tamar-table-layout-control:disabled {opacity:.45;cursor:not-allowed;border-color:var(--color-border-strong);border-style:dashed;background:transparent;color:var(--color-text-muted);}
+.tamar-table-layout-panel {width:100%;max-width:1000px;margin-inline:auto;border:1px solid var(--color-border-strong);border-radius:16px;background:var(--color-surface-raised);padding:12px;}
+.tamar-table-layout-header {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding-block-end:10px;border-bottom:1px solid var(--color-border);}
+.tamar-table-layout-toolbar {display:flex;flex-wrap:wrap;align-items:center;gap:8px;}
+.tamar-table-layout-count {display:inline-flex;align-items:center;min-height:32px;padding:4px 8px;border-radius:8px;background:var(--color-primary-soft);color:var(--color-primary);font-size:12px;font-weight:700;white-space:nowrap;}
+.tamar-table-layout-cards {display:grid;grid-template-columns:repeat(auto-fill,minmax(max(128px,calc((100% - 50px)/6)),1fr));gap:10px;margin-block-start:10px;}
+.tamar-table-layout-cards:empty {margin-block-start:0;}
+.tamar-table-layout-card {position:relative;display:flex;min-width:0;flex-direction:column;align-items:center;gap:6px;padding:10px;border:1px solid var(--color-border-strong);border-radius:10px;background:var(--color-surface);cursor:grab;}
+.tamar-table-layout-card:hover {border-color:var(--color-primary);}
+.tamar-table-layout-card:active {cursor:grabbing;}
+.tamar-table-layout-position {position:absolute;inset-block-start:8px;inset-inline-start:8px;display:grid;place-items:center;width:20px;height:20px;border-radius:6px;background:var(--color-surface-muted);color:var(--color-text-muted);font-size:11px;font-weight:700;}
+.tamar-table-layout-grip {display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--color-primary-soft);color:var(--color-primary);}
+.tamar-table-layout-actions {display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;margin-block-start:auto;padding-block-start:6px;border-top:1px solid var(--color-border);}
+.tamar-table-column-trigger {display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:6px 12px;border:1px solid var(--color-border-strong);border-radius:8px;background:var(--color-primary-soft);color:var(--color-primary);font-size:13px;font-weight:700;white-space:nowrap;transition:background .15s,border-color .15s;}
+.tamar-table-column-trigger:hover:not(:disabled),.tamar-table-column-trigger[aria-expanded="true"] {border-color:var(--color-primary);background:var(--color-surface-muted);}
+.tamar-table-column-trigger:focus-visible,.tamar-table-column-menu:focus-visible,.tamar-table-column-menu button:focus-visible {outline:2px solid var(--color-primary);outline-offset:2px;}
+.tamar-table-column-trigger:disabled {cursor:not-allowed;opacity:.5;color:var(--color-text-muted);background:var(--color-surface-muted);}
+.tamar-table-column-menu {width:260px;max-width:calc(100vw - 32px);max-height:min(320px,calc(100dvh - 32px));overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--color-border-strong);border-radius:12px;padding:6px;background:var(--color-surface-raised);color:var(--color-text-primary);box-shadow:0 12px 36px rgb(0 0 0 / .2);}
+.tamar-table-column-menu button {display:block;width:100%;min-height:36px;padding:8px 10px;border-radius:7px;text-align:start;overflow-wrap:anywhere;font-size:13px;line-height:1.5;}
+.tamar-table-column-menu button:hover,.tamar-table-column-menu button:focus {background:var(--color-primary-soft);color:var(--color-primary);}
+.tamar-table-column-menu p {padding:8px 10px;color:var(--color-text-secondary);font-size:13px;line-height:1.6;}

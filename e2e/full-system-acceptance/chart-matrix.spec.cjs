@@ -1,5 +1,6 @@
-const fs=require('node:fs');
-const {test,expect,fixture,api,enterRoom,navigate,record,shot}=require('../system-e2e-remediation/qa-fixtures.cjs');
+const path=require('node:path');
+const {readDashboardDownload}=require('../system-e2e-remediation/dashboard-export-assertions.cjs');
+const {test,expect,audit,fixture,api,enterRoom,navigate,record,shot}=require('../system-e2e-remediation/qa-fixtures.cjs');
 async function layout(chart){return chart.evaluate(el=>{
  const r=n=>{const x=n.getBoundingClientRect();return{left:x.left,right:x.right,width:x.width,top:x.top,bottom:x.bottom,center:x.left+x.width/2};};
  return{chart:r(el),plot:r(el.querySelector('.dashboard-chart-v4a__bars')),bars:[...el.querySelectorAll('button.dashboard-chart-v4a__bar-slot')].map(r),labels:[...el.querySelectorAll('.dashboard-chart-v4a__label')].map(n=>n.textContent),axis:[...el.querySelectorAll('.dashboard-chart-v4a__axis-tick')].map(n=>n.textContent),scrollbars:[el,...el.querySelectorAll('*')].filter(n=>['auto','scroll'].includes(getComputedStyle(n).overflowY)&&n.scrollHeight>n.clientHeight+1).map(n=>n.className),pageOverflow:document.documentElement.scrollWidth>innerWidth};
@@ -7,7 +8,7 @@ async function layout(chart){return chart.evaluate(el=>{
 for(const width of [1600,390])test(`[CURRENT-CHARTS-${width}] empty one two and many bars, pagination, ten-category distribution and empty export`,async({page})=>{
  test.setTimeout(180000);await page.setViewportSize({width,height:900});const f=await fixture(page,{fields:[{id:'chart-category',name:'סיווג לבדיקת תרשים',type:'text'}]});
  const card=page.locator('.tamar-period-trend-v2'),chart=card.locator('.dashboard-chart-v4a');await expect(chart).toHaveAttribute('data-chart-empty','true');
- await card.getByRole('button',{name:'הרחב',exact:true}).click();const download=page.waitForEvent('download');await page.getByRole('button',{name:'ייצוא ל־Excel',exact:true}).click();const emptyCsv=fs.readFileSync(await(await download).path(),'utf8');expect(emptyCsv.trim().split(/\r?\n/)).toHaveLength(1);
+ await card.getByRole('button',{name:'הרחב',exact:true}).click();const download=page.waitForEvent('download');await page.getByRole('button',{name:'ייצוא ל־Excel',exact:true}).click();const emptyFile=path.join(audit.output,'assertions',`CURRENT-CHARTS-${width}-empty.xlsx`);const emptyExport=await readDashboardDownload(await download,emptyFile,[]);expect(emptyExport.rows).toHaveLength(0);
  await card.getByRole('button',{name:'מזער',exact:true}).click();
  const ids=[],observations=[];
  for(const total of [1,2,14]){
@@ -29,5 +30,5 @@ for(const width of [1600,390])test(`[CURRENT-CHARTS-${width}] empty one two and 
  const categoryPanel=distribution.locator('.tamar-claude-category-panel');await expect(categoryPanel.locator('.tamar-claude-category')).toHaveCount(6);await categoryPanel.getByRole('button',{name:'הבא',exact:true}).click();await expect(categoryPanel.locator('.tamar-claude-category')).toHaveCount(4);await categoryPanel.locator('.tamar-claude-category').last().click();await expect(distribution.locator('.tamar-claude-drilldown')).toContainText('קטגוריה');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await shot(page,`CURRENT-CHARTS-${width}-distribution`);
  const fresh=await api(page,`/api/dashboard?roomId=${f.room.id}&groupField=chart-category`);expect(fresh.data.metrics.total).toBe(14);
- record(`CURRENT-CHARTS-${width}`,{roomId:f.room.id,ticketIds:ids,observations,emptyExportHeaderOnly:true,distribution:{visibleSegments:10,total:14,categoryPages:[6,4],contract:'Current integrated maximum is ten visible categories, with total across all categories; historical threshold of eight is not the current implementation.'},dashboard:fresh.data});
+ record(`CURRENT-CHARTS-${width}`,{roomId:f.room.id,ticketIds:ids,observations,emptyExport:{...emptyExport,file:`assertions/CURRENT-CHARTS-${width}-empty.xlsx`},distribution:{visibleSegments:10,total:14,categoryPages:[6,4],contract:'Current integrated maximum is ten visible categories, with total across all categories; historical threshold of eight is not the current implementation.'},dashboard:fresh.data});
 });

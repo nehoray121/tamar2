@@ -5,7 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { performance } = require('node:perf_hooks');
 const { MongoClient, BSON } = require('../../tamar-server/node_modules/mongodb');
-const topology = require('../../tamar-server/src/persistence/topology.js');
+const topology = require('../../tamar-server/src/infrastructure/database/topology.js');
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 const stable = value => Array.isArray(value) ? value.map(stable) : value && typeof value === 'object'
     ? Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])])) : value;
@@ -38,7 +38,7 @@ function captureFiles(root) {
             const file = path.join(relative, entry.name); return entry.isDirectory() ? walk(file) : [file];
         });
     }
-    const dirs = ['src', 'tamar-server/src', 'tamar-server/scripts', 'tamar-server/tests', 'tamar-server/migrations', 'tamar-server/docs', 'scripts', 'e2e', 'tests', 'docs'];
+    const dirs = ['tamar-front/src', 'tamar-server/src', 'tamar-server/scripts', 'tamar-server/tests', 'tamar-server/migrations', 'tamar-server/docs', 'scripts', 'e2e', 'tests', 'docs'];
     const individual = fs.readdirSync(root).filter(file => fs.statSync(path.join(root, file)).isFile() && /\.(?:json|js|cjs|html|css|md)$/.test(file))
         .concat(['tamar-server/package.json', 'tamar-server/package-lock.json', 'tamar-server/README.md', '.gitignore', '.editorconfig']);
     return [...new Set([...dirs.flatMap(walk), ...individual, 'tamar-server/.env.example'])].filter(file => fs.existsSync(path.join(root, file))
@@ -57,7 +57,7 @@ function integrity(run, manifest) {
     const aggregateMatches = hash(JSON.stringify(manifest.files)) === manifest.aggregate && manifest.aggregate === run.aggregate;
     return { checkedAt: new Date().toISOString(), aggregate: manifest.aggregate, checkedFiles: manifest.files.length,
         workingCheckedFiles: manifest.files.length, candidateChanged, workingChanged,
-        productionChanged: workingChanged.filter(file => file.startsWith('src/') || file.startsWith('tamar-server/src/')),
+        productionChanged: workingChanged.filter(file => file.startsWith('tamar-front/src/') || file.startsWith('tamar-server/src/')),
         candidateFilesMatch, workingFilesMatch, aggregateMatches,
         status: candidateChanged.length || workingChanged.length || !candidateFilesMatch || !workingFilesMatch || !aggregateMatches ? 'FAIL' : 'PASS' };
 }

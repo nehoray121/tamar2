@@ -1,6 +1,6 @@
 const {
     assertExactKeys, optionalObjectId, parsePositiveInteger, requireEnum, requireObjectId, requireString
-} = require('../../../../validation/strictValidation.js');
+} = require('../../../../shared/validation/strictValidation.js');
 const { transferError } = require('./transfer.errors.js');
 const {
     EXTERNAL_TRANSFER_STATE_VALUES,

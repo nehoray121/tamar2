@@ -8,11 +8,11 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 
 # These comparisons use pre-continuation copies, never all dirty changes against HEAD.
 $pairs = @(
-    @('CentralFieldEditor.before.jsx', 'src/features/settings/components/CentralFieldEditor.jsx'),
-    @('centralFieldEditor.before.css', 'src/features/settings/styles/centralFieldEditor.css'),
-    @('fieldEditorDraft.before.js', 'src/features/settings/services/fieldEditorDraft.js'),
+    @('CentralFieldEditor.before.jsx', 'tamar-front/src/features/settings/components/CentralFieldEditor.jsx'),
+    @('centralFieldEditor.before.css', 'tamar-front/src/features/settings/styles/centralFieldEditor.css'),
+    @('fieldEditorDraft.before.js', 'tamar-front/src/features/settings/services/fieldEditorDraft.js'),
     @('field-editor.spec.before.cjs', 'e2e/field-editor/field-editor.spec.cjs'),
-    @('settingsContentFit.before.cjs', 'src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs')
+    @('settingsContentFit.before.cjs', 'tamar-front/src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs')
 )
 $diff = [Collections.Generic.List[string]]::new()
 foreach ($pair in $pairs) {
@@ -34,11 +34,11 @@ $files = @(
     'e2e/field-editor/live-runtime.cjs', 'e2e/field-editor/live-helpers.cjs',
     'e2e/field-editor/live-acceptance.spec.cjs', 'e2e/field-editor/native-zoom.cjs',
     'e2e/field-editor/package-acceptance.ps1', 'e2e/field-editor/field-editor.spec.cjs', 'e2e/field-editor/vite.config.js',
-    'src/features/settings/components/CentralFieldEditor.jsx', 'src/features/settings/components/FieldOptionTiles.jsx',
-    'src/features/settings/components/FieldEditorDialog.jsx', 'src/features/settings/styles/centralFieldEditor.css',
-    'src/features/settings/hooks/useFieldEditorDraft.js', 'src/features/settings/services/fieldEditorDraft.js',
-    'src/features/settings/services/settingsNavigationGuard.js', 'src/features/inquiries/domain/fieldDependencies.js',
-    'src/features/settings/__tests__/fieldEditorDraft.test.js', 'src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs',
+    'tamar-front/src/features/settings/components/CentralFieldEditor.jsx', 'tamar-front/src/features/settings/components/FieldOptionTiles.jsx',
+    'tamar-front/src/features/settings/components/FieldEditorDialog.jsx', 'tamar-front/src/features/settings/styles/centralFieldEditor.css',
+    'tamar-front/src/features/settings/hooks/useFieldEditorDraft.js', 'tamar-front/src/features/settings/services/fieldEditorDraft.js',
+    'tamar-front/src/features/settings/services/settingsNavigationGuard.js', 'tamar-front/src/features/inquiries/domain/fieldDependencies.js',
+    'tamar-front/src/features/settings/__tests__/fieldEditorDraft.test.js', 'tamar-front/src/features/settings/__tests__/settingsContentFit.v4ap.test.cjs',
     'artifacts/field-editor/results.json'
 )
 $evidenceNames = @(

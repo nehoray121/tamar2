@@ -2,19 +2,19 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { after, before, beforeEach, test } = require('node:test');
 const mongoose = require('mongoose');
-const OrganizationMembership = require('../src/models/OrganizationMembership.js');
-const Room = require('../src/models/Room.js');
+const OrganizationMembership = require('../src/modules/memberships/models/OrganizationMembership.js');
+const Room = require('../src/modules/organization/models/Room.js');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
 const TicketHistory = require('../src/modules/tickets/models/TicketHistory.js');
 const TicketMessage = require('../src/modules/tickets/messages/models/TicketMessage.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const {
     clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase
 } = require('./helpers/testDatabase.js');
 const {
     addMembership, createPhase7aFixture, createUser
 } = require('./helpers/phase7aFixture.js');
-const { ROLES } = require('../src/domain/access/constants.js');
+const { ROLES } = require('../src/shared/auth/policy/constants.js');
 const { decodeMessageCursor } = require('../src/modules/tickets/messages/domain/message.cursor.js');
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} };

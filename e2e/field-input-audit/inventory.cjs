@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { parse } = require('@babel/parser');
-const files = execFileSync('rg', ['--files', 'src'], { encoding: 'utf8' }).trim().split(/\r?\n/).filter(file => /\.jsx$/.test(file) && !file.includes('__tests__'));
+const files = execFileSync('rg', ['--files', 'tamar-front/src'], { encoding: 'utf8' }).trim().split(/\r?\n/).filter(file => /\.jsx$/.test(file) && !file.includes('__tests__'));
 const control = /^(input|textarea|select|Input|Select|TextInput|TextField|Checkbox|CheckboxGroup|Toggle|ToggleSwitch|Switch|SearchInput|FilterSelect|CompactSelect|PersonalNumberSearchInput|InputControl|Control|DynamicField|InquiryFormField|SlaFilter|DateInput|RadioGroup)$/;
 const rows = [];
 for (const file of files) {

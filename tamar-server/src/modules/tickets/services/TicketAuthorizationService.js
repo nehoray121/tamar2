@@ -1,4 +1,4 @@
-const { ROLES } = require('../../../domain/access/constants.js');
+const { ROLES } = require('../../../shared/auth/policy/constants.js');
 
 const sameId = (left, right) => String(left ?? '') === String(right ?? '');
 const includesId = (values, value) => (values || []).some(
@@ -22,7 +22,7 @@ class TicketAuthorizationService {
     }
 
     isSystemAdministrator(access, ticket) {
-        return access?.memberships?.some((membership) => (
+        return access?.global === true || access?.memberships?.some((membership) => (
             membership.role === ROLES.SUPER_ADMIN
             && sameId(membership.systemId, ticket.systemId)
         ));
@@ -141,6 +141,7 @@ class TicketAuthorizationService {
     }
 
     actorRoleContext(access, ticket) {
+        if (access?.isActive && access.global) return ROLES.SUPER_ADMIN;
         return this.matchingMemberships(access, ticket)
             .sort((left, right) => (
                 (roleRank[right.role] || 0) - (roleRank[left.role] || 0)
@@ -149,6 +150,7 @@ class TicketAuthorizationService {
 
     buildAccessFilter(access, { historical = false } = {}) {
         if (!access?.isActive) return { _id: null };
+        if (access.global) return {};
 
         const systemIds = (access.memberships || [])
             .filter((item) => item.role === ROLES.SUPER_ADMIN)

@@ -1,8 +1,9 @@
 const assert = require('node:assert/strict');
+const ticketCustomerFields = require('./helpers/ticketCustomerFields.js');
 const { after, before, beforeEach, test } = require('node:test');
 const createApp = require('../src/app.js');
-const { ROLES, SCOPE_TYPES } = require('../src/domain/access/constants.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const { ROLES, SCOPE_TYPES } = require('../src/shared/auth/policy/constants.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const {
     clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase
 } = require('./helpers/testDatabase.js');
@@ -77,9 +78,10 @@ const fixture = async () => {
         method: 'POST',
         body: {
             roomId: String(sourceRoom._id), subject: 'HTTP transfer ticket',
-            description: 'Transfer endpoint coverage', priority: 'MEDIUM'
+            description: 'Transfer endpoint coverage', priority: 'MEDIUM', fieldValues: ticketCustomerFields()
         }
     });
+    assert.equal(created.response.status, 201, JSON.stringify(created.body));
     return { sourceGraph, destinationGraph, source, destination, ticket: created.body.data };
 };
 

@@ -15,18 +15,18 @@ const PATHS = {
   history:P+'modules/tickets/repositories/TicketHistoryRepository.js', room:P+'repositories/RoomRepository.js',
   pub:P+'modules/tickets/services/TicketRealtimePublisher.js', tpub:P+'modules/tickets/transfers/services/TicketTransferRealtimePublisher.js',
   audience:P+'modules/tickets/services/TicketRealtimeAudienceResolver.js', init:P+'socket/initializeSocket.js',
-  adapter:'src/features/tickets/boards/domain/boardItemAdapter.js', types:'src/features/tickets/boards/domain/boardTypes.js',
-  workflow:'src/features/tickets/utils/ticketWorkflowStatus.js', row:'src/features/tickets/components/InquiryListRow.jsx',
-  socket:'src/features/tickets/boards/realtime/boardSocket.js', hook:'src/features/tickets/boards/hooks/useTicketBoard.js'
+  adapter:'tamar-front/src/features/tickets/boards/domain/boardItemAdapter.js', types:'tamar-front/src/features/tickets/boards/domain/boardTypes.js',
+  workflow:'tamar-front/src/features/tickets/utils/ticketWorkflowStatus.js', row:'tamar-front/src/features/tickets/components/InquiryListRow.jsx',
+  socket:'tamar-front/src/features/tickets/boards/realtime/boardSocket.js', hook:'tamar-front/src/features/tickets/boards/hooks/useTicketBoard.js'
 };
 const ALLOWED = new Set([...Object.values(PATHS),
   P+'errors/AppError.js',P+'domain/access/constants.js',P+'modules/sla/slaCore.js',
   P+'modules/sla/SlaService.js',P+'services/settings/defaultRoomSettings.js',P+'services/settings/retiredSystemFields.js',
-  'src/features/sla/SlaControls.jsx','src/features/sla/slaPresentation.js',P+'modules/tickets/domain/constants.js',
+  'tamar-front/src/features/sla/SlaControls.jsx','tamar-front/src/features/sla/slaPresentation.js',P+'modules/tickets/domain/constants.js',
   P+'modules/tickets/domain/assignmentConstants.js',P+'modules/tickets/domain/errors.js',
   P+'modules/tickets/transfers/domain/transfer.constants.js',P+'modules/tickets/transfers/domain/transfer.errors.js',
   P+'modules/tickets/boards/domain/board.constants.js',P+'modules/tickets/boards/domain/board.errors.js',
-  'src/features/settings/utils/retiredSystemFields.js','src/features/tickets/utils/inquiryRowActivation.js'
+  'tamar-front/src/features/settings/utils/retiredSystemFields.js','tamar-front/src/features/tickets/utils/inquiryRowActivation.js'
 ]);
 const clone = (value) => structuredClone(value);
 const forbidden = () => { throw new Error('External runtime access is forbidden in these tests'); };
@@ -35,7 +35,7 @@ const jsxReact = { createElement:(type, props, ...children)=>({type,props:{...pr
   useState:(v)=>[typeof v==='function'?v():v,()=>{}], useRef:(v)=>({current:v}), useEffect:()=>{}, useMemo:(fn)=>fn() };
 const asReact = (value) => ({__esModule:true,default:value,...value});
 function compiler(root) {
-  const local = Module.createRequire(path.join(root,'package.json'));
+  const local = Module.createRequire(path.join(root, 'tamar-front/package.json'));
   for (const loader of [local, require]) {
     try { const e=loader('esbuild'); return (rel,code)=>e.transformSync(code,{loader:rel.endsWith('.jsx')?'jsx':'js',format:'cjs',target:'es2022',logLevel:'silent',sourcefile:rel}).code; } catch {}
     try { const t=loader('typescript'); return (rel,code)=>t.transpileModule(code,{fileName:rel,compilerOptions:{allowJs:true,jsx:t.JsxEmit.React,module:t.ModuleKind.CommonJS,target:t.ScriptTarget.ES2022,esModuleInterop:true}}).outputText; } catch {}
@@ -44,18 +44,18 @@ function compiler(root) {
 }
 function makeLoader(read, compile, overrides = {}) {
   const stubs={
-    'node:crypto':require('node:crypto'), 'src/features/sla/sla.css':{},
+    'node:crypto':require('node:crypto'), 'tamar-front/src/features/sla/sla.css':{},
     mongoose:{Types:{ObjectId}},react:asReact(jsxReact),'socket.io':{Server:forbidden},'socket.io-client':{io:forbidden},
     [P+'config/socket.js']:{createSocketOptions:forbidden},
     [P+'models/OrganizationSetting.js']:{},[P+'modules/tickets/models/Ticket.js']:{},
     [P+'modules/sla/slaSchemas.js']:{SlaPolicy:{},SlaEvent:{},SlaRuntime:{}},
     [P+'modules/tickets/boards/models/TicketBoardCategory.js']:{collection:{name:'ticketboardcategories'}},
     [P+'modules/tickets/boards/models/TicketBoardItemState.js']:{collection:{name:'ticketboarditemstates'}},
-    ['src/features/tickets/boards/api/authenticatedHttpClient.js']:{getAccessToken:forbidden},
-    ['src/components/common/Icon.jsx']:{__esModule:true,default:()=>null},
-    ['src/components/common/PortalMenu.jsx']:{__esModule:true,default:()=>null},
-    ['src/features/tickets/components/InquiryPinButton.jsx']:{__esModule:true,default:()=>null},
-    ['src/features/tickets/components/InquiryCategoryBadge.jsx']:{__esModule:true,default:()=>null},
+    ['tamar-front/src/features/tickets/boards/api/authenticatedHttpClient.js']:{getAccessToken:forbidden},
+    ['tamar-front/src/components/common/Icon.jsx']:{__esModule:true,default:()=>null},
+    ['tamar-front/src/components/common/PortalMenu.jsx']:{__esModule:true,default:()=>null},
+    ['tamar-front/src/features/tickets/components/InquiryPinButton.jsx']:{__esModule:true,default:()=>null},
+    ['tamar-front/src/features/tickets/components/InquiryCategoryBadge.jsx']:{__esModule:true,default:()=>null},
     ...overrides
   };
   const cache=new Map();
@@ -396,7 +396,7 @@ async function verify(root, {read=(rel)=>fs.readFileSync(path.join(root,...rel.s
     };
     const api={getBoardItems(args){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});requests.push({args,resolve,reject});return promise;},getBoardCategories:async()=>({data:{items:[]}})};
     const hookLoad=makeLoader(read,compile,{react:asReact(R),[PATHS.socket]:{subscribeBoardRealtime(options){subscriptions.push(options);return ()=>{options.disposed=true;};}},
-      ['src/features/tickets/boards/api/ticketBoardsApi.js']:{ticketBoardsApi:api},['src/features/tickets/boards/api/boardApiErrors.js']:{BoardApiError:Error}});
+      ['tamar-front/src/features/tickets/boards/api/ticketBoardsApi.js']:{ticketBoardsApi:api},['tamar-front/src/features/tickets/boards/api/boardApiErrors.js']:{BoardApiError:Error}});
     const use=hookLoad(PATHS.hook).useTicketBoard;
     const render=()=>{cursor=0;result=use({roomId:room,boardType:'EXTERNAL_SENT',query:{},enabled});while(effects.length)effects.shift()();return result;};
     render();return {requests,render,get:()=>result,notify:()=>subscriptions.findLast(s=>!s.disposed).onInvalidate(),disable(){enabled=false;render();},switchRoom(v){room=v;render();},unmount(){for(const slot of slots)slot?.cleanup?.();}};
@@ -424,7 +424,7 @@ async function verify(root, {read=(rel)=>fs.readFileSync(path.join(root,...rel.s
     assert.match(text,/queryRepository: boardQueryRepository,\s*historyRepository: ticketHistoryRepository/);
   });
   test('modal keeps original history labels and presents reopened/closed lifecycle',()=>{
-    const text=read('src/pages/TicketListPage/TicketModal.jsx');assert.match(text,/resolvedTicket\.reopenedAt \? 'הפנייה נפתחה מחדש'/);assert.match(text,/resolvedTicket\.status === 'CLOSED' \? 'הפנייה נסגרה'/);assert.match(text,/העברת הפנייה התקבלה אוטומטית/);
+    const text=read('tamar-front/src/pages/TicketListPage/TicketModal.jsx');assert.match(text,/resolvedTicket\.reopenedAt \? 'הפנייה נפתחה מחדש'/);assert.match(text,/resolvedTicket\.status === 'CLOSED' \? 'הפנייה נסגרה'/);assert.match(text,/העברת הפנייה התקבלה אוטומטית/);
   });
   const results=[];for(const {name,fn}of tests){try{await fn();results.push({name,result:'PASS'});log('[PASS] '+name);}catch(error){results.push({name,result:'FAIL',message:error.stack||error.message});log('[FAIL] '+name+'\n'+(error.stack||error.message));}}
   const failed=results.filter(r=>r.result==='FAIL');const summary={total:results.length,passed:results.length-failed.length,failed:failed.length,results};

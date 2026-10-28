@@ -1,4 +1,4 @@
-const { ROLES, ROLE_SCOPE_TYPES } = require('../../../../domain/access/constants.js');
+const { ROLES, ROLE_SCOPE_TYPES } = require('../../../../shared/auth/policy/constants.js');
 const { TRANSFER_DIRECTIONS, TRANSFER_STATUSES } = require('../domain/transfer.constants.js');
 
 const sameId = (left, right) => String(left ?? '') === String(right ?? '');
@@ -8,6 +8,7 @@ class TicketTransferAuthorizationService {
     constructor({ ticketAuthorizationService }) { this.ticketAuthorizationService = ticketAuthorizationService; }
 
     superAdminSystemIds(access) {
+        if (access?.global) return access.systemIds;
         return [...new Set((access?.memberships || []).filter((item) => item.role === ROLES.SUPER_ADMIN)
             .map((item) => String(item.systemId)))];
     }
@@ -18,6 +19,7 @@ class TicketTransferAuthorizationService {
     managesRoom(access, { systemId, environmentId, subEnvironmentId, roomId } = {}) {
         if (access?.isActive !== true || !access.userId
             || ![systemId, environmentId, subEnvironmentId, roomId].every(Boolean)) return false;
+        if (access.global) return true;
         if (!Array.isArray(access.memberships)) return false;
         return access.memberships.some((membership) => {
             if (!membership || membership.isActive !== true

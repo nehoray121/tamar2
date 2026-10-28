@@ -95,3 +95,29 @@ test('native WebSocket observer preserves original calls, return values and erro
     assert.doesNotMatch(JSON.stringify(observations), /DO_NOT_RECORD_FRAME|DO_NOT_RECORD_REASON/);
     collector.restore();
 });
+
+
+test('popup warning is retained before page event, scrubbed and classified for review', async () => {
+ const source=browser(),collector=createCollector();await collector.observeBrowser(source);const context=await source.newContext();
+ const popup=new Page(context,'http://127.0.0.1/popup');context.allPages.push(popup);
+ context.emit('console',{type:()=> 'warning',page:()=>popup,text:()=> 'Warning Bearer secret-value',location:()=>({url:popup.url()})});context.emit('page',popup);
+ const data=collector.snapshot();assert.equal(data.perPage.length,1);assert.equal(data.perPage[0].consoleWarnings.length,1);
+ assert.equal(data.perPage[0].consoleWarnings[0].classification,'unexpected-or-unreviewed');assert.equal(data.perPage[0].consoleWarnings[0].message,'Warning Bearer [REDACTED]');
+ assert.equal(data.perPage[0].consoleErrors.length,0);assert.ok(data.coverage.channels.includes('console-warning'));collector.restore();
+});
+test('unattributable context warning remains in sealed events with context identity', async () => {
+ const source=browser(),collector=createCollector();await collector.observeBrowser(source);const context=await source.newContext();
+ context.emit('console',{type:()=> 'warning',page:()=>null,text:()=> 'No page yet',location:()=>({url:'about:blank'})});
+ const data=collector.snapshot(),warning=data.events.find(e=>e.kind==='console-warning');assert.ok(warning);assert.equal(warning.pageId,null);assert.equal(warning.contextId,'context-1');assert.equal(warning.classification,'unexpected-or-unreviewed');
+ assert.ok(data.coverage.exclusions.some(e=>e.includes('no attributable Page')));collector.restore();
+});
+test('expected denial cannot excuse a warning even on the exact denied resource path', async () => {
+ const source=browser(),collector=createCollector();await collector.observeBrowser(source);const context=await source.newContext(),page=await context.newPage();expectDenied(page,'GET','/api/denied',403,'Explicit denial');
+ context.emit('console',{type:()=> 'warning',page:()=>page,text:()=> 'Failed to load resource: the server responded with a status of 403',location:()=>({url:'http://127.0.0.1/api/denied'})});
+ const warning=collector.snapshot().perPage[0].consoleWarnings[0];assert.ok(warning);assert.equal(warning.classification,'unexpected-or-unreviewed');assert.equal(warning.reason,undefined);collector.restore();
+});
+test('warning observer detaches without suppressing browser console delivery', async () => {
+ const source=browser(),collector=createCollector();await collector.observeBrowser(source);const context=await source.newContext(),page=await context.newPage();let other=0;const outside=()=>other++;context.on('console',outside);
+ const message={type:()=> 'warning',page:()=>page,text:()=> 'native warning',location:()=>({url:'about:blank'})};context.emit('console',message);collector.restore();context.emit('console',message);
+ assert.equal(other,2);assert.equal(context.listenerCount('console'),1);assert.equal(collector.snapshot().perPage[0].consoleWarnings.length,1);context.off('console',outside);
+});

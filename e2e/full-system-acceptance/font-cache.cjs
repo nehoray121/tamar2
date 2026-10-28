@@ -27,9 +27,9 @@ async function installFontCache(context,file,record=()=>{}){
 async function prepare(run){
  const {chromium}=require(path.join(run.root,'node_modules/playwright'));
  const folder=path.join(run.output,'private/fonts');assert.equal(fs.existsSync(folder),false,'Do not overwrite font evidence');fs.mkdirSync(folder);
- const css=fs.readFileSync(path.join(run.candidate,'src/styles.css'),'utf8');
+ const css=fs.readFileSync(path.join(run.candidate,'tamar-front/src/styles.css'),'utf8');
  const url=css.match(/@import url\(['"](https:\/\/fonts\.googleapis\.com\/[^'"]+)['"]\)/)?.[1];assert.ok(url,'Current production font import required');
- const browser=await chromium.launch({channel:'chrome',headless:true}),entries=[];
+ const browser=await chromium.launch({channel:'chrome',headless:true,chromiumSandbox:true}),entries=[];
  try{
   const context=await browser.newContext(),page=await context.newPage();const userAgent=await page.evaluate(()=>navigator.userAgent);
   async function fetchFont(url){

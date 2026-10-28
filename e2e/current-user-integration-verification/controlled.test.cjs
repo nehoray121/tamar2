@@ -9,14 +9,14 @@ mongoose.set('autoCreate', false);
 mongoose.set('autoIndex', false);
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase,
     assertTestIsolation, TEST_DATABASE_NAME, TEST_MONGODB_URI } = requireCandidate('./helpers/testDatabase.js');
-const { connectionFor } = requireCandidate('../src/persistence/modelFactory.js');
+const { connectionFor } = requireCandidate('../src/infrastructure/database/modelFactory.js');
 const createApp = requireCandidate('../src/app.js');
-const createServiceContainer = requireCandidate('../src/services/createServiceContainer.js');
-const User = requireCandidate('../src/models/User.js');
-const AccessRequest = requireCandidate('../src/models/AccessRequest.js');
-const OrganizationMembership = requireCandidate('../src/models/OrganizationMembership.js');
-const { initializeSocket, closeSocket } = requireCandidate('../src/socket/initializeSocket.js');
-const { ROLES, SCOPE_TYPES, ACCESS_REQUEST_TYPES } = requireCandidate('../src/domain/access/constants.js');
+const createServiceContainer = requireCandidate('../src/infrastructure/bootstrap/createServiceContainer.js');
+const User = requireCandidate('../src/modules/users/models/User.js');
+const AccessRequest = requireCandidate('../src/modules/accessRequests/models/AccessRequest.js');
+const OrganizationMembership = requireCandidate('../src/modules/memberships/models/OrganizationMembership.js');
+const { initializeSocket, closeSocket } = requireCandidate('../src/infrastructure/socket/initializeSocket.js');
+const { ROLES, SCOPE_TYPES, ACCESS_REQUEST_TYPES } = requireCandidate('../src/shared/auth/policy/constants.js');
 const { createAuthConfig, createTestConfig, createVerifier, initializeAuthKeys, signToken } = requireCandidate('./helpers/authFixture.js');
 
 // Controlled fault tests use their own owned replica, separate from the running
@@ -164,7 +164,7 @@ test('current audit: expired and wrong-target signed deletion confirmations pres
     const graph = await graphWithAdmin();
     const first = await services.userManagementService.create(graph.admin.user._id, createInput(graph, synthetic(203)));
     const second = await services.userManagementService.create(graph.admin.user._id, createInput(graph, synthetic(204)));
-    const UserDeletionService = requireCandidate('../src/services/users/UserDeletionService.js');
+    const UserDeletionService = requireCandidate('../src/modules/users/services/UserDeletionService.js');
     const deletion = new UserDeletionService(services.userManagementService);
     const state = await deletion.state(graph.admin.user._id, first.id);
     // Generate a genuine signature with an already-expired timestamp. No wall-clock changes or waits.

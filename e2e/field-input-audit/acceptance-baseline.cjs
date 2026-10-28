@@ -5,7 +5,7 @@ const { execFileSync } = require('node:child_process');
 const output = 'artifacts/field-input-audit/acceptance';
 fs.mkdirSync(output, { recursive: true });
 if (fs.existsSync(`${output}/initial-hashes.json`)) throw Error('Baseline already exists');
-const files = execFileSync('rg', ['--files', 'src', 'tamar-server/src'], { encoding: 'utf8' }).trim().split(/\r?\n/);
+const files = execFileSync('rg', ['--files', 'tamar-front/src', 'tamar-server/src'], { encoding: 'utf8' }).trim().split(/\r?\n/);
 const hashes = {};
 for (const file of files) {
     const data = fs.readFileSync(file); hashes[file.replace(/\\/g, '/')] = crypto.createHash('sha256').update(data).digest('hex');

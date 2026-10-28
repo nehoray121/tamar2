@@ -124,7 +124,7 @@ Phase 9-V adds a focused Playwright harness that runs the real React UI against 
 
 ## Files
 
-Phase 9 adds the focused `src/features/tickets/boards` API/domain/hook/realtime modules and tests, plus `legacyMyTasksService.js`. It updates the existing Ticket list, category, pin, bulk, close-dialog and session-context components, Vite development proxy, package metadata and this document.
+Phase 9 adds the focused `tamar-front/src/features/tickets/boards` API/domain/hook/realtime modules and tests, plus `legacyMyTasksService.js`. It updates the existing Ticket list, category, pin, bulk, close-dialog and session-context components, Vite development proxy, package metadata and this document.
 
 The only added package is production dependency `socket.io-client`, required to consume the already approved authenticated Socket.IO server. Backend production source, routes, models and package files are unchanged.
 

@@ -1,0 +1,98 @@
+{
+  "assignment": "Application workflows and customer email",
+  "readOnlyProduction": true,
+  "preparedCases": [
+    {
+      "id": "SUA-EMAIL-01",
+      "surface": "Normal local-login UI, new inquiry, details/edit, close/reopen, history",
+      "actor": "SUPER_ADMIN 990000005 via supported local-login form",
+      "target": "Fresh room created through authorized API; unique synthetic inquiry and recipients",
+      "success": "Publish OPEN; customer email edit; first closure; reopen without opening intent; second closure; three distinct event and Message-ID identities; stable opening snapshot; physical database/API/reload and real SMTP assertions",
+      "denial": "Not an email-permission matrix case; permission denials belong to separate email integration suite",
+      "evidence": "Projected physical notification rows, fresh ticket API/database reads, reloaded UI screenshot, three synthetic .eml captures",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SUA-EMAIL-02",
+      "surface": "New inquiry Publish and Close confirmation",
+      "actor": "SUPER_ADMIN 990000005 via supported local-login form",
+      "target": "Fresh room and unique recipient",
+      "success": "Draft reload; cancel no POST; invalid email and short closure no POST; double click one POST; one CLOSED inquiry with OPENED/CLOSED intents and exactly two captures; fresh persistence and reload",
+      "denial": "Client validation only; injected server transaction rollback covered separately",
+      "evidence": "Actual request counter, projected jobs, unique-room physical ticket count, fresh API/database read, screenshot, two synthetic .eml captures",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SUA-EMAIL-03",
+      "surface": "New inquiry Publish and notification details",
+      "actor": "SUPER_ADMIN 990000005 via supported local-login form",
+      "target": "Fresh room, inquiry with no customer email",
+      "success": "OPEN inquiry, SKIPPED/MISSING_RECIPIENT in physical store and notification API, reloaded UI and no captured mail for ticket",
+      "denial": "Missing recipient is permitted business input, not a denied operation",
+      "evidence": "Projected job and ticket, API/reload screenshot, SMTP capture inspection",
+      "status": "NOT_RUN"
+    }
+  ],
+  "existingFullSuite": {
+    "config": "e2e/full-system-acceptance/browser.config.cjs",
+    "testMatch": [
+      "system-e2e-remediation/*.spec.cjs except before-reproduction.spec.cjs",
+      "current-user-integration-verification/*.spec.cjs",
+      "final-plaintext-identity/acceptance.spec.cjs",
+      "room-creation-field-contract/*.spec.cjs",
+      "settings-dashboard-test-repair/repair.spec.cjs",
+      "full-system-acceptance/*.spec.cjs"
+    ],
+    "workers": 1,
+    "retries": 0,
+    "historicalGroups": 107,
+    "uniqueCurrentCount": "Lead must obtain actual --list for frozen integrated config including supplemental suites; no historical number asserted here",
+    "references": {
+      "hierarchy": ["qa-hierarchy-access.spec.cjs", "qa-hierarchy-navigation.spec.cjs", "hebrew-environments.spec.cjs"],
+      "settings": ["settings-journey.spec.cjs", "general-settings.spec.cjs", "settings-extended.spec.cjs", "remaining-settings.spec.cjs", "field-types.spec.cjs"],
+      "fieldsAndTemplates": ["adapted-editor.spec.cjs", "adapted-input.spec.cjs", "adapted-template.spec.cjs", "inquiry-empty-templates.spec.cjs", "inquiry-workflows.spec.cjs"],
+      "inquiry": ["inquiry-workflows.spec.cjs", "inquiry-recommendation-variants.spec.cjs", "qa-forms.spec.cjs", "qa-connected.spec.cjs"],
+      "boards": ["qa-board-actions.spec.cjs", "qa-board-paging.spec.cjs", "qa-board-surfaces.spec.cjs", "qa-bulk-category.spec.cjs", "category-layout.spec.cjs", "category-menu-layout.spec.cjs", "category-duplicate-edit.spec.cjs"],
+      "transfers": ["qa-ticket-transfers.spec.cjs", "qa-transfer-race.spec.cjs", "qa-connected.spec.cjs"],
+      "chat": ["chat-edit.spec.cjs", "qa-chat-regression.spec.cjs", "qa-connected.spec.cjs", "transport-lifecycle.spec.cjs"],
+      "sla": ["sla-activation.spec.cjs", "sla-boundaries-lifecycle.spec.cjs", "sla-startup-catchup.spec.cjs"],
+      "dashboardAndExports": ["qa-dashboard.spec.cjs", "qa-dashboard-boundaries.spec.cjs", "qa-connected.spec.cjs", "chart-matrix.spec.cjs"],
+      "controlCenter": ["qa-control.spec.cjs"],
+      "restartAndLayout": ["restart.spec.cjs", "native-zoom.spec.cjs", "bounded-responsive.spec.cjs", "latest-layout.spec.cjs", "visual-guard.spec.cjs", "visual-surfaces.spec.cjs"]
+    }
+  },
+  "harnessCautions": [
+    "Old full-system/runtime.cjs performs restart and worker inspection through single-DB legacy tamar_dev collections; use current multi-db-migration/app-runtime.cjs as lead confirmed.",
+    "Existing helpers validate owned origin 38326 and replica port 38323 and require multi-db-v1 architecture marker for semantic read adapter. Keep runtime schema aligned; never point them at regular installation.",
+    "Confirmed obsolete REM-F07 second Control+s path in inquiry-workflows.spec.cjs clicks confirmation without closureSummary. Current Publish and Close needs normal closure validation and produces CLOSED. Lead owns justified test-only correction before freeze.",
+    "qa-user-search.spec.cjs only expects equivalent alphanumeric search normalization; it explicitly does not provision alphanumeric accounts. final-plaintext-identity acceptance tests alphanumeric input rejection. Do not replace numeric contract with obsolete positive USER-07 requirement.",
+    "coverage.cjs insists zero failures and treats aliases and entire broad historical groups as PASS based on matched tests. Do not use its aggregate as complete per-action or combinatorial acceptance; preserve raw attempts and explicit gaps.",
+    "Existing email browser.cjs and review-unknown-browser.cjs inject signed fixture token into __TAMAR_AUTH__. Their real Mongo/SMTP/browser results are useful integration evidence but are not normal-local-login UI journeys. Supplemental cases use real login.",
+    "Existing email integration runner clears its fresh test collections and manipulates storage upgrade validators/indexes. Run it only on its own newly owned replica, never shared acceptance runtime.",
+    "Legacy full-browser cases include injected request failures and delayed real responses. Preserve and classify those collector events as injections, not spontaneous product defects. Inspect any placeholder fulfilled response assertions individually.",
+    "Native zoom spec uses actual Chrome settings in owned visible persistent profile with DPR/physical screenshot checks; no CSS substitute. It may expose host/session limitation separately from product behavior."
+  ],
+  "emailRegressionCommands": [
+    "node e2e/customer-email-notifications/run.cjs",
+    "node e2e/customer-email-notifications/run.cjs tamar-server/tests/customer-notification-unknown-review.test.js",
+    "node e2e/customer-email-notifications/run.cjs tamar-server/tests/customer-notification-storage-review.test.js",
+    "node e2e/customer-email-notifications/verify-capture.cjs <fresh-email-artifact-path>"
+  ],
+  "knownEmailBoundary": {
+    "UNKNOWN": "Documented intentional delivery policy: lost DATA acknowledgement or expired uncertain lease records UNKNOWN; later notifications for same inquiry remain blocked; unrelated jobs progress; no automatic/manual retry and no operational resolution UI. Must reproduce afresh and report as documented limitation, not silently change ordering policy.",
+    "statusWindow": "Opening plus last 20 closures are displayed; all records persist.",
+    "recipient": "Ticket fieldValues.customerEmail, not operator/user email; ASCII single recipient only.",
+    "external": "Loopback SMTP acceptance proves capture server acceptance only; organizational relay, inbox delivery and external SSO remain out of scope."
+  },
+  "connectedJourneyCaveat": "JOURNEY-02 covers UI inquiry assignment/My Tasks/chat/transfer/close/history/CSV and UI creator deletion with physical removal and historical binding preservation. User and room fixture creation uses authenticated API, so it does not establish one all-UI creation-to-revocation journey. Membership revoke with live target session must be reconciled separately; do not combine separated tests into a falsely complete uninterrupted journey.",
+  "execution": {
+    "preparedCheck": "node --check e2e/system-users-acceptance/workflows/customer-email.spec.cjs",
+    "preparedCheckExit": 0,
+    "serverStartedByAgent": false,
+    "databaseWritesByAgent": false,
+    "browserStartedByAgent": false,
+    "runtimeProcessesToStop": [],
+    "productionFilesChanged": [],
+    "runtimeExecutionOwner": "Lead"
+  }
+}

@@ -1,7 +1,7 @@
 'use strict';
 // Run separately in production with TAMAR_SLA_WORKER_MODE=external on the web service.
 // Uses the existing production configuration. Never runs development seeding or local login.
-const { connectToDatabase, disconnectFromDatabase } = require('../src/config/database.js');
+const { connectToDatabase, disconnectFromDatabase } = require('../src/infrastructure/database/database.js');
 const { loadEnvironment } = require('../src/config/env.js');
 const { createLogger } = require('../src/config/logger.js');
 const { ensureSlaStorage } = require('../src/modules/sla/slaSchemas.js');

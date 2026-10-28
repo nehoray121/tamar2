@@ -54,16 +54,16 @@ async function verify(root, options = {}) {
     };
 
     const paths = {
-        policy: 'src/features/settings/utils/retiredSystemFields.js',
-        serverPolicy: 'tamar-server/src/services/settings/retiredSystemFields.js',
-        defaults: 'src/features/settings/constants/settingsDefaults.js',
-        serverDefaults: 'tamar-server/src/services/settings/defaultRoomSettings.js',
-        repository: 'src/features/settings/services/settingsRepository.js',
-        service: 'tamar-server/src/services/settings/SettingsService.js',
-        hook: 'src/features/inquiries/hooks/useInquiryForm.js',
-        room: 'src/features/inquiries/components/RoomFieldsCard.jsx',
-        row: 'src/features/tickets/components/InquiryListRow.jsx',
-        modal: 'src/pages/TicketListPage/TicketModal.jsx'
+        policy: 'tamar-front/src/features/settings/utils/retiredSystemFields.js',
+        serverPolicy: 'tamar-server/src/modules/settings/services/retiredSystemFields.js',
+        defaults: 'tamar-front/src/features/settings/constants/settingsDefaults.js',
+        serverDefaults: 'tamar-server/src/modules/settings/services/defaultRoomSettings.js',
+        repository: 'tamar-front/src/features/settings/services/settingsRepository.js',
+        service: 'tamar-server/src/modules/settings/services/SettingsService.js',
+        hook: 'tamar-front/src/features/inquiries/hooks/useInquiryForm.js',
+        room: 'tamar-front/src/features/inquiries/components/RoomFieldsCard.jsx',
+        row: 'tamar-front/src/features/tickets/components/InquiryListRow.jsx',
+        modal: 'tamar-front/src/pages/TicketListPage/TicketModal.jsx'
     };
     const policy = loadEsm(paths.policy);
     const serverPolicy = loadCjs(paths.serverPolicy);
@@ -190,7 +190,7 @@ async function verify(root, options = {}) {
         assert.equal(input.handler, 'Room A');
     });
 
-    const AppError = loadCjs('tamar-server/src/errors/AppError.js');
+    const AppError = loadCjs('tamar-server/src/shared/errors/AppError.js');
     function serviceFixture({ existing = true, authorized = true, conflict = false } = {}) {
         const original = { value: legacySettings(), version: 8, updatedAt: 'old' };
         const writes = [], events = [], reads = [];
@@ -265,7 +265,7 @@ async function verify(root, options = {}) {
         assert.equal(f.writes.length, 0);
     });
     check('actual room-creation service seeds the cleaned default configuration', async () => {
-        const rel = 'tamar-server/src/services/organization/OrganizationHierarchyMutationService.js';
+        const rel = 'tamar-server/src/modules/organization/services/OrganizationHierarchyMutationService.js';
         const MutationService = loadCjs(rel, {
             '../../domain/organization/validators.js': { normalizeOrganizationKey: (v) => v },
             '../settings/defaultRoomSettings.js': serverDefaults
@@ -417,7 +417,7 @@ async function verify(root, options = {}) {
         assert.doesNotMatch(service, /removeRetiredSystemFields|removeRetiredInquiryDraftValues/u);
     });
     check('custom field creation uses a generated ID and does not prohibit the label', () => {
-        const s = source('src/pages/SettingsPage/SettingsPage.jsx');
+        const s = source('tamar-front/src/pages/SettingsPage/SettingsPage.jsx');
         assert.match(s, /makeFieldId\s*=\s*\(type\)\s*=>\s*createRuntimeId\(`field-\$\{type\}`\)/u);
         assert.match(s, /const id = makeFieldId\(template.type\)/u);
         assert.match(s, /locked: false/u);

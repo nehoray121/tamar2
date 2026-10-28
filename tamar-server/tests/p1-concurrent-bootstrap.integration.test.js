@@ -4,9 +4,9 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const mongoose = require('mongoose');
 const { connectTestDatabase, dropAndDisconnectTestDatabase, assertTestIsolation } = require('./helpers/testDatabase.js');
-const { connectionFor, provisionEnvironment } = require('../src/persistence/modelFactory.js');
-const { COLLECTIONS, environmentDatabaseName } = require('../src/persistence/topology.js');
-const System = require('../src/models/System.js');
+const { connectionFor, provisionEnvironment } = require('../src/infrastructure/database/modelFactory.js');
+const { COLLECTIONS, environmentDatabaseName } = require('../src/infrastructure/database/topology.js');
+const System = require('../src/modules/organization/models/System.js');
 
 test('F02 independent application processes can bootstrap the same fresh database concurrently', async () => {
     assertTestIsolation();

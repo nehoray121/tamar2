@@ -3,11 +3,11 @@ const { createServer } = require('node:http');
 const { randomUUID } = require('node:crypto');
 const { after, before, beforeEach, test } = require('node:test');
 const { io: createSocketClient } = require('socket.io-client');
-const User = require('../src/models/User.js');
+const User = require('../src/modules/users/models/User.js');
 const createApp = require('../src/app.js');
-const { ROLES } = require('../src/domain/access/constants.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
-const { closeSocket, initializeSocket } = require('../src/socket/initializeSocket.js');
+const { ROLES } = require('../src/shared/auth/policy/constants.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
+const { closeSocket, initializeSocket } = require('../src/infrastructure/socket/initializeSocket.js');
 const {
     clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase
 } = require('./helpers/testDatabase.js');
@@ -191,7 +191,7 @@ test('idempotent replay and failed mutations emit no duplicate realtime event', 
 
 test('Socket transport exposes no Message write or generic join handler', () => {
     const source = require('node:fs').readFileSync(
-        require('node:path').join(__dirname, '../src/socket/initializeSocket.js'), 'utf8'
+        require('node:path').join(__dirname, '../src/infrastructure/socket/initializeSocket.js'), 'utf8'
     );
     assert.doesNotMatch(source, /socket\.on\(['"](?:chat:|message:|join)/);
     assert.doesNotMatch(source, /content|clientMessageId|messageService\.(?:create|edit|delete)/);

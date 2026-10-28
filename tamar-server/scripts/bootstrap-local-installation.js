@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const { loadEnvironment } = require('../src/config/env.js');
-const LocalInstallationBootstrapService = require('../src/services/bootstrap/LocalInstallationBootstrapService.js');
+const LocalInstallationBootstrapService = require('../src/infrastructure/bootstrap/LocalInstallationBootstrapService.js');
 
 (async () => {
     if (!process.argv.includes('--initialize') && !process.argv.includes('--preflight')) {

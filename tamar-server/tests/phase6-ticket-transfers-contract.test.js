@@ -28,7 +28,7 @@ test('Phase 6 OpenAPI is JSON-compatible OpenAPI 3.1 and documents exactly seven
 
 test('central Transfer router exposes exactly the approved Phase 6 endpoints behind all middleware', async () => {
     const [registry, source] = await Promise.all([
-        read('src/routes/index.js'), read('src/routes/ticketTransfers.routes.js')
+        read('src/api/routes/index.js'), read('src/api/routes/ticketTransfers.routes.js')
     ]);
     const calls = [...source.matchAll(/router\.(get|post)\('([^']+)'/g)]
         .map((match) => `${match[1]} ${match[2]}`);
@@ -56,7 +56,7 @@ test('central Transfer router exposes exactly the approved Phase 6 endpoints beh
 test('OpenAPI operations, route source and API route map stay consistent', async () => {
     const [documentText, routeSource, routeMap] = await Promise.all([
         read('docs/openapi/tickets-phase6-transfers.yaml'),
-        read('src/routes/ticketTransfers.routes.js'),
+        read('src/api/routes/ticketTransfers.routes.js'),
         read('docs/api-route-map.md')
     ]);
     const document = JSON.parse(documentText);
@@ -76,8 +76,8 @@ test('OpenAPI operations, route source and API route map stay consistent', async
 
 test('Phase 6 remains CommonJS and introduces no forbidden later-phase surface', async () => {
     const files = [
-        'src/routes/ticketTransfers.routes.js',
-        'src/modules/tickets/transfers/controllers/TicketTransferController.js',
+        'src/api/routes/ticketTransfers.routes.js',
+        'src/api/controllers/tickets/TicketTransferController.js',
         'src/modules/tickets/transfers/services/TicketTransferService.js',
         'src/modules/tickets/transfers/services/TicketTransferQueryService.js',
         'src/modules/tickets/transfers/services/TicketTransferTargetService.js'

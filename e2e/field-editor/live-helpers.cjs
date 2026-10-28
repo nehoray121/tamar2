@@ -74,7 +74,7 @@ async function databaseSnapshot() {
     const mongoose = require('../../tamar-server/node_modules/mongoose');
     const c = await mongoose.createConnection(runtime.uri, { dbName: 'tamar_dev', serverSelectionTimeoutMS: 3000 }).asPromise();
     try {
-        const Model = require('../../tamar-server/src/models/OrganizationSetting.js');
+        const Model = require('../../tamar-server/src/modules/settings/models/OrganizationSetting.js');
         const setting = await c.db.collection(Model.collection.collectionName).findOne({ scopeId: new mongoose.Types.ObjectId(runtime.roomId), namespace: 'room-settings' });
         return { value: setting?.value, version: setting?.version, ticketCount: await c.db.collection('tickets').countDocuments({}) };
     } finally { await c.close(); }

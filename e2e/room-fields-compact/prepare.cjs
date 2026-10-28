@@ -5,7 +5,7 @@ const root = path.resolve(__dirname, '../..');
 const runId = new Date().toISOString().replace(/[-:.]/g, '');
 const output = path.join(root, 'artifacts/room-fields-compact', runId);
 fs.mkdirSync(path.join(output, 'baseline'), { recursive: true });
-const files = ['src/styles.css', 'src/features/inquiries/components/roomFieldsCard.css', 'src/features/inquiries/components/RoomFieldsCard.jsx', 'src/features/inquiries/components/CheckboxGroup.jsx'];
+const files = ['tamar-front/src/styles.css', 'tamar-front/src/features/inquiries/components/roomFieldsCard.css', 'tamar-front/src/features/inquiries/components/RoomFieldsCard.jsx', 'tamar-front/src/features/inquiries/components/CheckboxGroup.jsx'];
 for (const file of files) fs.copyFileSync(path.join(root, file), path.join(output, 'baseline', path.basename(file)));
 fs.writeFileSync(path.join(output, 'initial.diff'), execFileSync('git', ['diff', '--', ...files], { cwd: root }));
 const pointer = path.join(output, 'run.json');

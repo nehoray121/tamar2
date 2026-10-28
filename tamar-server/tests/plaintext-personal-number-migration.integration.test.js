@@ -7,10 +7,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const mongoose = require('mongoose');
-const User = require('../src/models/User.js');
-const UserRepository = require('../src/repositories/UserRepository.js');
-const PersonalNumberService = require('../src/auth/PersonalNumberService.js');
-const { runPersonalNumberMigration, LEGACY_INDEX_NAME } = require('../migrations/personalNumberMigration.js');
+const User = require('../src/modules/users/models/User.js');
+const UserRepository = require('../src/modules/users/repositories/UserRepository.js');
+const PersonalNumberService = require('../src/shared/auth/PersonalNumberService.js');
+const { runPersonalNumberMigration, LEGACY_INDEX_NAME } = require('../src/infrastructure/database/migrations/personalNumberMigration.js');
 const { assertTestIsolation, connectTestDatabase, clearTestCollections,
     dropAndDisconnectTestDatabase, TEST_DATABASE_NAME } = require('./helpers/testDatabase.js');
 

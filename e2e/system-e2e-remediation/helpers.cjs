@@ -11,7 +11,12 @@ const owner = enumerating ? null : JSON.parse(fs.readFileSync(path.join(runtime.
 if (!enumerating && (owner.runId !== audit.runId || runtime.runId !== audit.runId || runtime.origin !== 'http://127.0.0.1:38326' || !runtime.uri.startsWith('mongodb://127.0.0.1:38323/?replicaSet=remediation_'))) throw Error('Unsafe audit runtime');
 const scrub = text => String(text).replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]').replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[REDACTED_TOKEN]');
 const fileName = name => name.replace(/[^a-zA-Z0-9_.-]/g, '_');
-function record(name, value) { fs.writeFileSync(path.join(audit.output, 'assertions', `${fileName(name)}.json`), JSON.stringify(value, null, 2)); }
+function record(name, value) {
+    let destination = path.join(audit.output, 'assertions', `${fileName(name)}.json`);
+    if (fs.existsSync(destination)) destination = destination.replace(/\.json$/, `-additional-${Date.now()}-${require('node:crypto').randomUUID().slice(0, 8)}.json`);
+    fs.writeFileSync(destination, JSON.stringify(value, null, 2), { flag: 'wx' });
+    return destination;
+}
 async function shot(page, name) {
     await page.bringToFront();
     await expect.poll(() => page.evaluate(() => document.fonts.status), { timeout: 10000 }).toBe('loaded');
@@ -22,7 +27,10 @@ const test = base.extend({
         if (process.env.TAMAR_FULL_ACCEPTANCE === '1' && process.env.TAMAR_ACCEPTANCE_AUTH_BUDGET) {
             const budgetFile = path.join(audit.output, 'network/local-auth-attempts.jsonl');
             if (path.resolve(process.env.TAMAR_ACCEPTANCE_AUTH_BUDGET) !== path.resolve(budgetFile)) throw Error('Foreign auth budget path refused');
-            const budget = await require('../full-system-acceptance/auth-budget.cjs').waitForAuthBudget(budgetFile, { runId: audit.runId });
+            const budget = await require('../full-system-acceptance/auth-budget.cjs').waitForAuthBudget(budgetFile, {
+                runId: audit.runId,
+                onWait: observation => console.log(JSON.stringify({ at: new Date().toISOString(), event: 'login-quota-wait', runId: audit.runId, scenario: info.title, ...observation }))
+            });
             record(`AUTH-BUDGET-${info.testId}`, { runId: audit.runId, scenario: info.title, at: new Date().toISOString(), status: 'READY', ...budget });
         }
         if (enumerating) throw Error('Enumeration-only metadata cannot run tests');

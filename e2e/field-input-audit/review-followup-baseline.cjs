@@ -6,7 +6,7 @@ const output = 'artifacts/field-input-audit/review-followup';
 fs.mkdirSync(output, { recursive: true });
 if (fs.existsSync(`${output}/initial-hashes.json`)) throw Error('Baseline already exists');
 const hashes = {};
-for (const file of execFileSync('rg', ['--files', 'src', 'tamar-server/src'], { encoding: 'utf8' }).trim().split(/\r?\n/).map(file => file.replace(/\\/g, '/'))) {
+for (const file of execFileSync('rg', ['--files', 'tamar-front/src', 'tamar-server/src'], { encoding: 'utf8' }).trim().split(/\r?\n/).map(file => file.replace(/\\/g, '/'))) {
     const data = fs.readFileSync(file); hashes[file] = crypto.createHash('sha256').update(data).digest('hex');
     const dest = path.join(output, 'before-source', file); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, data);
 }
@@ -19,6 +19,6 @@ for (const [source, name] of [
 ]) fs.copyFileSync(source, `${output}/${name}`);
 fs.writeFileSync(`${output}/review-provenance.json`, JSON.stringify({
     precedingZipSha256: crypto.createHash('sha256').update(fs.readFileSync('artifacts/field-input-audit/field-input-audit-acceptance.zip')).digest('hex'),
-    repositoryUnchangedSinceNineFileAcceptance: hashes['src/features/settings/services/settingsRepository.js'] === JSON.parse(fs.readFileSync('artifacts/field-input-audit/acceptance/initial-hashes.json'))['src/features/settings/services/settingsRepository.js']
+    repositoryUnchangedSinceNineFileAcceptance: hashes['tamar-front/src/features/settings/services/settingsRepository.js'] === JSON.parse(fs.readFileSync('artifacts/field-input-audit/acceptance/initial-hashes.json'))['tamar-front/src/features/settings/services/settingsRepository.js']
 }, null, 2));
 console.log(`Captured follow-up baseline: ${Object.keys(hashes).length} source files.`);

@@ -1,11 +1,11 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { after, before, beforeEach, test } = require('node:test');
-const OrganizationMembership = require('../src/models/OrganizationMembership.js');
+const OrganizationMembership = require('../src/modules/memberships/models/OrganizationMembership.js');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
 const TicketHistory = require('../src/modules/tickets/models/TicketHistory.js');
 const TicketMessage = require('../src/modules/tickets/messages/models/TicketMessage.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const {
     clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase
 } = require('./helpers/testDatabase.js');

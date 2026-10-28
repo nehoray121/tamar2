@@ -5,10 +5,10 @@ const {
     joinOrganizationRooms,
     organizationRoomsForAccess,
     scheduleTokenExpiry
-} = require('../src/socket/initializeSocket.js');
+} = require('../src/infrastructure/socket/initializeSocket.js');
 
 const AccessFlowRealtimePublisher = require(
-    '../src/services/realtime/AccessFlowRealtimePublisher.js'
+    '../src/modules/accessRequests/services/AccessFlowRealtimePublisher.js'
 );
 const TicketRealtimePublisher = require(
     '../src/modules/tickets/services/TicketRealtimePublisher.js'
@@ -20,7 +20,7 @@ const TicketMessageRealtimePublisher = require(
     '../src/modules/tickets/messages/services/TicketMessageRealtimePublisher.js'
 );
 const OrganizationRealtimePublisher = require(
-    '../src/services/organization/OrganizationRealtimePublisher.js'
+    '../src/modules/organization/services/OrganizationRealtimePublisher.js'
 );
 
 const createIoRecorder = () => {

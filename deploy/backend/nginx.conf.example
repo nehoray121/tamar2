@@ -1,0 +1,38 @@
+# Template only. Runs at the BACKEND edge, independently of frontend hosting.
+# Put map in nginx's http context. Use organizational certificates and hostnames.
+map $http_upgrade $tamar_connection_upgrade {
+    default upgrade;
+    '' close;
+}
+server {
+    listen 443 ssl;
+    server_name BACKEND_HOST;
+    ssl_certificate BACKEND_CERTIFICATE_PATH;
+    ssl_certificate_key BACKEND_PRIVATE_KEY_PATH;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:4000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 75s;
+        proxy_send_timeout 75s;
+    }
+    location /socket.io/ {
+        proxy_pass http://127.0.0.1:4000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $tamar_connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_buffering off;
+        proxy_read_timeout 75s;
+        proxy_send_timeout 75s;
+    }
+}
+# No proxy CORS wildcard: the backend enforces CLIENT_ORIGINS for HTTP and WS.
+# Loopback here is solely the proxy-to-API hop on the backend host, not a browser URL.

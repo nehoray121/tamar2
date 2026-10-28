@@ -1,6 +1,6 @@
 const {
     assertExactKeys, parsePositiveInteger, requireEnum, requireObjectId, requireString
-} = require('../../../validation/strictValidation.js');
+} = require('../../../shared/validation/strictValidation.js');
 const {
     ASSIGNMENT_HISTORY_VIEWS, ASSIGNMENT_HISTORY_VIEW_VALUES, ASSIGNMENT_LIMITS,
     BULK_ASSIGNMENT_OPERATIONS, BULK_ASSIGNMENT_OPERATION_VALUES

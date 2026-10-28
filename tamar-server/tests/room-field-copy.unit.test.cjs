@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {copyDefinitions}=require('../src/services/organization/RoomFieldCopyService.js');
-const {createDefaultRoomSettings}=require('../src/services/settings/defaultRoomSettings.js');
+const {copyDefinitions}=require('../src/modules/organization/services/RoomFieldCopyService.js');
+const {createDefaultRoomSettings}=require('../src/modules/settings/services/defaultRoomSettings.js');
 const defaults=()=>createDefaultRoomSettings('destination');
 const source={roomId:'source-a',fields:[{id:'p',name:'Parent',type:'select',options:['A','B']},{id:'c',name:'Child',type:'select',options:['X'],parentId:'p',dependencyMap:{A:[],B:['X']}}]};
 const choose=id=>({roomId:source.roomId,fieldId:id});

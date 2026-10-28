@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
 const { before, test } = require('node:test');
-const IdentityClaimsMapper = require('../src/auth/IdentityClaimsMapper.js');
-const PersonalNumberService = require('../src/auth/PersonalNumberService.js');
-const User = require('../src/models/User.js');
-const AccessRequest = require('../src/models/AccessRequest.js');
+const IdentityClaimsMapper = require('../src/shared/auth/IdentityClaimsMapper.js');
+const PersonalNumberService = require('../src/shared/auth/PersonalNumberService.js');
+const User = require('../src/modules/users/models/User.js');
+const AccessRequest = require('../src/modules/accessRequests/models/AccessRequest.js');
 const { createAuthConfig, createPersonalNumberService, createVerifier, getAuthKeys, initializeAuthKeys, signToken } = require('./helpers/authFixture.js');
 
 let config;

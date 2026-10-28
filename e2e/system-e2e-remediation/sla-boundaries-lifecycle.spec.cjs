@@ -1,4 +1,5 @@
 'use strict';
+const { assertAuditHistory } = require('./assert-audit-history.cjs');
 // DRAFT: copy into e2e/system-e2e-remediation only after the current frozen run.
 // Imports intentionally target that eventual location. No fake clock or worker.
 const { test, expect, fixture, createRoom, createUser, settings, login, enterRoom, navigate,
@@ -168,8 +169,7 @@ test('[SLA-06] original SLA survives actual pending transfer acceptance, frozen 
         expect(events.filter(event => event.kind === 'CLOSED')).toHaveLength(1); expect(events.filter(event => event.kind === 'REOPENED')).toHaveLength(1);
         expect(new Date(events.find(event => event.kind === 'REOPENED').details.previousClosure.dueAt).toISOString()).toBe(initial.sla.dueAt);
         await dest.reload(); await enterRoom(dest, destination.name); modal = await openTicket(dest, ticket);
-        await modal.getByRole('button', { name: 'היסטוריית שינויים', exact: true }).click();
-        await expect(modal.getByText(/^הפנייה נסגרה ·/).first()).toBeVisible(); await expect(modal.getByText(/^הפנייה נפתחה מחדש ·/).first()).toBeVisible();
+        await assertAuditHistory({page:dest,modal,ticket,api,expect,events:['TICKET_CLOSED','TICKET_REOPENED']});
         const freshReload = await good(dest, `/api/tickets/${ticket.id}`); expect(freshReload.sla.dueAt).toBe(reopened.sla.dueAt);
         record(`SLA-06-${ticket.id}`, { ticketId: ticket.id, sourceRoomId: f.room.id, destinationRoomId: destination.id, sourcePolicy, destinationPolicy,
             initial, pending, accepted, transfers, acceptedDb, closed, frozen, changedOrigin, reopened, reopenedDb, events,

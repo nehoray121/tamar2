@@ -3,7 +3,7 @@ const test = require('node:test');
 const { randomBytes } = require('node:crypto');
 // These authorization fixtures use canonical string identifiers, as Phase 11 does.
 // Real schema tests below still load the project's installed Mongoose schemas.
-const { ROLES } = require('../src/domain/access/constants.js');
+const { ROLES } = require('../src/shared/auth/policy/constants.js');
 const { sanitizeFieldValues } = require('../src/modules/tickets/domain/fieldValues.js');
 const TicketAuthorizationService = require('../src/modules/tickets/services/TicketAuthorizationService.js');
 const TicketCapabilityService = require('../src/modules/tickets/services/TicketCapabilityService.js');

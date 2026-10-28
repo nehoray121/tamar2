@@ -140,7 +140,7 @@ async function main() {
     }, null, 2));
     const origin = `http://127.0.0.1:${ports.frontend}`;
     const auth = `http://127.0.0.1:${ports.auth}`;
-    const env = { ...process.env, NODE_PATH: [path.join(root,'tamar-server/node_modules'),path.join(root,'node_modules')].join(path.delimiter), NODE_ENV: 'development', PORT: String(ports.backend), CLIENT_ORIGINS: `${origin},http://127.0.0.1:${ports.preview}`,
+    const env = { ...process.env, NODE_PATH: [path.join(root,'tamar-server/node_modules'),path.join(root,'tamar-front/node_modules'),path.join(root,'node_modules')].join(path.delimiter), NODE_ENV: 'development', PORT: String(ports.backend), CLIENT_ORIGINS: `${origin},http://127.0.0.1:${ports.preview}`,
         MONGODB_URI: uri, MONGODB_DATABASE: 'tamar_dev', LOG_LEVEL: 'error', AUTH_MODE: 'access_token',
         TAMAR_AUTH_MODE: 'local-personal-number', SSO_ISSUER: `${auth}/`, SSO_AUDIENCE: 'api://tamar-local-development',
         SSO_JWKS_URI: `${auth}/.well-known/jwks.json`, SSO_PROVIDER_KEY: 'local-development', SSO_ALLOWED_ALGORITHMS: 'RS256',
@@ -160,7 +160,7 @@ async function main() {
     await waitHttp(`http://127.0.0.1:${ports.backend}/api/health`);
     workerEnv = { ...env, LOG_LEVEL: 'info' };
     workerChild = start('sla-worker', process.execPath, ['tamar-server/scripts/sla-worker.js'], workerEnv);
-    start('frontend', process.execPath, [path.join(root,'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(ports.frontend), '--strictPort'], {
+    start('frontend', process.execPath, [path.join(root,'tamar-front/node_modules/vite/bin/vite.js'), path.join(appRoot, 'tamar-front'), '--host', '127.0.0.1', '--port', String(ports.frontend), '--strictPort'], {
         ...env, VITE_API_PROXY_TARGET: `http://127.0.0.1:${ports.backend}`, VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN: 'true', VITE_TAMAR_LOCAL_AUTH_URL: auth
     });
     await waitHttp(origin);

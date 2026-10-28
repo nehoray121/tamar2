@@ -10,7 +10,7 @@ test('[JOURNEY-03] production build uses real issued token, real backend data an
 test('[VIS-BROWSERS] installed Chrome and Edge load authenticated dashboard and restore after reload',async({eventCollector})=>{
  const observations=[];
  for(const channel of ['chrome','msedge']){
-  const browser=await chromium.launch({channel,headless:true});await eventCollector.observeBrowser(browser);
+  const browser=await chromium.launch({channel,headless:true,chromiumSandbox:true});await eventCollector.observeBrowser(browser);
   try{const context=await browser.newContext({viewport:{width:1600,height:900}}),page=await context.newPage();
    await login(page,'990000001');await enterRoom(page);await expect(page.locator('.dashboard-gate-v4b')).toHaveCount(0);
    await page.reload();await enterRoom(page);await expect(page.locator('.dashboard-gate-v4b')).toHaveCount(0);

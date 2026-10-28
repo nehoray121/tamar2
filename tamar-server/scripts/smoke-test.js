@@ -4,7 +4,6 @@ const { createServer: createNetServer } = require('node:net');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { MongoClient } = require('mongoose').mongo;
-const { exportJWK, generateKeyPair, SignJWT } = require('jose');
 const { io: createSocketClient } = require('socket.io-client');
 
 const projectRoot = path.resolve(__dirname, '..');
@@ -79,6 +78,7 @@ const closeServer = (server) => new Promise((resolve, reject) => {
 });
 
 const createLocalIdentityProvider = async () => {
+    const { exportJWK, generateKeyPair, SignJWT } = await import('jose');
     const { publicKey, privateKey } = await generateKeyPair('RS256');
     const publicJwk = await exportJWK(publicKey);
     const kid = 'phase2b-smoke-key';

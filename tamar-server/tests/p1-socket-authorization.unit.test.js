@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const SocketAuthorization = require('../src/socket/SocketAuthorization.js');
+const SocketAuthorization = require('../src/infrastructure/socket/SocketAuthorization.js');
 const deferred = () => { let resolve, reject; const promise = new Promise((r, j) => { resolve = r; reject = j; }); return { promise, resolve, reject }; };
 const tick = () => new Promise((r) => setImmediate(r));
 const active = (rooms) => ({ isActive: true, rooms });

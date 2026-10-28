@@ -2,8 +2,8 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const mongoose = require('mongoose');
-const factory = require('../src/persistence/modelFactory.js');
-const { environmentDatabaseName } = require('../src/persistence/topology.js');
+const factory = require('../src/infrastructure/database/modelFactory.js');
+const { environmentDatabaseName } = require('../src/infrastructure/database/topology.js');
 const { isForeignTransferRoom } = require('../src/modules/tickets/services/ticketReferenceContext.js');
 const TicketService = require('../src/modules/tickets/services/TicketService.js');
 

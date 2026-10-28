@@ -1,13 +1,13 @@
 const assert = require('node:assert/strict');
 const { after, before, beforeEach, test } = require('node:test');
 const mongoose = require('mongoose');
-const { ROLE_VALUES } = require('../src/domain/access/constants.js');
-const { ORGANIZATION_ENTITY_TYPES } = require('../src/domain/organization/constants.js');
-const Environment = require('../src/models/Environment.js');
-const Room = require('../src/models/Room.js');
-const SubEnvironment = require('../src/models/SubEnvironment.js');
-const System = require('../src/models/System.js');
-const createOrganizationServices = require('../src/services/organization/createOrganizationServices.js');
+const { ROLE_VALUES } = require('../src/shared/auth/policy/constants.js');
+const { ORGANIZATION_ENTITY_TYPES } = require('../src/modules/organization/domain/constants.js');
+const Environment = require('../src/modules/organization/models/Environment.js');
+const Room = require('../src/modules/organization/models/Room.js');
+const SubEnvironment = require('../src/modules/organization/models/SubEnvironment.js');
+const System = require('../src/modules/organization/models/System.js');
+const createOrganizationServices = require('../src/infrastructure/bootstrap/createOrganizationServices.js');
 const {
     clearTestCollections,
     connectTestDatabase,

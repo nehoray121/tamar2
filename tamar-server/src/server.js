@@ -1,14 +1,17 @@
 const { createServer } = require('node:http');
 const createApp = require('./app.js');
-const { connectToDatabase, disconnectFromDatabase } = require('./config/database.js');
+const { connectToDatabase, disconnectFromDatabase } = require('./infrastructure/database/database.js');
 const { loadEnvironment } = require('./config/env.js');
 const { createLogger } = require('./config/logger.js');
-const { closeSocket, initializeSocket } = require('./socket/initializeSocket.js');
-const createServiceContainer = require('./services/createServiceContainer.js');
+const { closeSocket, initializeSocket } = require('./infrastructure/socket/initializeSocket.js');
+const createServiceContainer = require('./infrastructure/bootstrap/createServiceContainer.js');
 
 const { ensureSlaStorage } = require('./modules/sla/slaSchemas.js');
 const SlaWorker = require('./modules/sla/SlaWorker.js');
+const CustomerNotificationWorker = require('./modules/customerNotifications/CustomerNotificationWorker.js');
 let slaWorker;
+let customerNotificationWorker;
+let itziOperations;
 let config;
 let logger;
 let httpServer;
@@ -53,6 +56,9 @@ const shutdown = async (reason, exitCode = 0) => {
         const httpClose = stopHttpServer(httpServer);
         await closeSocket(io);
         await httpClose;
+        await customerNotificationWorker?.stop();
+        await itziOperations?.activity.stop();
+        itziOperations?.realtimePublisher.stop();
         await slaWorker?.stop();
         await disconnectFromDatabase();
         clearTimeout(timeout);
@@ -81,6 +87,7 @@ const start = async () => {
 
         await ensureSlaStorage();
         const services = createServiceContainer({ config, logger });
+        itziOperations = services.itziOperations;
         const app = createApp({ config, logger, services });
         httpServer = createServer(app);
         io = initializeSocket({ httpServer, config, logger, services });
@@ -91,8 +98,13 @@ services.organizationRealtimePublisher?.setIo(io);
         services.tickets?.transferRealtimePublisher?.setIo(io);
         services.tickets?.messageRealtimePublisher?.setIo(io);
         services.tickets?.boardRealtimePublisher?.setIo(io);
+        itziOperations?.realtimePublisher.setIo(io);
 
         await listen(httpServer, config.port);
+        if (config.itzi?.enabled) itziOperations?.activity.start();
+        customerNotificationWorker = new CustomerNotificationWorker({ config: config.customerEmail, logger });
+        customerNotificationWorker.start();
+        logger.info('customer_email.runtime.ready', { mode: config.customerEmail.mode, intervalMs: config.customerEmail.pollMs });
         if (slaWorkerMode === 'embedded') {
             slaWorker = new SlaWorker({ logger });
             slaWorker.start();
@@ -105,6 +117,9 @@ services.organizationRealtimePublisher?.setIo(io);
     } catch (error) {
         const activeLogger = logger || createLogger('info');
         activeLogger.error('server.startup_failed', { error });
+        await customerNotificationWorker?.stop().catch(() => undefined);
+        await itziOperations?.activity.stop();
+        itziOperations?.realtimePublisher.stop();
         await disconnectFromDatabase().catch(() => undefined);
         process.exit(1);
     }

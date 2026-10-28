@@ -3,7 +3,7 @@ const { before, beforeEach, after, test } = require('node:test');
 const mongoose = require('mongoose');
 const Category = require('../src/modules/tickets/boards/models/TicketBoardCategory.js');
 const Repository = require('../src/modules/tickets/boards/repositories/TicketBoardCategoryRepository.js');
-const createServiceContainer = require('../src/services/createServiceContainer.js');
+const createServiceContainer = require('../src/infrastructure/bootstrap/createServiceContainer.js');
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
 
 const repository = new Repository();
