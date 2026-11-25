@@ -3,12 +3,12 @@ const naming = require('./environmentDatabaseName.js');
 
 const DATABASES = Object.freeze({ users: 'tamar_users', management: 'tamar_management' });
 const COLLECTIONS = Object.freeze({
-    users: Object.freeze(['users', 'memberships', 'accessRequests', 'userLifecycle']),
+    users: Object.freeze(['users', 'memberships', 'accessRequests', 'userLifecycle', 'learningProgress']),
     management: Object.freeze(['organizationRegistry', 'ticketDirectory', 'runtime', 'auditEvents', 'integrationClients', 'intakeDirectory', 'operationsReports', 'operationsReportReceipts']),
     environment: Object.freeze(['organizationNodes', 'settings', 'tickets', 'ticketMessages', 'events', 'boardCategories', 'userBoardState', 'slaPolicies', 'runtime', 'itziRouting', 'intakeRequests', 'integrationTicketLinks', 'intakeCategories', 'operationsViews', 'operationsSessions', 'operationsActivity'])
 });
 const RECORD_KINDS = Object.freeze({
-    userLifecycle: ['LIFECYCLE_LOCK', 'DELETION_RECEIPT', 'IDENTITY_REVOCATION'],
+    userLifecycle: ['LIFECYCLE_LOCK', 'DELETION_RECEIPT', 'IDENTITY_REVOCATION', 'ACCESS_SESSION_REVOCATION'],
     organizationRegistry: ['SYSTEM', 'ENVIRONMENT'],
     organizationNodes: ['SUB_ENVIRONMENT', 'ROOM'],
     events: ['TICKET_HISTORY', 'ASSIGNMENT', 'TRANSFER', 'SLA_EVENT', 'ADMINISTRATIVE'],
@@ -60,7 +60,8 @@ const baseIndexes = {
 function loadModelCatalog() {
     for (const file of [
         '../../modules/users/models/User.js','../../modules/memberships/models/OrganizationMembership.js','../../modules/accessRequests/models/AccessRequest.js',
-        '../../modules/users/models/UserLifecycleLock.js','../../modules/users/models/UserDeletionReceipt.js','../../modules/users/models/DeletedUserIdentity.js',
+        '../../modules/learning/LearningProgress.js',
+        '../../modules/users/models/UserLifecycleLock.js','../../modules/users/models/UserDeletionReceipt.js','../../modules/users/models/DeletedUserIdentity.js','../../modules/users/models/RevokedAccessSession.js',
         '../../modules/organization/models/System.js','../../modules/organization/models/Environment.js','../../modules/organization/models/SubEnvironment.js','../../modules/organization/models/Room.js','../../modules/settings/models/OrganizationSetting.js',
         '../../modules/tickets/models/Ticket.js','../../modules/tickets/models/TicketAssignment.js','../../modules/tickets/models/TicketHistory.js',
         '../../modules/tickets/models/TicketSequence.js','../../modules/tickets/models/TicketNumberReservation.js',

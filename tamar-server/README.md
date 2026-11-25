@@ -50,7 +50,7 @@ The API process owns customer notifications and, by default, the SLA worker. App
 
 ## Environment setup
 
-Copy .env.example to a local .env and replace placeholders with approved values. Never commit .env or secrets. Startup fails closed when authentication configuration is missing or invalid. Production issuer and JWKS URLs must use HTTPS.
+Create one `.env` in this package using the [environment guide](../ENV-GUIDE.md) and approved values. Keep it out of Git. Startup rejects missing or invalid authentication settings.
 
 ## Install and run
 
@@ -63,7 +63,7 @@ Production-style startup:
     npm run check:deployment
     npm start
 
-Use `.env.production.example` for production. The preflight opens no database or SMTP connections.
+Use the production values in the environment guide. The preflight checks configuration without connecting to MongoDB.
 Starting the application performs the existing database topology/index/provisioning checks and may write:
 do not start against an organizational database without the separate deployment/cutover approval.
 Node.js 20 is end-of-life; deployment requires an explicit organizational security exception.

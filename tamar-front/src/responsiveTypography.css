@@ -1,0 +1,147 @@
+/* Desktop text scales with the browser font preference and the shorter viewport axis. */
+:root {
+  --font-ui: "Assistant", Arial, sans-serif;
+  --font-display: "Rubik", var(--font-ui);
+  --font-weight-ui: 500;
+  --font-weight-emphasis: 600;
+  --font-weight-strong: 700;
+  --font-weight-heavy: 800;
+  --tracking-ui: normal;
+  --tracking-heading: normal;
+  --tracking-display: normal;
+  --leading-heading: 1.25;
+  --leading-control: 1.4;
+  --leading-body: 1.55;
+  --space-compact: .25rem;
+  --space-control: .5rem;
+  --space-group: .75rem;
+  --space-panel: 1rem;
+  --size-icon-small: .75rem;
+  --size-icon: 1rem;
+  --size-icon-button: 2rem;
+  --size-compact-control: 2.125rem;
+  --radius-control: .5rem;
+  --radius-panel: 1rem;
+  --type-fluid: min(.10vw, .18vh);
+  --type-meta: clamp(.6875rem, calc(.625rem + var(--type-fluid)), .875rem);
+  --type-label: clamp(.75rem, calc(.6875rem + var(--type-fluid)), .9375rem);
+  --type-body: clamp(.8125rem, calc(.75rem + var(--type-fluid)), 1rem);
+  --type-button: clamp(.75rem, calc(.6875rem + var(--type-fluid)), .9375rem);
+  --type-table: clamp(.78125rem, calc(.71875rem + min(.07vw, .125vh)), .90625rem);
+  --type-number: clamp(.8125rem, calc(.75rem + min(.08vw, .14vh)), 1rem);
+  --type-card: clamp(.9375rem, calc(.8125rem + min(.16vw, .28vh)), 1.1875rem);
+  --type-section: clamp(1.125rem, calc(1rem + min(.16vw, .28vh)), 1.375rem);
+  --type-title: clamp(1.625rem, calc(1.375rem + min(.3vw, .53vh)), 2.125rem);
+  --type-kpi: clamp(1.6875rem, calc(1.375rem + min(.42vw, .74vh)), 2.5rem);
+  --text-page-title: var(--type-title);
+  --text-section-title: var(--type-section);
+  --text-card-title: var(--type-card);
+  --text-body: var(--type-body);
+  --text-label: var(--type-label);
+  --text-meta: var(--type-meta);
+}
+body { font-family: var(--font-ui); font-size: var(--type-body); line-height: var(--leading-body); }
+:where(h1, h2, h3, h4, h5, h6) { line-height: var(--leading-heading); }
+[dir="ltr"].tabular-nums, bdi { unicode-bidi: isolate; }
+.font-black { font-weight: var(--font-weight-heavy); }
+.tamar-page-heading,
+html :is(.tamar-settings-page, .tamar-control-center-page) > header h1 {
+  font-family: var(--font-display);
+  font-size: var(--type-title);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--leading-heading);
+  letter-spacing: var(--tracking-heading);
+  overflow-wrap: anywhere;
+}
+svg.tamar-icon-small { width: var(--size-icon-small); height: var(--size-icon-small); }
+svg.tamar-icon-standard { width: var(--size-icon); height: var(--size-icon); }
+
+/* Existing Tailwind steps, including the legacy arbitrary-size utilities used
+   in forms, IT-Zi, access requests, control center, menus and learning screens.
+   Only text steps are mapped: SVG coordinates and icon dimensions stay local. */
+.text-xs, .text-\[9px\], .text-\[10px\], .text-\[11px\] { font-size: var(--type-meta); line-height: var(--leading-control); }
+.text-sm, .text-\[13px\], .text-\[14px\] { font-size: var(--type-body); }
+.text-\[12px\] { font-size: var(--type-label); }
+.text-base { font-size: max(1rem, var(--type-body)); }
+.text-\[15px\], .text-\[16px\], .text-\[17px\] { font-size: var(--type-card); }
+.text-lg, .text-\[18px\] { font-size: var(--type-section); }
+.text-xl, .text-\[20px\], .text-\[22px\] { font-size: max(1.25rem, var(--type-section)); }
+.text-2xl, .text-\[24px\], .text-\[25px\] { font-size: max(1.5rem, var(--type-section)); }
+.text-3xl, .text-\[26px\], .text-\[28px\] { font-size: var(--type-title); }
+
+/* The legacy stylesheet uses !important for these roles. Match that cascade
+   locally rather than changing every historical font-size declaration. */
+html :is(.tamar-claude-page-header__text h1, .page-header__title,
+  .dashboard-header-v4b__title, .inquiry-page-title) { font-size: var(--type-title) !important; }
+html :is(.tamar-claude-card-title, .tamar-claude-panel-header h3,
+  .tamar-ticket-readview-heading h3) { font-size: var(--type-card) !important; }
+html :is(.tamar-kpi-editor__header h2, .dashboard-workload-modal__header h2,
+  .tamar-central-field-editor h2, .guide-panel h2) { font-size: var(--type-section) !important; }
+html :is(.tamar-claude-kpi__value, .tamar-claude-donut__center strong,
+  .tamar-kpi-editor-card__value) { font-size: var(--type-kpi) !important; }
+html :is(.tamar-claude-kpi__title, .tamar-claude-category__head strong,
+  .tamar-claude-workload-row__head strong, .tamar-claude-attention-row__text strong,
+  .tamar-kpi-editor-card__copy strong, .tamar-kpi-editor-available__copy strong,
+  .dashboard-workload-person__head strong) { font-size: var(--type-body) !important; }
+html :is(.tamar-claude-kpi__subtitle, .tamar-claude-card-subtitle,
+  .tamar-claude-count-chip, .tamar-claude-panel-header p, .tamar-claude-panel-header > span,
+  .tamar-claude-workload-row__meta, .tamar-claude-attention-row__text small,
+  .tamar-claude-status, .tamar-claude-pager, .tamar-claude-donut__center span,
+  .tamar-claude-category__pct, .tamar-kpi-editor-card__copy small,
+  .tamar-kpi-editor-available__copy small, .tamar-kpi-add-card__copy small,
+  .dashboard-workload-person__meta, .dashboard-workload-person__totals,
+  .dashboard-workload-modal__header p, .tamar-live-preview > p,
+  .tamar-layout-default-badge, .tfe-help, .tfe-feedback, .tfe-error,
+  .guide-meta, .guide-panel small) { font-size: var(--type-meta) !important; }
+html :is(.tamar-claude-page-header__text p, .tamar-ticket-detail-copy dd,
+  .tamar-central-field-editor, .guide-panel p, .tamar-table-column-menu p) { font-size: var(--type-body) !important; }
+html :is(.tamar-ticket-detail-copy dt, .tamar-table-column-setting,
+  .tamar-table-column-check, .tamar-table-layout-count) { font-size: var(--type-label) !important; }
+html :is(.tamar-claude-btn, .tamar-claude-toolbar-pill, .tamar-claude-select-input,
+  .tamar-claude-date-input, .tamar-claude-segmented__option,
+  .tamar-claude-drilldown__row button, .tamar-claude-pager button,
+  .tamar-kpi-editor-btn, .tamar-table-column-trigger, .tamar-table-column-menu button,
+  .tamar-dashboard-mode-switch button, .guide-actions button,
+  .dashboard-workload-modal__back, .dashboard-workload-modal__footer-close,
+  .dashboard-workload-modal__search input) { font-size: var(--type-button) !important; }
+html .tamar-v22-sidebar-item { font-size: var(--type-body) !important; }
+
+/* Compact rows retain their 56px geometry, existing column settings, name
+   shortening and ellipsis. Bounded type growth leaves room for two text lines. */
+html :is(.inquiry-primary-text, .inquiry-secondary-text,
+  .tamar-claude-drilldown__row) { font-size: var(--type-table) !important; }
+html .tamar-fixed-inquiry-number .inquiry-secondary-text {
+  font-size: var(--type-number) !important;
+  font-variant-numeric: tabular-nums;
+}
+.tamar-configured-inquiry-row :is(.inquiry-primary-text,.inquiry-secondary-text) { line-height: 1.25; }
+.tamar-configured-inquiry-row .tamar-table-creator { min-width: 0; }
+.tamar-configured-inquiry-row .operations-row-identity > :first-child { min-width: 0; }
+.tamar-configured-inquiry-row .tamar-row-actions button { white-space: nowrap; }
+html .tamar-claude-drilldown__head { font-size: var(--type-label) !important; }
+html .tamar-claude-urgency-body .tamar-claude-urgency-legend__row > span:nth-child(2) { font-size: var(--type-card) !important; }
+html .tamar-claude-urgency-body .tamar-claude-urgency-legend__row > span:nth-child(3) { font-size: var(--type-label) !important; }
+html .tamar-claude-urgency-body .tamar-claude-urgency-legend__row strong { font-size: var(--type-card) !important; }
+/* Chart labels use an explicit smaller role; SVG viewBox label geometry stays
+   under each chart's existing tick-density algorithm. */
+html .dashboard-chart-v4a__axis-tick { font-size: var(--type-meta) !important; }
+
+/* Allow controls to grow with user-selected fonts without wrapping their
+   labels. Wrapping belongs to the surrounding toolbar, not to the button. */
+:is(.btn,.tamar-claude-btn,.tamar-table-column-trigger,.inquiry-tab-button) { white-space: nowrap; }
+.tamar-claude-page-header__actions { min-width: 0; }
+/* Three existing attention lines must fit the existing 54px row. */
+.tamar-claude-attention-row__text { gap: 0; line-height: 1.15; }
+.tamar-claude-attention-row { padding-block: 3px; }
+/* Template examples are explanatory copy, not a one-line action label. */
+.tamar-settings-template-region [data-template-type] .truncate {
+  white-space: normal; overflow-wrap: anywhere;
+}
+.tamar-central-field-editor :is(input,select,textarea) { font-size: var(--type-body); }
+.tamar-table-layout-card .tamar-table-column-setting :is(input,select) { font-size: var(--type-label); }
+
+/* A user's large default font may legitimately need taller rows. At the usual
+   16px root this remains exactly 56px; browser zoom never changes CSS row height. */
+article.tamar-configured-inquiry-row:not([data-board-type="INTAKE"]) {
+  height: max(56px, 3.5rem); min-height: max(56px, 3.5rem);
+}

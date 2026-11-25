@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import Icon from '../../../components/common/Icon.jsx';
 import useDialogFocus from '../../../components/common/useDialogFocus.js';
 import { useTheme } from '../../theme/ThemeContext.jsx';
+import { formatCalendarDate, presentAdminDate } from '../services/metricPresentation.js';
 
 const toneMap = {
     neutral: 'text-[var(--color-text-primary)]',
@@ -26,13 +27,19 @@ export const StatusBadge = ({ children, severity = 'info' }) => (
     <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-black ${severityMap[severity] || severityMap.info}`}>{children}</span>
 );
 
+export const AdminDate = ({ value }) => {
+    const display = presentAdminDate(value);
+    if (!display) return '—';
+    return <time dateTime={value} dir="ltr" className="whitespace-nowrap tabular-nums">{display.date}{display.time && ` ${display.time}`}</time>;
+};
+
 export const MetricCard = ({ title, value, subtitle, icon = 'target', tone = 'primary', status }) => (
     <SuperAdminCard className="flex min-h-[78px] flex-col justify-between p-2.5">
         <div className="flex items-center justify-between gap-3 text-[11px] font-bold text-[var(--color-text-muted)]">
             <span>{title}</span>
             <Icon name={icon} className="h-4 w-4 opacity-70" />
         </div>
-        <div className={`mt-1.5 text-[24px] font-black leading-none ${toneMap[tone] || toneMap.primary}`}>{value}</div>
+        <div className={`mt-1.5 text-[24px] font-bold leading-tight tabular-nums [overflow-wrap:anywhere] ${toneMap[tone] || toneMap.primary}`}>{value}</div>
         <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] font-bold text-[var(--color-text-muted)]">
             <span>{subtitle}</span>
             {status && <span>{status}</span>}
@@ -64,7 +71,7 @@ const buildSeriesPoints = (data, key) => {
         const y = chartPadding.top + (usableHeight - (((value - min) / Math.max(max - min, 1)) * usableHeight));
         return {
             label: item.label,
-            axisLabel: item.axisLabel ?? item.label,
+            axisLabel: formatCalendarDate(item.label) || item.axisLabel || '—',
             value,
             x,
             y
@@ -140,7 +147,7 @@ export const MiniLineChart = ({ data, title, subtitle, headerControls = null, em
         return () => observer.disconnect();
     }, [hasActivity]);
 
-    // ISO date ticks need room for a full endpoint plus half an adjacent label.
+    // Date ticks need room for a full endpoint plus half an adjacent label.
     // Only axis ticks are thinned; every series point and tooltip is retained.
     const axisPointIndices = React.useMemo(() => {
         const plotWidth = renderWidth * (chartWidth - chartPadding.left - chartPadding.right) / chartWidth;
@@ -160,7 +167,7 @@ export const MiniLineChart = ({ data, title, subtitle, headerControls = null, em
                     <h3 className="text-[18px] font-black" style={{ color: palette.title }}>{title}</h3>
                     {subtitle && <p className="mt-1 text-[12px] font-bold" style={{ color: palette.subtitle }}>{subtitle}</p>}
                 </div>
-                <div className="flex max-w-full flex-col items-start gap-2">
+                <div className="flex min-w-0 max-w-full flex-col items-start gap-2">
                     {headerControls}
                     <div className="flex flex-wrap items-center gap-3 rounded-full px-3 py-1.5 text-[11px] font-black backdrop-blur-sm" style={{ border: `1px solid ${palette.legendBorder}`, background: palette.legendBg }}>
                         <span className="inline-flex items-center gap-1.5 text-[var(--color-primary)]"><span className="h-2.5 w-2.5 rounded-full bg-[#3B82F6] shadow-[0_0_10px_rgba(59,130,246,0.45)]" />נסגרו</span>
@@ -175,8 +182,16 @@ export const MiniLineChart = ({ data, title, subtitle, headerControls = null, em
                     </div>
                 ) : (
                     <>
-                        {activeClosed && activeOpened && <div className={`pointer-events-none absolute right-4 top-4 z-10 min-w-[138px] rounded-2xl px-3 py-2 text-right backdrop-blur-md ${palette.tooltipClass}`}><div className="text-[11px] font-black" style={{ color: palette.tooltipPrimary }}>{activeClosed.label}</div><div className="mt-2 flex items-center justify-between gap-3 text-[11px] font-bold" style={{ color: palette.tooltipSecondary }}><span>נסגרו</span><span style={{ color: palette.tooltipPrimary }}>{activeClosed.value}</span></div><div className="mt-1 flex items-center justify-between gap-3 text-[11px] font-bold" style={{ color: palette.tooltipSecondary }}><span>נפתחו</span><span style={{ color: palette.tooltipPrimary }}>{activeOpened.value}</span></div></div>}
-                        <svg ref={chartRef} viewBox={`0 0 ${renderWidth} ${chartHeight}`} className="h-full min-h-[250px] w-full" style={{ aspectRatio: `${chartWidth} / ${chartHeight}` }} preserveAspectRatio="none">
+                        {activeClosed && activeOpened && <div role="status" className={`pointer-events-none absolute right-4 top-4 z-10 min-w-[138px] rounded-2xl px-3 py-2 text-right backdrop-blur-md ${palette.tooltipClass}`}><div className="text-[11px] font-black" style={{ color: palette.tooltipPrimary }}><AdminDate value={activeClosed.label} /></div><div className="mt-2 flex items-center justify-between gap-3 text-[11px] font-bold" style={{ color: palette.tooltipSecondary }}><span>נסגרו</span><span style={{ color: palette.tooltipPrimary }}>{activeClosed.value}</span></div><div className="mt-1 flex items-center justify-between gap-3 text-[11px] font-bold" style={{ color: palette.tooltipSecondary }}><span>נפתחו</span><span style={{ color: palette.tooltipPrimary }}>{activeOpened.value}</span></div></div>}
+                        <svg ref={chartRef} viewBox={`0 0 ${renderWidth} ${chartHeight}`} className="h-full min-h-[250px] w-full" style={{ aspectRatio: `${chartWidth} / ${chartHeight}` }} preserveAspectRatio="none"
+                            tabIndex={0} role="group" aria-label={title}
+                            onFocus={() => setActiveIndex(0)} onBlur={() => setActiveIndex(null)}
+                            onKeyDown={(event) => {
+                                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                                event.preventDefault();
+                                const step = event.key === 'ArrowRight' ? 1 : -1;
+                                setActiveIndex((current) => Math.max(0, Math.min(closedPoints.length - 1, (current ?? 0) + step)));
+                            }}>
                             <defs>
                                 <linearGradient id="closed-line-gradient" x1="0" x2="0" y1="0" y2="1">
                                     <stop offset="0%" stopColor="#60A5FA" />
@@ -192,7 +207,7 @@ export const MiniLineChart = ({ data, title, subtitle, headerControls = null, em
                             <path d={`${closedPath} L ${closedPoints[closedPoints.length - 1]?.x || chartWidth - chartPadding.right} ${chartHeight - chartPadding.bottom} L ${closedPoints[0]?.x || chartPadding.left} ${chartHeight - chartPadding.bottom} Z`} fill="url(#closed-area-gradient)" />
                             <path d={openedPath} fill="none" stroke="#F59E0B" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" opacity="0.95" />
                             <path d={closedPath} fill="none" stroke="url(#closed-line-gradient)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-                            {closedPoints.map((point, index) => <g key={point.label}><circle cx={point.x} cy={point.y} r={activeIndex === index ? 6 : 4} fill="#3B82F6" stroke={palette.markerStroke} strokeWidth={activeIndex === index ? 2.5 : 1.5} className="cursor-pointer transition-all duration-200" onMouseEnter={() => setActiveIndex(index)} onMouseLeave={() => setActiveIndex((current) => current === index ? null : current)}><title>{`${point.label}: נסגרו ${point.value}, נפתחו ${openedPoints[index]?.value || 0}`}</title></circle>{activeIndex === index && <line x1={point.x} x2={point.x} y1={chartPadding.top} y2={chartHeight - chartPadding.bottom} stroke={palette.activeGuide} strokeDasharray="4 8" pointerEvents="none" />}</g>)}
+                            {closedPoints.map((point, index) => <g key={point.label}><circle cx={point.x} cy={point.y} r={activeIndex === index ? 6 : 4} fill="#3B82F6" stroke={palette.markerStroke} strokeWidth={activeIndex === index ? 2.5 : 1.5} className="cursor-pointer transition-all duration-200" onMouseEnter={() => setActiveIndex(index)} onMouseLeave={() => setActiveIndex((current) => current === index ? null : current)}><title>{`\u2066${point.axisLabel}\u2069: נסגרו ${point.value}, נפתחו ${openedPoints[index]?.value || 0}`}</title></circle>{activeIndex === index && <line x1={point.x} x2={point.x} y1={chartPadding.top} y2={chartHeight - chartPadding.bottom} stroke={palette.activeGuide} strokeDasharray="4 8" pointerEvents="none" />}</g>)}
                             {openedPoints.map((point) => <circle key={`opened-${point.label}`} cx={point.x} cy={point.y} r="2.4" fill="#F59E0B" opacity="0.92" pointerEvents="none" />)}
                             </g>
                             {axisPointIndices.map((pointIndex, tickIndex) => {
@@ -218,7 +233,7 @@ export const BarList = ({ title, subtitle, items, accent = '#3b82f6' }) => {
             <div className="min-h-0 flex-1 space-y-2">
                 {items.slice(0, 6).map((item, index) => (
                     <div key={`${item.label}-${index}`} className="grid grid-cols-[90px_minmax(0,1fr)_38px] items-center gap-2 text-[12px] font-bold text-[var(--color-text-secondary)]">
-                        <span className="truncate">{item.label}</span>
+                        <span className="truncate" title={item.label} dir="auto">{item.label}</span>
                         <div className="h-6 overflow-hidden rounded-md bg-[var(--color-surface-muted)]">
                             <div className="h-full rounded-md" style={{ width: `${Math.max(8, (item.value / max) * 100)}%`, background: index === 0 ? '#f59e0b' : accent }} />
                         </div>
@@ -230,24 +245,28 @@ export const BarList = ({ title, subtitle, items, accent = '#3b82f6' }) => {
     );
 };
 
-export const CompactTable = ({ columns, rows, onRowClick, emptyText = 'אין נתונים להצגה' }) => (
-    <div className="overflow-hidden rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)]">
-        <div className="grid bg-[var(--color-surface-muted)] px-3 py-2 text-[11px] font-black text-[var(--color-text-muted)]" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}>
-            {columns.map((column) => <span key={column}>{column}</span>)}
+export const CompactTable = ({ label, columns, dateColumn, rows, onRowClick, emptyText = 'אין נתונים להצגה' }) => {
+    const grid = { gridTemplateColumns: columns.map((_, index) => index === dateColumn ? 'minmax(10rem, 1fr)' : 'minmax(0, 1fr)').join(' ') };
+    return (
+        <div className="min-w-0 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)]">
+            <div role="region" aria-label={label} tabIndex={rows.length ? 0 : undefined} className="tamar-control-center-table overflow-x-auto rounded-xl">
+                <div className="min-w-[42rem]">
+                    <div className="grid gap-2 bg-[var(--color-surface-muted)] px-3 py-2 text-[11px] font-black text-[var(--color-text-muted)]" style={grid}>
+                        {columns.map((column) => <span key={column}>{column}</span>)}
+                    </div>
+                    {rows.map((row) => (
+                        <button key={row.id} type="button" onClick={() => onRowClick?.(row)}
+                            className="grid w-full gap-2 border-t border-[var(--color-border)] px-3 py-2 text-start text-[12px] font-bold text-[var(--color-text-secondary)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                            style={grid}>
+                            {row.cells.map((cell, index) => <bdi key={index} className="min-w-0 [overflow-wrap:anywhere]">{cell}</bdi>)}
+                        </button>
+                    ))}
+                </div>
+            </div>
+            {!rows.length && <div className="px-3 py-8 text-center text-[12px] font-bold text-[var(--color-text-muted)]">{emptyText}</div>}
         </div>
-        {rows.length ? rows.map((row) => (
-            <button
-                key={row.id}
-                type="button"
-                onClick={() => onRowClick?.(row)}
-                className="grid w-full border-t border-[var(--color-border)] px-3 py-2 text-right text-[12px] font-bold text-[var(--color-text-secondary)] transition hover:bg-[var(--color-surface-muted)]"
-                style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}
-            >
-                {row.cells.map((cell, index) => <span key={`${row.id}-${index}`} className="min-w-0 truncate">{cell}</span>)}
-            </button>
-        )) : <div className="px-3 py-8 text-center text-[12px] font-bold text-[var(--color-text-muted)]">{emptyText}</div>}
-    </div>
-);
+    );
+};
 
 export const Drawer = ({ title, subtitle = 'התוכן מוצג בתוך חלונית ניהול מימין.', item, onClose, closeDisabled = false, returnFocusRef, children, widthClassName = 'max-w-md' }) => {
     const dialogRef = useRef(null);
@@ -275,11 +294,11 @@ export const Drawer = ({ title, subtitle = 'התוכן מוצג בתוך חלו�
             onClick={() => { if (!closeDisabled) onClose?.(); }}>
             <aside ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onKeyDown={onKeyDown} className={`absolute inset-y-0 right-0 h-full w-full ${widthClassName} overflow-y-auto border-l border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-5 shadow-2xl animate-[slideInFromRight_180ms_ease-out]`} onClick={(event) => event.stopPropagation()}>
                 <div className="mb-4 flex items-center justify-between gap-3">
-                    <div>
-                        <h3 className="text-[18px] font-black text-[var(--color-text-primary)]">{title}</h3>
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
+                        <h3 className="text-[18px] font-black text-[var(--color-text-primary)]"><bdi>{title}</bdi></h3>
                         <p className="mt-1 text-[12px] font-bold text-[var(--color-text-muted)]">{subtitle}</p>
                     </div>
-                    <button type="button" aria-label="סגור חלונית" disabled={closeDisabled} onClick={onClose} className="inquiry-control flex h-9 w-9 items-center justify-center rounded-xl p-0 disabled:opacity-50"><Icon name="close" className="h-4 w-4" /></button>
+                    <button type="button" aria-label="סגור חלונית" disabled={closeDisabled} onClick={onClose} className="inquiry-control flex h-9 w-9 shrink-0 items-center justify-center rounded-xl p-0 disabled:opacity-50"><Icon name="close" className="h-4 w-4" /></button>
                 </div>
                 {children}
             </aside>

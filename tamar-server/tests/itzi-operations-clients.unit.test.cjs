@@ -21,8 +21,8 @@ const dto = (overrides = {}) => ({ id: inquiryId, ticketNumber: 'SYNTHETIC-00000
 
 test('Operations OpenAPI is reproducible and documents close proof, exact input and version fence', () => {
     assert.deepEqual(checkedIn, generated, 'Regenerate docs/itzi-openapi.json after generator changes');
-    const close = generated.paths[base + '/me/inquiries/{inquiryId}/close'].post;
-    assert.deepEqual(close.security, [{ IntegrationCredential: [], PersonAccessToken: [] }]);
+    const close = generated.paths[base + '/inquiries/{inquiryId}/close'].post;
+    assert.deepEqual(close.security, [{ WindowsConnection: [] }]);
     assert.deepEqual(close.requestBody.content['application/json'].schema, { $ref: '#/components/schemas/SelfCloseInput' });
     const input = generated.components.schemas.SelfCloseInput;
     assert.equal(input.additionalProperties, false); assert.deepEqual(input.required, ['expectedVersion', 'closureSummary']);
@@ -32,7 +32,7 @@ test('Operations OpenAPI is reproducible and documents close proof, exact input 
     assert.equal(input.properties.closureSummary['x-normalized-max-utf16-length'], 5000);
     assert.match(input.properties.closureSummary.description, /NFKC/);
     assert.equal(close.parameters.some(p => p.in === 'header' && p.name.toLowerCase() === 'idempotency-key'), false);
-    assert.match(close.description, /inquiries:self:close/); assert.match(close.description, /saved close version/);
+    assert.match(close.description, /inquiries:close/); assert.match(close.description, /saved close version/);
     assert.match(close.description, /old retry after reopen\/another edit/);
     for (const status of [200, 400, 401, 403, 404, 409, 429, 503]) assert(close.responses[status]);
 });
@@ -40,9 +40,9 @@ test('Operations OpenAPI is reproducible and documents close proof, exact input 
 test('Operations PublicInquiry schema strictly allows only the new safe fields in detail/list/close', () => {
     assert.deepEqual(Object.keys(generated.components.schemas.PublicInquiry.properties).sort(), Object.keys(dto()).sort());
     for (const name of ['version', 'closedAt', 'canClose']) assert(generated.components.schemas.PublicInquiry.required.includes(name));
-    const closePath = `${base}/me/inquiries/${inquiryId}/close`;
+    const closePath = `${base}/inquiries/${inquiryId}/close`;
     const closed = dto({ status: 'CLOSED', version: 8, closedAt: '2026-10-27T09:00:00Z', canClose: false });
-    for (const [method, route, value] of [['GET', `${base}/me/inquiries/${inquiryId}`, dto()], ['POST', closePath, closed]]) {
+    for (const [method, route, value] of [['GET', `${base}/inquiries/${inquiryId}`, dto()], ['POST', closePath, closed]]) {
         assert.deepEqual(validateResponse(method, route, 200, value, generated), []);
         for (const secret of ['closureSummary', 'fieldValues', 'identityBinding', 'rawPayload', 'lastSelfClose', 'audit']) {
             assert(validateResponse(method, route, 200, { ...value, [secret]: 'never public' }, generated).some(error => error.keyword === 'additionalProperties'));
@@ -51,7 +51,7 @@ test('Operations PublicInquiry schema strictly allows only the new safe fields i
         assert(validateResponse(method, route, 200, missing, generated).some(error => error.keyword === 'required'));
     }
     const list = { items: [dto()], pagination: { page: 1, limit: 25, totalItems: 1, totalPages: 1, hasNextPage: false, hasPreviousPage: false } };
-    assert.deepEqual(validateResponse('GET', `${base}/me/inquiries`, 200, list, generated), []);
+    assert.deepEqual(validateResponse('GET', `${base}/inquiries`, 200, list, generated), []);
 });
 
 test('Operations scope update documents explicit replacement while existing manual binding still requires proven identity', () => {
@@ -63,7 +63,7 @@ test('Operations scope update documents explicit replacement while existing manu
     assert(input.properties.scopes.items.enum.includes('inquiries:self:close'));
     assert.match(update.description, /every environment/); assert.match(update.description, /entire scopes array/); assert.match(update.description, /requires inquiries:self/);
     assert.deepEqual(validateResponse('PUT', `/api/itzi/clients/${clientId}/scopes`, 200, { success: true, data: { client: {
-        id: clientId, name: 'Synthetic', active: true, scopes: ['inquiries:self', 'inquiries:self:close'], environmentIds: [], version: 2
+        id: clientId, name: 'Synthetic', active: true, scopes: ['inquiries:self', 'inquiries:self:close'], environmentIds: [], version: 2, authenticationMode: 'WINDOWS_NEGOTIATE'
     } } }, generated), []);
     const binding = generated.paths['/api/itzi/clients/{clientId}/manual-inquiries/{inquiryId}/binding'].put;
     assert.deepEqual(binding.security, [{ TamarAccessToken: [], PersonAccessToken: [] }]);

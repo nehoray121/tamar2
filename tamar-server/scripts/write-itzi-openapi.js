@@ -14,7 +14,7 @@ const schemas = {
         environmentName: str(200, { description: 'Optional descriptive source text only. Never used for routing or authorization.' }), subject: str(200, { minLength: 1 }), description: str(10000, { minLength: 1 }),
         priority: { type: 'string', enum: ['HIGH', 'MEDIUM', 'LOW'], description: 'Reported priority only. Effective intake and newly approved Ticket priority are LOW.' },
         reportedAt: { ...date, pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$' },
-        requester: object({ claimedPersonalNumber: str(32, { pattern: '^\\d{1,32}$', description: 'Unverified claim; never authorizes /me.' }), displayName: str(200), phone: str(32, { minLength: 1 }) }),
+        requester: object({ claimedPersonalNumber: str(undefined, { pattern: '^\\s*[A-Za-z0-9]{1,10}\\s*$', description: 'Unverified claim; never authorizes /me.' }), displayName: str(200), phone: str(32, { minLength: 1 }) }),
         device: object({ hostname: str(255), os: str(100), appVersion: str(50) }),
         diagnostics: { type: 'array', maxItems: 50, items: object({ code: str(64, { minLength: 1 }), result: { type: 'string', enum: ['passed', 'failed', 'warning', 'not_run'] }, summary: str(2000) }, ['code', 'result']) }
     }, ['schemaVersion', 'externalRequestId', 'ou', 'subject', 'description', 'priority']),
@@ -114,5 +114,8 @@ op(`${internal}/clients/{clientId}/manual-inquiries/{inquiryId}/binding/revoke`,
 const document = { openapi: '3.1.0', info: { title: 'Tamar IT-Zi HTTP v2 and internal review API', version: '2.0.0', description: 'OU and Operations revisions 2026-10-27: exact string ou is required for new intake requests; unchanged accepted legacy FrozenBody remains replayable. PublicInquiry adds version/closedAt/canClose, with explicitly scoped own-inquiry close and client-scope administration. Still HTTP v2 / schemaVersion 2 / Field set 2; extensions require IT-Zi/Operations client coordination and tolerant consumption of additional public fields. No automatic permission grants or historical identity backfill. NOT VERIFIED AGAINST ORGANIZATIONAL IDP / REAL IT-Zi.' }, servers: [{ url: '/' }], paths, components: { securitySchemes: { IntegrationCredential: { type: 'http', scheme: 'bearer', description: 'Opaque itzi_ credential, stable client ID independent of credential rotation; no person identity implied. Own-inquiry close additionally requires explicit inquiries:self:close and inquiries:self scopes.' }, PersonAccessToken: { type: 'apiKey', in: 'header', name: 'X-ITZI-User-Token', description: 'Signed approved person JWT with scope itzi:self; requires IntegrationCredential with inquiries:self.' }, TamarAccessToken: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'Existing Tamar organizational authentication, active account and memberships. Scoped super administrators configure; scoped managers review.' } }, schemas } };
 require('./itzi-operations-openapi.js')(document);
 require('./itzi-on-behalf-openapi.js')(document);
+require('./itzi-p0-openapi.js')(document);
+require('./itzi-authentication-openapi.js')(document);
+require('./itzi-support-v22-openapi.js')(document);
 if (require.main === module) fs.writeFileSync(path.resolve(__dirname, '../../docs/itzi-openapi.json'), `${JSON.stringify(document, null, 2)}\n`);
 module.exports = document;

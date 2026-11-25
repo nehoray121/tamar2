@@ -120,13 +120,8 @@ function parseDateOnly(value) {
     const date = new Date(Date.UTC(year, month - 1, day));
     return date.toISOString().slice(0, 10) === value ? date : null;
 }
-function dateAtEight(value, duration = { value: 0, unit: 'days' }) {
-    const day = parseDateOnly(value); if (!day) return null;
-    const days = duration.value * (duration.unit === 'weeks' ? 7 : 1);
-    if (!['days', 'weeks'].includes(duration.unit) || !Number.isSafeInteger(days) || days < 0) return null;
-    day.setUTCDate(day.getUTCDate() + days);
-    if (day.getUTCFullYear() > 9999) return null;
-    const target = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 8, 0, 0);
+function localWallTime(day, hour) {
+    const target = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour, 0, 0);
     let guess = target;
     // Resolve the zone offset on the TARGET calendar day, not a fixed UTC offset.
     for (let step = 0; step < 4; step++) {
@@ -137,6 +132,20 @@ function dateAtEight(value, duration = { value: 0, unit: 'days' }) {
         if (delta === 0) return new Date(guess);
     }
     return null; // Never guess through an unexpected/nonexistent local wall-clock time.
+}
+function startOfLocalDay(value, nextDay = false) {
+    const day = parseDateOnly(value);
+    if (!day) return null;
+    if (nextDay) day.setUTCDate(day.getUTCDate() + 1);
+    return localWallTime(day, 0);
+}
+function dateAtEight(value, duration = { value: 0, unit: 'days' }) {
+    const day = parseDateOnly(value); if (!day) return null;
+    const days = duration.value * (duration.unit === 'weeks' ? 7 : 1);
+    if (!['days', 'weeks'].includes(duration.unit) || !Number.isSafeInteger(days) || days < 0) return null;
+    day.setUTCDate(day.getUTCDate() + days);
+    if (day.getUTCFullYear() > 9999) return null;
+    return localWallTime(day, 8);
 }
 function fieldValue(ticket, policy) {
     if (policy.fieldId === 'priority') return typeof ticket.priority === 'string' && ticket.priority ? ticket.priority : null;
@@ -261,5 +270,5 @@ function requiresAttentionMatch(now = new Date(), prefix = '') {
 }
 module.exports = { INTERVAL_MS, WARNING_MS, ATTENTION_MS, TIME_ZONE, BASE_TIME, FILTERS, DURATION_MS, hash, iso, asDate,
     eligibleFields, normalizeDuration, normalizePolicy, policyInput, assertPolicyFieldPreserved, upgradeLegacyPriorityPolicy,
-    localDateString, parseDateOnly, dateAtEight, fieldValue, computeTarget, takeSnapshot, closeSnapshot,
+    localDateString, parseDateOnly, startOfLocalDay, dateAtEight, fieldValue, computeTarget, takeSnapshot, closeSnapshot,
     statusOf, toSlaDto, parseSlaFilter, slaMatch, requiresAttentionMatch, failure };

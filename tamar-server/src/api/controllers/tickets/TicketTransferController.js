@@ -55,6 +55,13 @@ class TicketTransferController {
             request.user._id, request.ticketId, request.transferQuery
         ) });
     };
+
+    targetSettings = async (request, response) => {
+        setHeaders(response);
+        response.json({ success: true, data: await this.targetService.settings(
+            request.user._id, request.ticketId, request.destinationRoomId
+        ) });
+    };
 }
 
 module.exports = TicketTransferController;

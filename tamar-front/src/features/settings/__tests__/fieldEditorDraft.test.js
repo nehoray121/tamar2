@@ -110,6 +110,7 @@ test('preview uses inquiry-form lookup semantics and clears invalid values along
         { id: 'g', type: 'select', parentId: 'c', options: ['z'], dependencyMap: { x: ['z'] } }
     ];
     assert.deepEqual(availableFieldOptions(fields[1], { p: ['A', 'B'] }), ['y']);
+    assert.deepEqual(availableFieldOptions(fields[1], { p: 'constructor' }), []);
     assert.deepEqual(prunePreviewValues(fields, { p: ['B'], c: ['x'], g: 'z' }), { p: ['B'], c: [], g: '' });
     assert.deepEqual(prunePreviewValues(fields, { p: ['A'], c: ['x'], g: 'z' }), { p: ['A'], c: ['x'], g: 'z' });
 });

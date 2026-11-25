@@ -1,5 +1,8 @@
+import { useTicketListRoute, ticketIdOf } from '../../features/tickets/hooks/useTicketListRoute.js';
+import { inquiryTableFields } from '../../features/inquiries/layout/inquiryTableLayout.js';
 import PortalMenu from '../../components/common/PortalMenu.jsx';
 import { OperationsActivityProvider } from '../../features/itzi/operations/OperationsActivity.jsx';
+import { useLearningStore } from '../../features/learning/learning.store.js';
 import { operationsTarget } from '../../features/itzi/operations/operationsPresentation.js';
 import { SlaFilter } from '../../features/sla/SlaControls.jsx';
 import { useSlaRefresh } from '../../features/sla/useSlaRefresh.js';
@@ -17,6 +20,7 @@ import InquiryBulkActions from '../../features/tickets/components/InquiryBulkAct
 import CloseInquiryDialog from '../../features/tickets/components/CloseInquiryDialog.jsx';
 import ReopenInquiryDialog from '../../features/tickets/components/ReopenInquiryDialog.jsx';
 import { useInquiryOrganization } from '../../features/tickets/hooks/useInquiryOrganization.js';
+import { useTransferResolution } from '../../features/tickets/hooks/useTransferResolution.js';
 import { resolveBoardTypeFromView } from '../../features/tickets/boards/domain/boardTypes.js';
 import { INQUIRY_RUNTIME_STATE } from '../../features/tickets/boards/domain/inquiryRuntimeState.js';
 import { useRoomSettings } from '../../features/settings/hooks/useRoomSettings.js';
@@ -56,11 +60,11 @@ const RuntimeStatePanel = ({ state, onAction }) => {
             <span className={`mb-4 flex h-12 w-12 items-center justify-center rounded-2xl ${error ? 'bg-red-500/10 text-red-500' : 'bg-[var(--color-primary-soft)] text-[var(--color-primary)]'}`}>
                 {loading ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" /> : <Icon name={iconName} className="h-5 w-5" />}
             </span>
-            <h2 className="text-base font-black text-[var(--color-text-primary)]">{state.title}</h2>
+            <h2 data-learning-anchor={[INQUIRY_RUNTIME_STATE.EMPTY, INQUIRY_RUNTIME_STATE.FILTERED_EMPTY].includes(state.kind) ? "list-empty" : undefined} className="text-base font-black text-[var(--color-text-primary)]">{state.title}</h2>
             {state.message && <p className="mt-2 max-w-lg text-sm font-semibold leading-6 text-[var(--color-text-secondary)]">{state.message}</p>}
             {state.requestId && <p className="mt-2 text-[11px] font-bold text-[var(--color-text-muted)]">מזהה פנייה: {state.requestId}</p>}
             {actionLabel && (
-                <button data-testid="inquiry-runtime-action" type="button" onClick={onAction} className="mt-5 rounded-xl bg-[var(--color-primary)] px-5 py-2 text-sm font-black text-white shadow-sm transition hover:bg-[var(--color-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)]">
+                <button data-testid="inquiry-runtime-action" type="button" onClick={onAction} className="mt-5 rounded-xl bg-[var(--color-primary)] px-5 py-2 text-sm font-black text-[var(--color-on-primary)] shadow-sm transition hover:bg-[var(--color-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)]">
                     {actionLabel}
                 </button>
             )}
@@ -70,28 +74,36 @@ const RuntimeStatePanel = ({ state, onAction }) => {
 
 const TicketListPage = ({ title, description, showToggle = false, viewType = 'default' }) => {
     const intakeView = viewType === 'intake';
-    const [intakeStatus, setIntakeStatus] = useState('PENDING');
+    // Activity summaries can refresh server-side aggregates. A guided tour
+    // observes the screen without triggering that background write path.
+    const guidedStep = useLearningStore(state => state.tour?.step);
+    const observingTour = Boolean(guidedStep);
+    const route = useTicketListRoute();
+    const [intakeStatus, setIntakeStatus] = route.field('IntakeStatus', 'PENDING');
     const [dashboardListTarget] = useState(
         () => readDashboardListTarget(viewType)
     );
-    const [toggleState, setToggleState] = useState(
-        () => dashboardListTarget?.toggleState || 'received'
-    );
-    const [selectedTicket, setSelectedTicket] = useState(null);
+    const [userToggleState, setToggleState] = route.field('Toggle', dashboardListTarget?.toggleState || 'received');
+    const toggleState = viewType === 'external' && guidedStep?.tab ? guidedStep.tab : userToggleState;
+    const selectedId = route.params.get(intakeView ? 'intakeId' : 'ticketId');
+    const userTicket = selectedId ? (intakeView ? { intakeRequestId: selectedId } : { ticketId: selectedId }) : null;
+    const setSelectedTicket = (next) => {
+        const ticket = typeof next === 'function' ? next(userTicket) : next;
+        const id = intakeView ? ticket?.intakeRequestId : ticketIdOf(ticket);
+        route.update({ [intakeView ? 'intakeId' : 'ticketId']: id || null }, { replace: !id });
+    };
     const [closingTicket, setClosingTicket] = useState(null);
     const [reopeningTicket, setReopeningTicket] = useState(null);
-    const [searchQuery, setSearchQuery] = useState(
-        () => dashboardListTarget?.search || ''
-    );
+    const [searchQuery, setSearchQuery] = route.field('Search', dashboardListTarget?.search || '');
     const sortAnchor = useRef(null), priorityAnchor = useRef(null), pinAnchor = useRef(null);
     const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
     const [priorityDropdownOpen, setPriorityDropdownOpen] = useState(false);
     const [pinDropdownOpen, setPinDropdownOpen] = useState(false);
-    const [sortBy, setSortBy] = useState(intakeView ? 'זמן קבלה' : 'מספר פנייה');
-    const [priorityFilter, setPriorityFilter] = useState('בחר דחיפות');
-    const [slaStatus, setSlaStatus] = useState('all');
-    const [pinMode, setPinMode] = useState('ALL');
-    const [currentPage, setCurrentPage] = useState(1);
+    const [sortBy, setSortBy] = route.field('Sort', intakeView ? 'זמן קבלה' : 'מספר פנייה');
+    const [priorityFilter, setPriorityFilter] = route.field('Priority', 'בחר דחיפות');
+    const [slaStatus, setSlaStatus] = route.field('Sla', 'all');
+    const [pinMode, setPinMode] = route.field('Pin', 'ALL');
+    const [currentPage, setCurrentPage] = route.field('Page', 1, { page: true });
     const deferredSearchQuery = useDeferredValue(searchQuery.trim());
     const { settings, loaded: settingsLoaded, loadError: settingsLoadError, reload: reloadSettings } = useRoomSettings();
     const pageSize = Number(settings.general?.inquiriesPerPage) || 7;
@@ -114,8 +126,9 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
         };
     }, [currentPage, deferredSearchQuery, externalBoard, pageSize, pinMode, showPinFilter, priorityFilter, slaStatus, sortBy, intakeStatus, intakeView]);
     const organization = useInquiryOrganization({ viewType, toggleState, query: serverQuery });
+    const transferResolution = useTransferResolution(`${organization.roomId}:${boardType}`);
     useSlaRefresh(() => organization.refresh(), !intakeView && organization.loaded && !organization.selectionMode);
-    const intakeColumns = intakeRowFields(settings.tableFields, settings.fields);
+    const intakeColumns = intakeRowFields(settings.tableFields, inquiryTableFields(settings));
 
     const displayTitle = organization.roomName ? `${title} - ${organization.roomName}` : title;
 
@@ -128,17 +141,27 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
         () => new Map(organization.rawCategories.map((category) => [category.id, category])),
         [organization.rawCategories]
     );
-    const visibleItems = organization.tickets;
+    const visibleItems = useMemo(() => organization.tickets.map(task => {
+        const receipt = transferResolution.receipts.get(task.transferId);
+        if (!receipt || task.ticketVersion >= receipt.ticket.version) return task;
+        return { ...task, externalState: receipt.transfer.externalState, transfer: receipt.transfer };
+    }), [organization.tickets, transferResolution.receipts]);
+    const guidePanel = guidedStep?.view === 'open_complaints' && viewType === 'open'
+        || guidedStep?.view === 'intake_requests' && intakeView ? guidedStep?.panel : null;
+    const selectedTicket = observingTour ? (guidePanel && !organization.viewState.blocking ? visibleItems[0] : null) : (visibleItems.find(item => (intakeView ? item.intakeRequestId : ticketIdOf(item)) === selectedId) || userTicket);
     const currentPageIds = useMemo(() => visibleItems.map((item) => item.boardItemId), [visibleItems]);
     const allPageSelected = currentPageIds.length > 0 && currentPageIds.every((id) => organization.selectedIds.includes(id));
     const totalPages = Math.max(1, organization.pagination.totalPages || 1);
     const canAssignCategories = organization.capabilities.canChangeCategory;
     const canPin = organization.capabilities.canChangePin;
+    const rowColumns = !intakeView ? {
+        category: organization.rawCategories.some(item => !item.system || item.archived)
+            || visibleItems.some(item => item.category || item.categoryId),
+        categoryAction: canAssignCategories || visibleItems.some(item => item.canChangeCategory),
+        pin: canPin || visibleItems.some(item => item.canChangePin || item.pinned)
+    } : null;
     const showCategoryNavigation = Boolean(organization.boardType);
 
-    useEffect(() => {
-        if (intakeView) setSelectedTicket(null);
-    }, [organization.roomId, intakeView]);
 
     useEffect(() => {
         const target = dashboardListTarget;
@@ -150,7 +173,7 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
         setSlaStatus('all');
         setPinMode('ALL');
         setCurrentPage(1);
-        setSelectedTicket(null);
+        if (target.ticketId) route.update({ ticketId: target.ticketId }, { replace: true });
         setClosingTicket(null);
         setReopeningTicket(null);
         closeAllDropdowns();
@@ -162,21 +185,14 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
         clearDashboardListTarget(target.requestId);
     }, [dashboardListTarget, viewType]);
 
-    useEffect(() => {
-        setCurrentPage(1);
-    }, [deferredSearchQuery, pageSize, pinMode, priorityFilter, toggleState, viewType]);
-
-    useEffect(() => {
-        if (intakeView) setCurrentPage(1);
-    }, [intakeStatus, sortBy, intakeView]);
 
     useEffect(() => {
         if (!showPinFilter) setPinDropdownOpen(false);
     }, [showPinFilter]);
 
     useEffect(() => {
-        if (!organization.loading) setCurrentPage((page) => Math.min(page, totalPages));
-    }, [totalPages, organization.loading]);
+        if (organization.loaded && !organization.loading) setCurrentPage((page) => Math.min(page, totalPages));
+    }, [totalPages, organization.loading, organization.loaded]);
 
     useEffect(() => {
         if (organization.selectionMode) closeAllDropdowns();
@@ -237,17 +253,17 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
     );
 
     return (
-        <OperationsActivityProvider targets={visibleItems.map(operationsTarget)} scopeKey={`${organization.roomId}:${viewType}`}>
+        <OperationsActivityProvider targets={observingTour ? [] : visibleItems.map(operationsTarget)} scopeKey={`${organization.roomId}:${viewType}`}>
         <div className={`inquiry-page-surface relative flex h-full min-h-0 flex-col overflow-hidden overflow-x-hidden p-4 ${intakeView ? 'itzi-inbox' : ''}`} dir="rtl" data-testid={intakeView ? 'itzi-inbox' : undefined}>
             {ticketSearchDarkFix}
             {(!organization.selectionMode && (sortDropdownOpen || priorityDropdownOpen || (showPinFilter && pinDropdownOpen))) && <div className="fixed inset-0 z-30" onClick={closeAllDropdowns} />}
 
-            <PageHeader title={displayTitle} description={description} toggleState={toggleState} setToggleState={setToggleState} showToggle={showToggle} />
+            <PageHeader learningAnchor={!organization.viewState.blocking && settingsLoaded ? 'list-heading' : undefined} title={displayTitle} description={description} toggleState={toggleState} setToggleState={setToggleState} showToggle={showToggle} />
 
             <div aria-label="מסנני רשימת פניות" role="region" tabIndex={0} className={`tamar-ticket-filter-strip relative z-[80] mb-3 shrink-0 flex-nowrap items-center justify-between gap-3 overflow-visible ${organization.filtersAvailable ? 'flex' : 'hidden'}`}>
                 <label className="inquiry-control flex h-9 min-w-[280px] flex-1 items-center rounded-xl px-3 shadow-[0_4px_12px_rgba(37,99,235,0.08)] transition focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-400/20 lg:max-w-[600px] overflow-hidden isolate ticket-search-shell">
                     <input
-                        value={searchQuery}
+                        data-learning-anchor="inquiry-search" value={searchQuery}
                         maxLength={100}
                         onChange={(event) => setSearchQuery(event.target.value)}
                         className="h-full w-full py-2 pl-8 pr-1 text-[12px] font-semibold inquiry-secondary-text outline-none placeholder:inquiry-muted-text ! appearance-none ! ticket-search-input-clean !bg-transparent border-0 shadow-none"
@@ -276,7 +292,7 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
                         <>
 
                     {intakeView ? (
-                        <select aria-label="מצב בקשת IT-Zi" data-testid="intake-status-filter" className={toolbarButton} value={intakeStatus} onChange={event => setIntakeStatus(event.target.value)}>
+                        <select aria-label="מצב בקשת IT-Zi" data-learning-anchor="intake-status" data-testid="intake-status-filter" className={toolbarButton} value={intakeStatus} onChange={event => setIntakeStatus(event.target.value)}>
                             {Object.entries(INTAKE_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                         </select>
                     ) : <SlaFilter value={slaStatus} onChange={value => { setSlaStatus(value); setCurrentPage(1); }} />}
@@ -298,7 +314,7 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
                         />
                     )}
                     <div className="relative shrink-0 overflow-visible">
-                        <button ref={sortAnchor} type="button" onClick={() => { closeAllDropdowns(); setSortDropdownOpen(!sortDropdownOpen); }} className={toolbarButton}>
+                        <button ref={sortAnchor} data-learning-anchor="inquiry-sort" type="button" onClick={() => { closeAllDropdowns(); setSortDropdownOpen(!sortDropdownOpen); }} className={toolbarButton}>
                             <Icon
                                 name="arrowDownUp"
                                 className="h-3.5 w-3.5 shrink-0 text-[var(--color-primary)]"
@@ -315,7 +331,7 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
                         )}
                     </div>
                     <div className="relative shrink-0 overflow-visible">
-                        <button ref={priorityAnchor} data-testid="inquiry-priority-filter" aria-label="סינון לפי דחיפות" aria-expanded={priorityDropdownOpen} type="button" onClick={() => { closeAllDropdowns(); setPriorityDropdownOpen(!priorityDropdownOpen); }} className={toolbarButton}>
+                        <button ref={priorityAnchor} data-learning-anchor="inquiry-priority" data-testid="inquiry-priority-filter" aria-label="סינון לפי דחיפות" aria-expanded={priorityDropdownOpen} type="button" onClick={() => { closeAllDropdowns(); setPriorityDropdownOpen(!priorityDropdownOpen); }} className={toolbarButton}>
                             <Icon name="filter" className="h-3.5 w-3.5 text-[var(--color-primary)]" />
                             {priorityFilter}
                             <Icon name="chevronDown" className="h-3 w-3 text-[var(--color-primary)]" />
@@ -392,7 +408,7 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
                 <span role="status">{organization.pagination.totalItems} בקשות · דחיפות אפקטיבית נמוכה</span>
                 <span>{!organization.realtimeConnected && 'עדכונים חיים מנותקים · '}<button type="button" className="text-[var(--color-primary)] underline" onClick={() => { organization.clearSelection(); organization.refresh(); }}>רענון</button></span>
             </div>}
-            <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overflow-x-hidden pr-1" aria-busy={organization.loading || organization.refreshing}>
+            <div className="tamar-ticket-rows flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overflow-x-auto pr-1" aria-busy={organization.loading || organization.refreshing}>
                 {organization.viewState.blocking ? (
                     <RuntimeStatePanel state={organization.viewState} onAction={organization.retryCurrentState} />
                 ) : visibleItems.length > 0 ? visibleItems.map((task) => (
@@ -403,8 +419,13 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
                         toggleState={toggleState}
                         categories={organization.rawCategories}
                         category={task.category || categoryById.get(task.categoryId)}
+                        columnLayout={rowColumns}
+                        guided={observingTour}
                         onTogglePin={task.canChangePin ? organization.togglePin : undefined}
                         onAssignCategory={task.canChangeCategory ? organization.assignCategory : undefined}
+                        onResolveTransfer={observingTour ? undefined : (ticket, action) =>
+                            transferResolution.resolve(ticket, action, { fromRow: true })}
+                        resolvingTransfer={transferResolution.busyIds.has(task.transferId)}
                         onCloseInquiry={viewType === 'open' ? setClosingTicket : undefined}
                         onReopenInquiry={
                             viewType === 'history'
@@ -419,6 +440,8 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
                         onEnterSelectionMode={() => organization.startSelectionWith(task.boardItemId)}
                             onView={setSelectedTicket}
     tableFields={intakeView ? intakeColumns.tableFields : settings.tableFields || []}
+    tableColumnSettings={settings.tableColumnSettings}
+    general={settings.general}
     fieldDefinitions={intakeView ? intakeColumns.fields : settings.fields || []}
 />
 
@@ -433,20 +456,20 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
                 <button type="button" disabled={currentPage >= totalPages || organization.loading} onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))} className="inquiry-control rounded-lg px-4 py-1.5 text-xs font-bold shadow-[0_3px_10px_rgba(37,99,235,0.08)] disabled:cursor-not-allowed disabled:opacity-50">הבא &gt;</button>
             </div>
 
-            {selectedTicket && intakeView && <IntakeReviewDialog intakeId={selectedTicket.intakeRequestId} onClose={() => setSelectedTicket(null)} onChanged={() => { organization.clearSelection(); organization.refresh(); }} />}
+            {selectedTicket && intakeView && <IntakeReviewDialog intakeId={selectedTicket.intakeRequestId} guided={observingTour} onClose={() => setSelectedTicket(null)} onChanged={() => { organization.clearSelection(); organization.refresh(); }} />}
             {selectedTicket && !intakeView && (
                 <TicketModal
+                    key={ticketIdOf(selectedTicket)}
                     ticket={selectedTicket}
+                    guidePanel={guidePanel}
                     viewType={viewType}
                     transferContext={toggleState}
                     onClose={() => setSelectedTicket(null)}
                     onCloseInquiry={() => setClosingTicket(selectedTicket)}
                     onReopenInquiry={setReopeningTicket}
-                    onTransferred={() => {
-                        setSelectedTicket(null);
-                        organization.refresh();
-                    }}
+                    onTransferred={() => organization.refresh()}
                     onUpdated={() => organization.refresh()}
+                    transferResolution={transferResolution}
                 />
             )}
             <CloseInquiryDialog

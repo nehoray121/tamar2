@@ -10,7 +10,7 @@ const CANONICAL_INDEX = Object.freeze({
 const LEGACY_INDEX_NAME = 'uniq_user_personal_number_lookup';
 const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 const identifier = (value) => String(value);
-const isCanonicalString = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128 && !/[\u0000-\u001F\u007F]/u.test(value);
+const { isUserIdentifier: isCanonicalString } = require('../../../shared/auth/userIdentifier.js');
 const hasBinding = (user) => typeof user.externalIdentity?.provider === 'string' && Boolean(user.externalIdentity.provider)
     && typeof user.externalIdentity?.subject === 'string' && Boolean(user.externalIdentity.subject);
 const hasLegacyProof = (user) => typeof user.personalNumberLookupHash === 'string' && /^[a-f0-9]{64}$/.test(user.personalNumberLookupHash);

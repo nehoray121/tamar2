@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { serializeBoardQuery } from '../api/boardQuerySerializer.js';
 import { BOARD_TYPES } from '../domain/boardTypes.js';
+import { listFieldUpdates, updateListUrl } from '../../hooks/useTicketListRoute.js';
 const read = relative => readFile(new URL(relative, import.meta.url), 'utf8');
 for (const board of Object.values(BOARD_TYPES)) {
     test(`${board}: serializes HIGH, MEDIUM and LOW without changing page, search or sort`, () => {
@@ -26,12 +27,15 @@ test('both external boards still drop unsupported ticket dates and caller identi
         assert.equal(params.get('initiatedFrom'), '2026-01-01'); assert.equal(params.get('externalState'), 'PENDING');
     }
 });
-test('external priority control is not hidden, and existing page-reset effect is retained', async () => {
+test('external priority control remains visible and changing a filter resets the URL page', async () => {
     const page = await read('../../../../pages/TicketListPage/TicketListPage.jsx');
     assert.ok(page.includes('data-testid="inquiry-priority-filter"'));
     assert.ok(!page.includes('{!externalBoard && ('));
     assert.match(page, /priority:\s*priorityValues\[priorityFilter\]/);
-    assert.match(page, /setCurrentPage\(1\);\s*\}, \[deferredSearchQuery, pageSize, pinMode, priorityFilter, toggleState, viewType\]\)/);
+    const next = updateListUrl({ pathname: '/external', search: '?roomId=room&listPage=8&ticketId=abc' }, listFieldUpdates('Priority', 'HIGH'));
+    const params = new URLSearchParams(next.split('?')[1]);
+    assert.equal(params.get('listPriority'), 'HIGH'); assert.equal(params.has('listPage'), false);
+    assert.equal(params.get('roomId'), 'room'); assert.equal(params.get('ticketId'), 'abc');
     assert.ok(page.includes('ReopenInquiryDialog'));
 });
 test('settings dependency panel fits content and footer stays outside the fallback scroll body', async () => {
@@ -40,7 +44,7 @@ test('settings dependency panel fits content and footer stays outside the fallba
     const css = await read('../../../settings/styles/centralFieldEditor.css');
     assert.ok(!page.includes('h-[176px] min-h-[176px]'));
     assert.ok(page.includes('CentralFieldEditor'));
-    assert.ok(editor.includes('tfe-mapping'));
+    assert.ok(editor.includes('<FieldDependencyEditor'));
     assert.ok(editor.indexOf('</fieldset>') < editor.indexOf('<footer'));
     assert.doesNotMatch(css, /(?:min-|max-)?height:\s*(?:116|132)px/);
     assert.match(css, /overflow:\s*auto/);

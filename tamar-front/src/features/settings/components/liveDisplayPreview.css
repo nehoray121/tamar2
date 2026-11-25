@@ -12,9 +12,188 @@
 .tamar-display-empty strong {display:block; color:var(--color-text-primary);}
 .tamar-display-editor select:focus-visible {outline:2px solid var(--color-primary); outline-offset:3px;}
 .tamar-display-editor select option {background:var(--color-surface-raised); color:var(--color-text-primary);}
-.tamar-layout-field-name {flex:1 1 100%;overflow-wrap:anywhere;}
-.tamar-layout-field-actions {min-width:0;max-width:100%;}
-.tamar-layout-default-badge {font-size:10px;line-height:1.5;padding:1px 5px;border-radius:5px;background:var(--color-primary-soft);color:var(--color-text-secondary);white-space:nowrap;}
+/* Inquiry configuration cards */
+.tamar-config-card {
+    --tamar-card-surface: #fff;
+    --tamar-card-border: #d1d6e5;
+    --tamar-card-muted: #eff1f7;
+    --tamar-card-ink: #15182a;
+    --tamar-card-secondary: #3c4054;
+    --tamar-card-placeholder: #757575;
+    --tamar-card-accent: #445bd1;
+    --tamar-card-raised-shadow: 0 2px 6px rgb(21 24 42 / 18%);
+    container: tamar-config-card / inline-size;
+    min-inline-size: 0;
+    background: var(--tamar-card-surface);
+    border: 2px solid var(--tamar-card-border);
+    border-radius: 18px;
+    color: var(--tamar-card-ink);
+}
+
+[data-theme="dark"] .tamar-config-card {
+    --tamar-card-surface: var(--color-surface-raised);
+    --tamar-card-border: var(--color-border-strong);
+    --tamar-card-muted: var(--color-surface-muted);
+    --tamar-card-ink: var(--color-text-primary);
+    --tamar-card-secondary: var(--color-text-secondary);
+    --tamar-card-placeholder: var(--color-text-muted);
+    --tamar-card-accent: var(--color-primary);
+    --tamar-card-raised-shadow: 0 2px 6px rgb(0 0 0 / 35%);
+}
+
+.tamar-config-card[data-hidden-field="true"] { border-style: dashed; }
+
+.tamar-config-card-body {
+    --tamar-card-square: clamp(34px, 11.4cqi, 68px);
+    --tamar-card-padding: clamp(8px, 4.03cqi, 24px);
+    --tamar-card-control-radius: clamp(9px, 2.68cqi, 16px);
+    --tamar-card-control-text: clamp(13px, 4.86cqi, 29px);
+    display: grid;
+    gap: clamp(7px, 2.85cqi, 17px);
+    padding: var(--tamar-card-padding);
+}
+
+.tamar-config-card .tamar-layout-field-toolbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "drag name badge";
+    align-items: center;
+    column-gap: clamp(8px, 3.35cqi, 20px);
+}
+
+.tamar-config-card .tamar-layout-field-name {
+    grid-area: name;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    text-align: right;
+    font-size: clamp(15px, 6.03cqi, 36px);
+    font-weight: 700;
+    line-height: 1.16;
+}
+
+.tamar-config-card .tamar-layout-default-badge {
+    grid-area: badge;
+    justify-self: start;
+    padding: clamp(2px, 1.01cqi, 6px) clamp(8px, 3.35cqi, 20px);
+    border-radius: 999px;
+    background: var(--tamar-card-muted);
+    color: var(--tamar-card-secondary);
+    font-size: clamp(12px, 4.35cqi, 26px) !important;
+    font-weight: 700;
+    line-height: 1.27;
+    white-space: nowrap;
+}
+
+.tamar-config-card-label {
+    display: grid;
+    gap: clamp(4px, 1.68cqi, 10px);
+    min-inline-size: 0;
+    color: var(--tamar-card-secondary);
+    font-size: var(--tamar-card-control-text);
+    font-weight: 600;
+    line-height: 1.17;
+}
+
+.tamar-config-card-label input {
+    inline-size: 100%;
+    min-inline-size: 0;
+    block-size: var(--tamar-card-square);
+    padding-inline: clamp(10px, 4.03cqi, 24px);
+    border: 2px solid var(--tamar-card-border);
+    border-radius: var(--tamar-card-control-radius);
+    background: var(--tamar-card-surface);
+    color: var(--tamar-card-ink);
+    text-align: right;
+    font-weight: 400;
+    font-size: clamp(16px, 5.03cqi, 30px);
+}
+
+.tamar-config-card-label input::placeholder {
+    color: var(--tamar-card-placeholder);
+    opacity: 1;
+}
+
+.tamar-config-card-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: clamp(6px, 4.03cqi, 24px);
+}
+
+.tamar-config-card .tamar-layout-field-actions {
+    display: flex;
+    gap: clamp(4px, 1.34cqi, 8px);
+    margin-inline-start: auto;
+}
+
+.tamar-config-card .tamar-layout-field-actions:empty { display: none; }
+
+.tamar-config-card-square {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: var(--tamar-card-square);
+    block-size: var(--tamar-card-square);
+    border: 2px solid var(--tamar-card-border);
+    border-radius: var(--tamar-card-control-radius);
+    background: var(--tamar-card-surface);
+    color: var(--tamar-card-ink);
+}
+
+.tamar-config-card-square svg {
+    inline-size: clamp(19px, 6.7cqi, 40px);
+    block-size: clamp(19px, 6.7cqi, 40px);
+}
+
+.tamar-config-card-drag { grid-area: drag; cursor: grab; }
+.tamar-config-card-drag:active:not(:disabled) { cursor: grabbing; }
+.tamar-config-card-drag svg { inline-size: clamp(20px, 6.03cqi, 36px); }
+.tamar-config-card-drag svg path { stroke-width: 1.25; scale: 1 1.8; transform-origin: center; }
+.tamar-config-card-visibility svg path { stroke-width: 1.65; }
+
+.tamar-config-card-widths {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex: 1 1 116px;
+    min-inline-size: 0;
+    min-block-size: calc(var(--tamar-card-square) + clamp(4px, 1.01cqi, 6px));
+    gap: clamp(2px, 3.18cqi, 19px);
+    padding-block: clamp(3px, 1.01cqi, 6px);
+    padding-inline: clamp(3px, .84cqi, 5px) clamp(3px, 3.18cqi, 19px);
+    border-radius: clamp(12px, 3.35cqi, 20px);
+    background: var(--tamar-card-muted);
+}
+
+.tamar-config-card-widths button {
+    min-inline-size: 0;
+    padding-inline: 2px;
+    border-radius: clamp(9px, 3.02cqi, 18px);
+    color: var(--tamar-card-secondary);
+    font-size: var(--tamar-card-control-text);
+    font-weight: 700;
+    line-height: 1.15;
+}
+
+.tamar-config-card-widths button[aria-pressed="true"] {
+    background: var(--tamar-card-surface);
+    color: var(--tamar-card-accent);
+    box-shadow: var(--tamar-card-raised-shadow);
+}
+
+.tamar-config-card-widths button:hover:not(:disabled):not([aria-pressed="true"]) { color: var(--tamar-card-accent); }
+.tamar-config-card button.tamar-config-card-square:hover:not(:disabled) { border-color: var(--tamar-card-accent); }
+.tamar-config-card button.tamar-config-card-remove:hover { color: var(--color-danger-text); }
+.tamar-config-card button:disabled { cursor: not-allowed; opacity: .48; }
+.tamar-config-card :is(button, input):focus-visible { outline: 2px solid var(--tamar-card-accent); outline-offset: 2px; }
+
+@container tamar-config-card (max-width: 254px) {
+    .tamar-config-card .tamar-layout-field-toolbar:has(.tamar-layout-default-badge) {
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-areas: "drag name" "drag badge";
+        row-gap: 3px;
+    }
+}
+
 @media(max-width:1200px){
  .tamar-display-workspace{grid-template-columns:minmax(0,1fr);}
  .tamar-live-preview{grid-column:1;grid-row:2;position:static;}
@@ -30,7 +209,12 @@
 .tamar-display-workspace[data-surface="table"]>.tamar-live-preview {grid-row:2; position:static;}
 .tamar-display-workspace[data-surface="table"]>.tamar-display-editor {grid-row:3;}
 .tamar-live-preview[data-surface="table"]>.tamar-live-preview-body {max-height:none; padding:16px;}
-.tamar-live-preview[data-surface="table"] .tamar-live-table .inquiry-secondary-text {white-space:normal; overflow-wrap:break-word; text-overflow:clip;}
+.tamar-table-column-setting {display:flex;flex-direction:column;gap:4px;width:100%;font-size:11px;}
+.tamar-table-column-setting input,.tamar-table-column-setting select {width:100%;min-width:0;padding:6px;border:1px solid var(--color-border-strong);border-radius:6px;color:var(--color-text-primary);background:var(--color-surface-raised);}
+.tamar-table-column-check {display:flex;align-items:center;gap:6px;width:100%;font-size:11px;}
+.tamar-table-number-card {cursor:default;justify-content:center;text-align:center;font-size:12px;}
+.tamar-table-number-card span {color:var(--color-text-muted);font-size:11px;}
+.tamar-table-column-setting :focus-visible {outline:2px solid var(--color-primary);outline-offset:2px;}
 
 /* The previous column is on the right in RTL; keep each action in normal flow. */
 .tamar-table-layout-actions .tamar-table-layout-control {display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;border:1px solid transparent;}
@@ -39,14 +223,19 @@
 .tamar-table-layout-header {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding-block-end:10px;border-bottom:1px solid var(--color-border);}
 .tamar-table-layout-toolbar {display:flex;flex-wrap:wrap;align-items:center;gap:8px;}
 .tamar-table-layout-count {display:inline-flex;align-items:center;min-height:32px;padding:4px 8px;border-radius:8px;background:var(--color-primary-soft);color:var(--color-primary);font-size:12px;font-weight:700;white-space:nowrap;}
-.tamar-table-layout-cards {display:grid;grid-template-columns:repeat(auto-fill,minmax(max(128px,calc((100% - 50px)/6)),1fr));gap:10px;margin-block-start:10px;}
+.tamar-table-layout-cards {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));align-items:start;gap:10px;margin-block-start:10px;}
 .tamar-table-layout-cards:empty {margin-block-start:0;}
-.tamar-table-layout-card {position:relative;display:flex;min-width:0;flex-direction:column;align-items:center;gap:6px;padding:10px;border:1px solid var(--color-border-strong);border-radius:10px;background:var(--color-surface);cursor:grab;}
+.tamar-table-layout-card {position:relative;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(90px,1fr);min-width:0;align-items:center;gap:6px 8px;padding:8px;border:1px solid var(--color-border-strong);border-radius:10px;background:var(--color-surface);cursor:grab;}
+.tamar-table-layout-card .tamar-table-column-name {grid-column:1 / -1;height:20px;line-height:20px;padding-inline:26px;}
+.tamar-table-layout-card .tamar-table-column-setting {min-width:0;gap:2px;line-height:16px;}
+.tamar-table-layout-card .tamar-table-column-setting input,.tamar-table-layout-card .tamar-table-column-setting select {height:30px;min-height:30px;padding:4px 6px;font-size:12px;}
+.tamar-table-layout-card .tamar-table-column-check {min-width:0;margin:0;line-height:18px;white-space:nowrap;}
+.tamar-table-layout-card.tamar-table-number-card {display:flex;flex-direction:column;height:56px;cursor:default;gap:2px;}
 .tamar-table-layout-card:hover {border-color:var(--color-primary);}
 .tamar-table-layout-card:active {cursor:grabbing;}
 .tamar-table-layout-position {position:absolute;inset-block-start:8px;inset-inline-start:8px;display:grid;place-items:center;width:20px;height:20px;border-radius:6px;background:var(--color-surface-muted);color:var(--color-text-muted);font-size:11px;font-weight:700;}
-.tamar-table-layout-grip {display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--color-primary-soft);color:var(--color-primary);}
-.tamar-table-layout-actions {display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;margin-block-start:auto;padding-block-start:6px;border-top:1px solid var(--color-border);}
+.tamar-table-layout-grip {position:absolute;inset-block-start:8px;inset-inline-end:8px;display:grid;place-items:center;width:20px;height:20px;border-radius:6px;background:var(--color-primary-soft);color:var(--color-primary);}
+.tamar-table-layout-actions {grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;padding-block-start:4px;border-top:1px solid var(--color-border);}
 .tamar-table-column-trigger {display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:6px 12px;border:1px solid var(--color-border-strong);border-radius:8px;background:var(--color-primary-soft);color:var(--color-primary);font-size:13px;font-weight:700;white-space:nowrap;transition:background .15s,border-color .15s;}
 .tamar-table-column-trigger:hover:not(:disabled),.tamar-table-column-trigger[aria-expanded="true"] {border-color:var(--color-primary);background:var(--color-surface-muted);}
 .tamar-table-column-trigger:focus-visible,.tamar-table-column-menu:focus-visible,.tamar-table-column-menu button:focus-visible {outline:2px solid var(--color-primary);outline-offset:2px;}

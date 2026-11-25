@@ -9,12 +9,11 @@ if (process.versions.node !== '20.11.1') {
 const root = path.resolve(__dirname, '..');
 // Unit suites plus loopback-only transport fixtures; no database integration suites.
 const files = fs.readdirSync(path.join(root, 'tests')).filter(name =>
-    /\.unit\.test\.(?:js|cjs)$/.test(name) || [
+    (/\.unit\.test\.(?:js|cjs)$/.test(name) && name !== 'customer-notification-delivery.unit.test.js') || [
         'sla-core.v1.test.cjs', 'phase2a-role-policy.test.js',
-        'customer-notification-delivery.smtp.test.js', 'customer-email-design.smtp.test.js',
         'customer-email-preview.http.test.js', 'node20-runtime.test.cjs', 'phase5r-commonjs-routes.test.js'
     ].includes(name)).sort().map(name => `tests/${name}`);
-const env = { ...process.env, NODE_ENV: 'test', CUSTOMER_EMAIL_MODE: 'disabled' };
+const env = { ...process.env, NODE_ENV: 'test' };
 for (const name of ['MONGODB_URI', 'TEST_MONGODB_URI', 'TAMAR_TEST_OWNERSHIP', 'NODE_OPTIONS']) delete env[name];
 console.log(JSON.stringify({ node: process.version, executable: process.execPath, database: 'forbidden', files }));
 const result = spawnSync(process.execPath, [

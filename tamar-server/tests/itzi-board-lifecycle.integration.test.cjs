@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { test, before, after, beforeEach } = require('node:test');
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
-const { application, createFixture, request, configure, ingest, detail, approval, id } = require('../../e2e/itzi/fixture.cjs');
+const { application, createFixture, request, configure, ingest, detail, approval, id } = require('../../e2e/itzi/windows-fixture.cjs');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
 let runtime;
 const ok = (r, status = 200) => assert.equal(r.status, status, JSON.stringify(r.body));

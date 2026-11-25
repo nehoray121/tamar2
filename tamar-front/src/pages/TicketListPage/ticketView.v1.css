@@ -30,7 +30,8 @@
     border-color: var(--ticket-view-divider);
 }
 .tamar-ticket-view-header { gap: 12px; }
-.tamar-ticket-view-title h2 { overflow-wrap: anywhere; }
+.tamar-ticket-view-title { min-width: 0; }
+.tamar-ticket-view-title h2 { font-size: var(--type-section); line-height: var(--leading-heading); overflow-wrap: anywhere; }
 .tamar-ticket-view-header [data-testid="ticket-details-close"] { flex-shrink: 0; }
 .tamar-ticket-view-scroll { overscroll-behavior: contain; overflow-x: hidden; }
 .tamar-ticket-readview [data-inquiry-section] {
@@ -48,7 +49,7 @@
     color: var(--ticket-view-primary);
 }
 .tamar-ticket-readview-heading > span { color: var(--ticket-view-icon); }
-.tamar-ticket-readview-heading h3 { margin: 0; font-size: 13px; font-weight: 900; }
+.tamar-ticket-readview-heading h3 { margin: 0; font-size: var(--type-card); font-weight: var(--font-weight-strong); }
 .tamar-ticket-detail-card {
     display: flex;
     align-items: center;
@@ -78,16 +79,16 @@
 .tamar-ticket-detail-copy dt {
     margin: 0 0 4px;
     color: var(--ticket-view-muted);
-    font-size: 11px;
+    font-size: var(--type-label);
     font-weight: 700;
     overflow-wrap: anywhere;
 }
 .tamar-ticket-detail-copy dd {
     margin: 0;
     color: var(--ticket-view-primary);
-    font-size: 13px;
-    font-weight: 900;
-    line-height: 1.6;
+    font-size: var(--type-body);
+    font-weight: var(--font-weight-emphasis);
+    line-height: var(--leading-body);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     unicode-bidi: plaintext;
@@ -100,7 +101,7 @@
     .tamar-ticket-view-panel.inquiry-overlay-panel { max-height: calc(100dvh - 20px); }
     .tamar-ticket-view-header { padding: 12px; align-items: flex-start; }
     .tamar-ticket-view-title { gap: 8px; }
-    .tamar-ticket-view-title h2 { width: 100%; font-size: 17px; }
+    .tamar-ticket-view-title h2 { width: 100%; }
     .tamar-ticket-view-tabs { padding-inline: 12px; column-gap: 16px; }
     .tamar-ticket-view-scroll { padding: 12px; }
 }

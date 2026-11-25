@@ -1,122 +1,112 @@
-# הזדהות מקומית בפיתוח ו־SSO ב־Production
+# הפעלה והתחברות של תמר
 
-## עקרון האבטחה
+**דרך ההתחברות:** `VITE_TAMAR_LOGIN_MODE=LOCAL` או `PROD` בתוך `tamar-front/.env`.
+**כתובת השרת:** `VITE_API_BASE_URL=http://127.0.0.1:4000` באותו קובץ. שתי ההגדרות עצמאיות.
 
-Tamar משתמשת באותו מסלול Backend בשני המצבים: Access Token חתום נשלח כ־Bearer, מאומת מול issuer, audience, algorithm, expiry ו־JWKS, ורק לאחר האימות נשלף claim המספר האישי ומאומת לפי הכללים הקיימים; האיתור מתבצע מול personalNumber הקנוני כמחרוזת. הטוקן מוכיח זהות בלבד; MongoDB הוא מקור האמת היחיד לתפקידים, scopes ו־memberships.
+## קבצים פעילים ומעבר מההגדרות הישנות
 
-## Local development
+עורכים רק `tamar-front/.env` ו־`tamar-server/.env`. קבצי `.example` הם תיעוד. אין ליצור `.env.local`, `.env.development`, `.env.production` או וריאציות אחרות: טעינת הפרונט והשרת תעצור עם שמות הקבצים הנוספים כדי למנוע דריסה שקטה.
 
-הזרימה המקומית זמינה רק כאשר Vite רץ במצב development, הדגל VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN=true, מקור הדפדפן loopback, ה־Backend תחת NODE_ENV=development, מסד הנתונים tamar_dev, וה־Backend מוגדר עם TAMAR_AUTH_MODE=local-personal-number.
+השרת טוען את `tamar-server/.env` מנתיב קבוע ביחס לקוד. ערכים שהוגדרו בקובץ קודמים לערכים באותו שם שהתקבלו מתהליך האב. הסקריפטים `start` ו־`dev` משתמשים באותו מנגנון טעינה.
 
-הזרימה:
+ב־LOCAL משאירים `NODE_ENV=development` ו־`AUTH_MODE=personal_number`. ב־PROD מגדירים AUTH_MODE=sharepoint. הכניסה דורשת מקור זהות ארגוני מאומת בצד השרת. סביבת היעד טרם סיפקה מנגנון שמתאים לכניסת תמר. בשני המצבים משאירים את מפתח `IDENTITY_SIGNING_KEY` הקיים.
 
-1. המשתמש מזין מספר פיתוח סינתטי במסך המקומי.
-2. ה־Frontend שולח אותו רק ל־http://127.0.0.1:4100/token.
-3. ספק הזהות המקומי מנפיק RS256 Access Token קצר־חיים.
-4. ה־Backend מאמת אותו דרך http://127.0.0.1:4100/.well-known/jwks.json.
-5. /api/auth/me מבצע איתור מדויק לפי personalNumber ומחזיר User ו־memberships אמיתיים מ־tamar_dev.
-6. בחירת Environment ו־Room ממשיכה בנתיב הרגיל.
-7. HTTP ו־Socket.IO משתמשים באותו token provider.
+## מקומי
 
-Access Token והמפתח החותם המקומי נשמרים בזיכרון. מנגנון ההתחברות המקומי הקיים תומך באישורי רענון מתמידים; מחיקת משתמש מבטלת אותם ובודקת גם cutoff במסד. שינוי אחסון המספר האישי אינו משנה את חוזה ספק הזהות.
+לעבודה רציפה פותחים שני מסופים. מריצים `npm start` מתוך `tamar-server` ו־`npm run dev` מתוך `tamar-front`, ומשאירים אותם פועלים. גם `npm run dev` בשרת מפעיל כעת תהליך קבוע. אחרי עדכון התקנה עוצרים פעם אחת את הפקודות הישנות במסופים שלהן ומפעילים מחדש. תהליך שכבר רץ עם `--watch` ממשיך להשתמש בהגדרות ההפעלה הישנות עד שעוצרים אותו.
 
-## Production SSO
+בפיתוח שדורש טעינה אוטומטית בעקבות עריכת קוד אפשר לבחור `npm run dev:watch` בכל אחת מהתיקיות. במחשב שמארח שירות ארגוני, מנהל השירות צריך להפעיל את פקודת השרת מתוך תיקיית ההתקנה ולשמור את פלט השרת. `GET /api/health` מחזיר את זמן הריצה של התהליך. `GET /api/health/ready` בודק גם את החיבור למסד. אירוע `server.listening` בלוג כולל את הפורט ואת ה־PID.
 
-ב־Production אין מסך מספר אישי, אין קריאה ל־local IdP ואין fallback מקומי. המארח הארגוני או SharePoint מספק adapter באחד הממשקים הקיימים:
+בפריסה ל־SharePoint בונים מחדש עם `VITE_TAMAR_LOGIN_MODE=PROD` ו־`VITE_API_BASE_URL` בכתובת HTTPS שנגישה **מדפדפן המשתמש**, ללא `/api`. ה־API ו־Socket.IO משתמשים באותה כתובת. שרת ה־HTTPS או ה־proxy צריך להעביר את `/api/` וגם את `/socket.io/` כולל שדרוג WebSocket. את מקור עמוד SharePoint מוסיפים ל־`CLIENT_ORIGINS`. מפיצים את כל תוכן `dist` מאותה בנייה.
 
-- configureAccessTokenProvider(async () => accessToken)
-- globalThis.__TAMAR_AUTH__.getAccessToken()
+`tamar-front/.env`:
 
-ה־Backend מקבל רק Bearer token ארגוני ומאמת אותו מול issuer/JWKS שהוגדרו ל־Production. המספר האישי מגיע רק מ־claim חתום ומאומת.
+```env
+VITE_TAMAR_LOGIN_MODE=LOCAL
+VITE_API_BASE_URL=http://127.0.0.1:4000
+```
 
-## הפרדת מסדי נתונים
+הערכים הרלוונטיים ב־`tamar-server/.env`:
 
-| שימוש | NODE_ENV | מסד |
-|---|---|---|
-| Production | production | tamar |
-| פיתוח ידני | development | tamar_dev |
-| בדיקות אוטומטיות ו־E2E | test | tamar_test |
+```env
+NODE_ENV=development
+PORT=4000
+CLIENT_ORIGINS=http://127.0.0.1:5173,http://localhost:5173
+LOG_LEVEL=info
+MONGODB_URI=mongodb://127.0.0.1:27017
+MONGODB_DATABASE=tamar_management
+AUTH_MODE=personal_number
+PERSONAL_NUMBER_PATTERN=^[A-Za-z0-9]{1,10}$
+IDENTITY_SIGNING_KEY=REPLACE_WITH_YOUR_EXISTING_PRIVATE_KEY_AT_LEAST_32_BYTES
+```
 
-ה־guards מסרבים לכל שילוב אחר. בדיקות אינן מוחקות את tamar_dev; seed/reset מקומי מסרב לכל מסד שאינו tamar_dev.
+אלה דוגמאות ללא סודות. בהתקנה קיימת שומרים את ה־URI האמיתי, המפתח הפרטי, הגדרות הדואר, ITZI ויתר הגדרות התפעול. אין להחליף מפתח קיים במציין המקום ואין לשנות את `tamar_management`. MongoDB הקיים ממשיך לפעול; אין seed, reset או יצירת משתמשים.
 
-## הפעלה
+בחלון ראשון:
 
-מתוך C:\Users\Alpha\Desktop\tamar\tamar-react-app:
+```powershell
+Set-Location "$env:USERPROFILE\Desktop\tamar\tamar-server"
+npm run dev
+```
 
-    npm run dev:tamar
+בחלון שני:
 
-הפקודה יוצרת מפתח HMAC יציב לצורכי חדרי realtime ואישורי מחיקה, מחוץ ל־source תחת תיקיית TEMP המקומית, מזריעה tamar_dev, מפעילה IdP בפורט 4100, Backend בפורט 4000 ו־Vite בפורט 5174. היא מסרבת להתחיל אם פורט תפוס, ועוצרת ב־Ctrl+C רק את התהליכים שפתחה בלי למחוק את tamar_dev.
+```powershell
+Set-Location "$env:USERPROFILE\Desktop\tamar\tamar-front"
+npm run dev
+```
 
-פקודות נוספות:
+פותחים `http://127.0.0.1:5173`. הפרונט משתמש בפורט 5173 ועוצר אם הוא תפוס. השרת משתמש בפורט שב־ENV. נדרשים Node התואם לפרויקט (שרת: 20.11.1 ומעלה) והתלויות המותקנות הרגילות. הסקריפט אינו מתקין תלויות.
 
-    npm run seed:tamar-dev
-    npm run reset:tamar-dev
+לאחר שינוי ENV בשרת מפעילים מחדש את השרת. לאחר שינוי בפרונט מפעילים מחדש את Vite ומרעננים את הדפדפן. משתני Vite שסותרים את הקובץ גורמים לעצירה עם שם המשתנה. ערכי ה־ENV של השרת נטענים לפני מודולי האפליקציה.
 
-ה־reset מפורש והרסני ומותר רק עבור tamar_dev.
+**LOCAL מוגבל ל־Vite development ולכתובת דפדפן loopback**, כגון `127.0.0.1` או `localhost`. LOCAL אינו נתמך בבנייה או ב־preview; ניסיון כזה נכשל בהודעה מפורשת. אפשר להשתמש ב־LOCAL מול שרת API לבחירתך, גם מרוחק. `PROD` מתאר את מקור הזהות SharePoint, בנפרד מ־NODE_ENV וממצב Vite: ניתן להפעיל Vite עם PROD, והכניסה תלויה באימות עצמאי בצד השרת.
 
-## משתמשי פיתוח סינתטיים
+## חוזה ההתחברות והמצב השמור
 
-| משתמש | מספר פיתוח | הרשאה |
-|---|---:|---|
-| Development ROOM_USER A | 990000001 | ROOM_USER ב־Room A |
-| Development ROOM_USER B | 990000002 | ROOM_USER ב־Room B |
-| Development ROOM_MANAGER A | 990000003 | ROOM_MANAGER ב־Room A |
-| Development SYSTEM_ADMIN | 990000004 | SYSTEM_ADMIN ב־SubEnvironment SE1 |
-| Development SUPER_ADMIN | 990000005 | SUPER_ADMIN ב־System S1 |
-| Development SUPER_ADMIN Local | 1234567 | SUPER_ADMIN ב־System S1; הזהות המבוקשת לפיתוח מקומי |
-| Development no-access User | 990000006 | User פעיל ללא membership |
+הלקוח המקומי שולח לשרת תמר:
 
-אלה מזהים סינתטיים בלבד. MongoDB שומר personalNumber כמחרוזת גלויה עם האפסים המובילים. תגובות הזדהות כלליות מחזירות תצוגה ממוסכת; ניהול משתמשים מורשה מציג את הערך המלא. ראו [החוזה הסופי](final-plaintext-identity-contract.md).
+```http
+POST /api/auth/me
+X-Tamar-Personal-Number: 0012345
+Content-Type: application/json
 
-## החלפת משתמש מקומי
+{"personalNumber":"0012345"}
+```
 
-לחץ על איפוס התחברות מקומית. הפעולה מנקה את הטוקן בזיכרון, סוגרת את Socket.IO, מנקה את הקשר ה־Environment/Room השמור, ומחזירה למסך ההזדהות. אין תפריט role ואין שינוי הרשאה מהדפדפן.
+מספר אישי נשמר כמחרוזת מדויקת, לרבות אפסים מובילים ואותיות גדולות וקטנות. הלקוח שולח מזהי ASCII הניתנים להעברה ישירה ב־`X-Tamar-Personal-Number`. למזהים שדורשים קידוד הוא שולח `X-Tamar-Personal-Number-Encoded` עם `encodeURIComponent`. Socket.IO שולח את המחרוזת המקורית ב־`auth.personalNumber`.
 
-## משתני סביבה
+ב־PROD פונקציית `getSharePointCurrentUser()` מחזירה את המספר מתוך `UserName`. הפרונט שולח אותו בגוף הבקשה ל־`POST /api/auth/me`. השרת דורש זהות מאומתת לפני איתור המשתמש במונגו. סביבת יעד שאין בה אימות כזה תציג חסימה.
 
-Backend ו־tooling:
+הטופס המקומי מוצג גם כשה־API אינו פועל. כשל שליחה, CORS או דחיית גישה מוצגים בטופס. רק מספר שאושר בשרת נשמר תחת `tamar:local-personal-number:v2`, עם מצב הכניסה וכתובת השרת. גם מספר שמור נבדק מחדש בשרת לפני כניסה. מפתח האסימון הישן `tamar:local-persistent-session:v1` נמחק באופן ממוקד. שינוי מצב או כתובת מבטל שימוש בהקשר הקודם, ותגובות מאוחרות נבלמות בבדיקות דור הבקשה. אין מחיקה גורפת של אחסון, טיוטות או העדפות. יציאה מסיימת את ההקשר בדפדפן; אין session שרת לבטל במסלול זה.
 
-- AUTH_MODE=access_token
-- TAMAR_AUTH_MODE=local-personal-number
-- MONGODB_DATABASE=tamar_dev
-- SSO_ISSUER=http://127.0.0.1:4100/
-- SSO_JWKS_URI=http://127.0.0.1:4100/.well-known/jwks.json
-- SSO_AUDIENCE=api://tamar-local-development
-- SSO_PROVIDER_KEY=local-development
-- IDENTITY_SIGNING_KEY מסופק אוטומטית על ידי ה־orchestrator.
+## כתובות ו־CORS
 
-Frontend:
+כתובת הבסיס היא origin של השרת **ללא `/api` או נתיב אחר**. ההגדרה מרוכזת ב־`tamar-front/src/config/runtimeConfiguration.js`; כתובת עם `/api` נדחית כדי למנוע `/api/api`. HTTP ו־Socket.IO משתמשים בכתובת אחת. אין proxy שמחליף אותה ב־localhost. מימוש הגישה לפרופיל נמצא בפונקציית האינטגרציה של ההתקנה.
 
-- VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN=true
-- VITE_TAMAR_LOCAL_AUTH_URL=http://127.0.0.1:4100
+`CLIENT_ORIGINS` מכיל מקורות מדויקים מופרדים בפסיקים, ללא נתיב. ב־PROD מעבירים ב־proxy את `Authorization` ואת `If-Match` גם בפעולות כתיבה. Socket.IO משתמש באותה רשימת מקורות. בפרודקשן נדרשים מקורות HTTPS שאינם loopback. מקור הוא כתובת העמוד בדפדפן.
 
-## פורטים ו־loopback
+## פרודקשן
 
-- Frontend: 5174
-- Backend: 4000
-- Local IdP/JWKS: 4100
+`tamar-front/.env`:
 
-ספק הזהות המקומי מסרב ל־0.0.0.0, למסד שאינו tamar_dev, ל־Production ולמצב ללא flag מפורש.
+```env
+VITE_TAMAR_LOGIN_MODE=PROD
+VITE_API_BASE_URL=https://tamar-api.example.org
+```
 
-## Socket.IO
+מחליפים את `https://tamar-api.example.org` בכתובת שרת תמר האמיתית. ב־`tamar-server/.env` מגדירים `NODE_ENV=production` ו־`AUTH_MODE=sharepoint` ומעדכנים את `CLIENT_ORIGINS` למקור SharePoint האמיתי, למשל `https://sharepoint.example.org`. שומרים URI, מפתח ונתונים קיימים; הפורט הוא 4000 או הפורט שבחרת. מבנה הקבצים, ערכי המצבים והגדרות החובה מפורטים ב[מדריך משתני הסביבה](../ENV-GUIDE.md).
 
-boardSocket.js משתמש ב־getAccessToken() מאותו provider שמשמש את ה־HTTP client. אין Socket client נוסף ואין bypass.
+מתוך `tamar-server`:
 
-## Production exclusion
+```powershell
+npm start
+```
 
-ממשק הפיתוח מקבל מזהים סינתטיים בני 7 או 9 ספרות בלבד; חוזה ה־SSO הארגוני נשאר ללא שינוי.
+מתוך `tamar-front`:
 
-המודולים המקומיים נטענים רק ב־dynamic import מאחורי import.meta.env.DEV והדגל המפורש. npm run verify:production-auth סורק את bundle ה־Production ומסרב אם נמצאו נכסי Local Auth, טקסט מסך מקומי, local issuer או local token URL.
+```powershell
+npm run build
+```
 
-## פתרון תקלות
-
-- שירות ההזדהות המקומי אינו זמין: בדוק ש־npm run dev:tamar פעיל ושפורט 4100 פנוי.
-- לא נמצא משתמש פיתוח תואם: הרץ npm run seed:tamar-dev ובחר אחד מהמזהים הסינתטיים.
-- מסך SSO unavailable ב־Production: המארח הארגוני טרם רשם token provider; אין fallback מקומי.
-- token expired: בצע כניסה מקומית מחדש.
-- no memberships: המשתמש אומת, אך יוצג מצב ללא סביבות מורשות.
-
-## Security non-goals
-
-אין כאן password login, refresh token, local production endpoint, role selector, frontend-minted token, הרשאה מתוך claims, או תמיכה ב־Production personal-number form.
-
+גם `npm run build:production` משתמש באותן בדיקות. מעלים את **תוכן `tamar-front/dist/`**, כולל `index.html` וכל `assets/`, למיקום ההפעלה הקיים ב־SharePoint, תוך שמירת המבנה. הבנייה משתמשת בנתיבי assets יחסיים. משמרים את חיבור עמוד האירוח הקיים לאפליקציה, את חיבור הפרופיל לעמוד ואת הניתוב; הבנייה אינה יוצרת עמוד ASPX או רישום ספריות חדש. שינוי משתני Vite מחייב **בנייה ופריסה מחדש**, ואז רענון. `npm run preview` מיועד לתצוגה מקומית של הבנייה בלבד ואינו מספק SharePoint.

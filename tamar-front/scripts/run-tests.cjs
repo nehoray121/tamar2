@@ -7,7 +7,7 @@ const collect = directory => fs.readdirSync(directory, { withFileTypes: true }).
     const file = path.join(directory, entry.name);
     return entry.isDirectory() ? collect(file) : /\.test\.(?:js|cjs|mjs)$/.test(entry.name) ? [file] : [];
 });
-const child = spawn(process.execPath, ['--test', '--test-concurrency=1',
+const child = spawn(process.execPath, ['--import', './tests/helpers/vite-test-env.mjs', '--test', '--test-concurrency=1',
     ...collect(path.join(root, 'src')), ...collect(path.join(root, 'tests'))], {
     cwd: root, stdio: 'inherit', windowsHide: true
 });

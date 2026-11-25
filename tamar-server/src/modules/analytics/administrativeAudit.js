@@ -12,6 +12,9 @@ async function centralAdministrativeEvents(access, query = {}, { limit = 100, se
     for (const field of ['systemId', 'environmentId', 'subEnvironmentId', 'roomId']) {
         if (query[field]) conditions.push({ [field]: oid(query[field]) });
     }
+    if (query.dateFrom || query.dateTo) conditions.push({ createdAt: {
+        ...(query.dateFrom ? { $gte: query.dateFrom } : {}), ...(query.dateTo ? { $lte: query.dateTo } : {})
+    } });
     const rows = await connectionFor('management').collection('auditEvents').find({ $and: conditions }, {
         ...(session ? { session } : {}), projection: { _id: 1, eventType: 1, action: 1,
             actorUserId: 1, actorId: 1, entityType: 1, entityId: 1, entityLabel: 1, targetType: 1, targetId: 1,
@@ -21,7 +24,7 @@ async function centralAdministrativeEvents(access, query = {}, { limit = 100, se
     return rows.map(event => ({ ...event, _auditSource: 'CENTRAL',
         actorUserId: event.actorUserId || event.actorId,
         eventType: event.eventType || event.action || 'ADMINISTRATIVE',
-        ticketNumber: event.entityLabel || [event.entityType || event.targetType, event.entityId || event.targetId].filter(Boolean).map(String).join(': '),
+        ticketNumber: event.entityLabel || event.entityType || event.targetType || 'פעולה מנהלית',
         roomId: event.roomId || event.subEnvironmentId || event.environmentId || event.systemId,
         changedFields: Array.isArray(event.changedFields) ? event.changedFields : []
     }));

@@ -11,7 +11,7 @@ const AccessTokenVerifier = require('../src/shared/auth/AccessTokenVerifier.js')
 const { initializeSocket, closeSocket } = require('../src/infrastructure/socket/initializeSocket.js');
 const fixture = require('./helpers/authFixture.js');
 const { loadEnvironment } = require('../src/config/env.js');
-const { readCustomerEmailConfig } = require('../src/modules/customerNotifications/config.js');
+const { DEFAULTS } = require('../src/modules/customerNotifications/config.js');
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 const origin = 'https://frontend.example.test';
 const deniedOrigin = 'https://unapproved.example.test';
@@ -46,7 +46,7 @@ before(async () => {
         jwksUri: `http://127.0.0.1:${jwksServer.address().port}/jwks`
     }));
     config.clientOrigins = [origin];
-    config.customerEmail = readCustomerEmailConfig({});
+    config.customerEmail = { ...DEFAULTS, mode: 'disabled' };
     services = createServices({ config, logger });
     services.auth.accessTokenVerifier = new AccessTokenVerifier({ authConfig: config.auth });
     // Persistence boundaries only are synthetic. JWT, claims, middleware, CORS,
@@ -156,13 +156,11 @@ test('SLA and email worker start/stop drain in-flight work; new instances restar
         const stopping = sla.stop();
         assert.equal(completed, false); release(); await stopping;
         assert.equal(sla.stopped, true);
-        let closed = false;
-        const email = new EmailWorker({ config: readCustomerEmailConfig({}), logger,
-            transport: { close() { closed = true; } } });
+        const email = new EmailWorker({ logger, sendEmail() { assert.fail('No test delivery expected'); } });
         email.cycle = () => new Promise(resolve => { release = resolve; });
         email.start(); email.start();
         const stopped = email.stop(); release(); await stopped;
-        assert.equal(email.stopped, true); assert.equal(email.timer, null); assert.equal(closed, true);
+        assert.equal(email.stopped, true); assert.equal(email.timer, null);
     }
 });
 
@@ -179,13 +177,13 @@ test('transaction runner propagates the same session across database context and
     assert.equal(ended, 2);
 });
 
-test('production origins reject wildcard, HTTP and loopback; email is disabled by default', () => {
+test('production origins reject wildcard, HTTP and loopback', () => {
     const source = { NODE_ENV: 'production', PORT: '4000', CLIENT_ORIGINS: origin,
         MONGODB_URI: 'mongodb://replica.example.test/?replicaSet=rs-test', MONGODB_DATABASE: 'tamar_management',
         LOG_LEVEL: 'error', AUTH_MODE: 'access_token', SSO_ISSUER: 'https://sso.example.test/',
         SSO_AUDIENCE: 'api://test', SSO_JWKS_URI: 'https://sso.example.test/jwks', SSO_PROVIDER_KEY: 'test-sso',
         SSO_ALLOWED_ALGORITHMS: 'RS256', SSO_PERSONAL_NUMBER_CLAIM: 'personal_number', IDENTITY_SIGNING_KEY: 'x'.repeat(32) };
-    assert.equal(loadEnvironment({ source, loadDotenv: false }).customerEmail.mode, 'disabled');
+    assert.equal(loadEnvironment({ source, loadDotenv: false }).nodeEnv, 'production');
     for (const value of ['*', 'http://frontend.example.test', 'https://localhost', 'https://127.0.0.1']) {
         assert.throws(() => loadEnvironment({ source: { ...source, CLIENT_ORIGINS: value }, loadDotenv: false }));
     }
@@ -209,7 +207,7 @@ test('actual server entrypoint starts and shuts down under Node 20.11.1 with per
         LOG_LEVEL: 'info', AUTH_MODE: 'access_token', TAMAR_AUTH_MODE: 'organizational-sso',
         SSO_ISSUER: 'https://sso.example.test/', SSO_AUDIENCE: 'api://test', SSO_JWKS_URI: 'https://sso.example.test/jwks',
         SSO_PROVIDER_KEY: 'test-sso', SSO_ALLOWED_ALGORITHMS: 'RS256', SSO_PERSONAL_NUMBER_CLAIM: 'personal_number',
-        IDENTITY_SIGNING_KEY: 'x'.repeat(32), CUSTOMER_EMAIL_MODE: 'disabled', TAMAR_SLA_WORKER_MODE: 'embedded' };
+        IDENTITY_SIGNING_KEY: 'x'.repeat(32), TAMAR_SLA_WORKER_MODE: 'embedded' };
     delete env.NODE_OPTIONS; delete env.TEST_MONGODB_URI; delete env.TAMAR_TEST_OWNERSHIP;
     const child = fork(path.resolve(__dirname, '../src/server.js'), [], { env, silent: true,
         execArgv: ['--require', path.resolve(__dirname, 'helpers/startup-without-database.cjs')] });

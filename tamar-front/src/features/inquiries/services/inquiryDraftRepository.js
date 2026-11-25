@@ -13,8 +13,12 @@ const normalizeDraft = (value) => {
 
 export const inquiryDraftRepository = {
     async load(key) {
-        if (!canUseStorage()) return null;
+        return this.loadSync(key);
+    },
+
+    loadSync(key) {
         try {
+            if (!canUseStorage()) return null;
             const parsed = JSON.parse(window.localStorage.getItem(key) || 'null');
             return normalizeDraft(parsed);
         } catch {
@@ -27,20 +31,26 @@ export const inquiryDraftRepository = {
     },
 
     saveSync(key, payload, updatedAt = Date.now()) {
-        if (!canUseStorage()) return;
+        if (!canUseStorage()) return false;
         let current = null;
         try { current = normalizeDraft(JSON.parse(window.localStorage.getItem(key) || 'null')); } catch { /* Replace malformed drafts. */ }
-        if (current?.updatedAt && current.updatedAt > updatedAt) return;
+        if (current?.updatedAt && current.updatedAt > updatedAt) return false;
 
         window.localStorage.setItem(key, JSON.stringify({
             schemaVersion: INQUIRY_DRAFT_SCHEMA_VERSION,
             updatedAt,
             payload
         }));
+        return true;
     },
 
     async clear(key) {
-        if (!canUseStorage()) return;
+        return this.clearSync(key);
+    },
+
+    clearSync(key) {
+        if (!canUseStorage()) return false;
         window.localStorage.removeItem(key);
+        return true;
     }
 };

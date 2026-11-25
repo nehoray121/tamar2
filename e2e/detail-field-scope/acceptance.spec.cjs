@@ -1,14 +1,37 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
-const { open, runtime, output } = require('../dashboard-settings-repair/browser-helpers.cjs');
+const { runtime, output } = require('../dashboard-settings-repair/browser-helpers.cjs');
 const run = runtime();
 if (run.origin !== 'http://127.0.0.1:39423') throw Error('Disposable UI QA runtime required');
 const endpoint = '/settings/rooms/' + run.rooms[0].id;
 const nativeIds = ['priority','customerId','customerName','phone','description'];
+const closedOrTransfer = new Set(['closedBy','closingDate','closureSummary','reopenedBy','reopenedAt','initiatedBy','sourceRoomId','destinationRoomId','acceptedBy','transferStatus']);
+const systemIds = [...nativeIds,'treatment','ticketNumber','subject','status','createdBy','openDate','updatedAt','currentRoomId','originalRoomId','environmentId','subEnvironmentId','systemId','activeAssignees',...closedOrTransfer];
+const lockedVisibility = new Set([...nativeIds,'treatment']);
+const personalNumber = actor => JSON.parse(Buffer.from(run.actors[actor].token.split('.')[1], 'base64url')).personal_number;
+async function open(browser, actor, theme) {
+  const context = await browser.newContext({ viewport: { width: 1560, height: 1000 }, locale: 'he-IL' });
+  await context.addInitScript(({ personalNumber, theme }) => {
+    const profile = { load() {}, executeQueryAsync(done) { queueMicrotask(done); }, get_url: () => location.origin };
+    window.SP = {
+      ClientContext: { get_current: () => profile },
+      UserProfiles: { PeopleManager: function () {
+        this.getMyProperties = () => ({ get_userProfileProperties: () => ({ UserName: personalNumber }) });
+      } }
+    };
+    localStorage.setItem('tamar-theme-preference', theme);
+  }, { personalNumber: personalNumber(actor), theme });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(run.origin + '/?roomId=' + run.rooms[0].id);
+  await expect(page.locator('.dashboard-page-v4b')).toBeVisible({ timeout: 30000 });
+  return { page, context, errors };
+}
 async function api(method = 'GET', value, version) {
   const response = await fetch(run.api + '/api' + endpoint, { method, headers: {
-    Authorization: 'Bearer ' + run.actors.room.token, 'Content-Type':'application/json',
+    'X-Tamar-Personal-Number': personalNumber('room'), 'Content-Type':'application/json',
     ...(version === undefined ? {} : {'If-Match':String(version)}),
   }, ...(value ? {body:JSON.stringify({value})} : {}) });
   const result = await response.json();
@@ -18,7 +41,10 @@ async function api(method = 'GET', value, version) {
 async function seed() {
   const current = await api();
   const custom = current.value.fields.find(f => f.id === 'persisted-new-name');
-  await api('PUT', {...current.value, fields:[custom], sections:[{id:'room-layout',title:'שדות חדר',fields:[{id:custom.id,visible:true,width:'חצי רוחב'}]}]},current.version);
+  const saved = await api('PUT', {...current.value, fields:[custom], sections:[{id:'room-layout',title:'שדות חדר',fields:[{id:custom.id,visible:true,width:'חצי רוחב'}]}]},current.version);
+  if (saved.value.inquiryDetailSections) {
+    await api('PUT', {...saved.value, inquiryDetailSections:saved.value.sections}, saved.version);
+  }
 }
 async function saved(predicate) { await expect.poll(async () => predicate((await api()).value)).toBe(true); }
 async function stable(page) {
@@ -53,17 +79,17 @@ async function geometry(page) {
   });
 }
 async function protectedDefaults(editor,preview) {
-  for(const id of ['customerEmail','location','treatment']) {
+  for(const id of ['customerEmail','location']) {
     await expect(editor.getByTestId('layout-field-'+id)).toHaveCount(0);
     await expect(preview.locator('[data-inquiry-field="'+id+'"]')).toHaveCount(0);
   }
-  for (const id of nativeIds) {
+  for (const id of systemIds) {
     const field=editor.getByTestId('layout-field-'+id);
     await expect(field).toHaveCount(1);
-    await expect(field.getByText('ברירת מחדל',{exact:true})).toHaveCount(1);
+    await expect(field.getByText('שדה מערכת',{exact:true})).toHaveCount(1);
     await expect(field.getByRole('button',{name:/^גרירת/})).toBeEnabled();
     await expect(field.getByRole('button',{name:/^גרירת/})).toHaveAttribute('draggable','true');
-    await expect(field.getByTitle('הסתרה בתצוגת משתמש',{exact:true})).toHaveCount(0);
+    if (lockedVisibility.has(id)) await expect(field.getByTitle('הסתרה בתצוגת משתמש',{exact:true})).toHaveCount(0);
     await expect(field.getByTitle('הסרה מהתצוגה בלבד',{exact:true})).toHaveCount(0);
     await expect(preview.locator('[data-inquiry-field="'+id+'"]')).toHaveCount(1);
     await expect(field.getByTestId('layout-width-'+id+'-12')).toBeEnabled();
@@ -74,6 +100,7 @@ async function protectedDefaults(editor,preview) {
 for (const theme of ['dark','light']) {
   test('60/40 RTL, protected native editing, save/reload and actual ticket: '+theme,async ({browser})=>{
     await seed();
+    const before = (await api()).value;
     const {page,context,errors}=await open(browser,'room',theme);
     try {
       await page.setViewportSize({width:1600,height:1000}); await display(page);
@@ -92,7 +119,7 @@ for (const theme of ['dark','light']) {
       await editor.getByTestId('layout-width-customerId-12').click();
       await expect(preview.locator('[data-inquiry-field="customerId"]')).toHaveAttribute('data-grid-span','12');
       for(const id of ['fixed-details','fixed-description']) await editor.locator('[data-inquiry-section="'+id+'"]').getByTitle('כיווץ או הרחבה',{exact:true}).click();
-      await saved(value=>value.sections.some(s=>s.fields.some(f=>f.id==='customerId'&&f.width==='רוחב מלא')));
+      await saved(value=>value.inquiryDetailSections?.some(s=>s.fields.some(f=>f.id==='customerId'&&f.width==='רוחב מלא')));
       await stable(page);
       await page.evaluate(()=>{
         window.__layoutDragEvents=[];
@@ -106,19 +133,25 @@ for (const theme of ['dark','light']) {
       await editor.getByTestId('layout-width-phone-4').click();
       await expect(preview.locator('[data-inquiry-field="phone"]')).toHaveAttribute('data-grid-span','4');
       await editor.locator('[data-inquiry-section="room-layout"]').getByRole('textbox',{name:'שם קבוצת שדות',exact:true}).fill('שדות חדר ויצירת קשר');
-      // Custom field visibility remains editable; native fields stay visible.
+      // The dedicated layout can change custom and optional system cards.
       const custom=editor.getByTestId('layout-field-persisted-new-name');
       await custom.getByTitle('הסתרה בתצוגת משתמש',{exact:true}).click();
       await expect(preview.locator('[data-inquiry-field="persisted-new-name"]')).toHaveCount(0);
       await custom.getByTitle('הצגה בתצוגת משתמש',{exact:true}).click();
-      await saved(value=>value.sections.some(s=>s.id==='room-layout'&&s.title==='שדות חדר ויצירת קשר'&&s.fields.some(f=>f.id==='phone'&&f.width==='שליש רוחב')&&s.fields.some(f=>f.id==='persisted-new-name'&&f.visible)));
+      const detailLabel = 'נושא בתצוגת הפרטים';
+      await editor.getByTestId('layout-field-subject').getByRole('textbox').first().fill(detailLabel);
+      await editor.getByTestId('layout-field-openDate').getByTitle('הסתרה בתצוגת משתמש',{exact:true}).click();
+      await expect(preview.locator('[data-inquiry-field="openDate"]')).toHaveCount(0);
+      await saved(value=>value.inquiryDetailSections?.some(s=>s.id==='room-layout'&&s.title==='שדות חדר ויצירת קשר'&&s.fields.some(f=>f.id==='phone'&&f.width==='שליש רוחב')&&s.fields.some(f=>f.id==='persisted-new-name'&&f.visible)));
+      await saved(value=>value.inquiryDetailSections?.flatMap(s=>s.fields).some(f=>f.id==='openDate'&&!f.visible));
+      const after = (await api()).value;
+      for (const key of ['fields','sections','tableFields','tableColumnSettings','general','dashboardKpiIds']) expect(after[key]).toEqual(before[key]);
       await expect(page.getByText('השינויים נשמרו באופן אוטומטי',{exact:true})).toBeVisible();
-      const desired=await layout(editor);
-      expect(await layout(preview)).toEqual(desired);
+      const desired=await layout(preview);
 
-      await page.reload(); await expect(page.locator('.dashboard-page-v4b')).toBeVisible(); await display(page);
+      await page.reload(); await display(page);
       await protectedDefaults(editor,preview);
-      expect(await layout(editor)).toEqual(desired); expect(await layout(preview)).toEqual(desired);
+      expect(await layout(preview)).toEqual(desired);
       await editor.getByRole('textbox',{name:'שם קבוצת שדות',exact:true}).first().scrollIntoViewIfNeeded();
       await shot(page,'configuration-'+theme+'-1600x1000');
       await page.setViewportSize({width:1920,height:1440});
@@ -134,13 +167,19 @@ for (const theme of ['dark','light']) {
       await page.getByRole('button',{name:'פתח פירוט עבור פניות פתוחות',exact:true}).click();
       await page.locator('.dashboard-modal-inquiry-row-v4b').first().click();
       const modal=page.getByTestId('ticket-details-modal'); await expect(modal).toBeVisible();
-      await expect.poll(()=>layout(modal)).toEqual(desired);
-      for(const id of ['customerEmail','location','treatment']) await expect(modal.locator('[data-inquiry-field="'+id+'"]')).toHaveCount(0);
+      const actual = desired.map(section => ({ ...section, fields: section.fields.filter(f => !closedOrTransfer.has(f.id)) })).filter(section => section.fields.length);
+      await expect.poll(()=>layout(modal)).toEqual(actual);
+      await expect(modal.locator('[data-inquiry-field-content="subject"] dt')).toHaveText(detailLabel);
+      for(const id of ['customerEmail','location']) await expect(modal.locator('[data-inquiry-field="'+id+'"]')).toHaveCount(0);
       for (const id of ['phone','customerName']) {
         await expect(modal.locator('[data-inquiry-field-content="'+id+'"] dd')).toHaveText('—');
       }
       await expect(modal.locator('[data-inquiry-field-content="persisted-new-name"] dd')).toContainText('ערך שמור');
       await shot(page,'actual-ticket-'+theme+'-1600x1000');
+      const edit = modal.getByRole('button', { name: 'עריכת פנייה', exact: true });
+      await edit.click();
+      await expect(modal.locator('[data-inquiry-field="subject"]')).toHaveCount(0);
+      await expect(modal.locator('[data-inquiry-field="phone"]')).toHaveAttribute('data-grid-span','6');
       expect(errors).toEqual([]);
     } finally {await context.close();}
   });
@@ -184,12 +223,27 @@ test('server save boundary restores missing native references, unhides and dedup
   expect(stored.sections.find(s=>s.id==='kept')).toEqual({id:'kept',title:'קבוצה שמורה',fields:[{id:'customerId',visible:true,width:'שליש רוחב'}]});
 });
 
+test('the room API enforces detail visibility, version and write permissions', async () => {
+  const current = await api();
+  async function write(actor, sections, version = current.version) {
+    return fetch(run.api + '/api' + endpoint, { method:'PUT', headers: {
+      'X-Tamar-Personal-Number':personalNumber(actor), 'Content-Type':'application/json', 'If-Match':String(version)
+    }, body:JSON.stringify({ value:{ inquiryDetailSections:sections } }) });
+  }
+  const locked = [{ id:'read', title:'Read', fields:[{ id:'treatment', width:'חצי רוחב', visible:false }] }];
+  expect((await write('room', locked)).status).toBe(400);
+  expect((await write('user', [])).status).toBe(403);
+  expect((await write('otherRoom', [])).status).toBe(403);
+  expect((await write('room', [], current.version - 1)).status).toBe(409);
+  expect((await api()).version).toBe(current.version);
+});
+
 test('room and environment switches never reuse foreign field definitions or create definitions on settings visit',async({browser})=>{
   await seed();
   // A different environment has its own genuinely configured fields.
   const otherEndpoint='/settings/rooms/'+run.rooms[2].id;
   const request=async(method='GET',value,version)=>{
-    const response=await fetch(run.api+'/api'+otherEndpoint,{method,headers:{Authorization:'Bearer '+run.actors.otherEnvironment.token,'Content-Type':'application/json',...(version===undefined?{}:{'If-Match':String(version)})},...(value?{body:JSON.stringify({value})}:{})});
+    const response=await fetch(run.api+'/api'+otherEndpoint,{method,headers:{'X-Tamar-Personal-Number':personalNumber('otherEnvironment'),'Content-Type':'application/json',...(version===undefined?{}:{'If-Match':String(version)})},...(value?{body:JSON.stringify({value})}:{})});
     const result=await response.json();if(!response.ok)throw Error(JSON.stringify(result));return result.data;
   };
   const original=await request();
@@ -207,10 +261,11 @@ test('room and environment switches never reuse foreign field definitions or cre
     await page.locator('.dashboard-modal-inquiry-row-v4b').first().click();
     const modal=page.getByTestId('ticket-details-modal');await expect(modal).toBeVisible();
     for(const id of ['location','treatment']) await expect(modal.locator('[data-inquiry-field="'+id+'"]')).toHaveCount(1);
-    await expect(modal.locator('[data-inquiry-field="persisted-new-name"]')).toHaveCount(0);
+    await expect(modal.locator('[data-inquiry-field-content="subject"] dt')).toHaveText('נושא');
+    await expect(modal.locator('[data-inquiry-field-content="persisted-new-name"] dt')).toHaveText('persisted-new-name');
     await expect(modal.locator('[data-inquiry-field="customerEmail"]')).toHaveCount(0);
     await page.goto(run.origin+'/?roomId='+run.rooms[0].id);await expect(page.locator('.dashboard-page-v4b')).toBeVisible();
-    await display(page);await page.reload();await expect(page.locator('.dashboard-page-v4b')).toBeVisible();await display(page);
+    await display(page);await page.reload();await display(page);
     await protectedDefaults(page.locator('.tamar-display-editor'),page.getByTestId('live-display-preview'));
     await expect(page.getByTestId('live-display-preview').locator('[data-inquiry-field="persisted-new-name"]')).toHaveCount(1);
     expect((await api()).value.fields).toEqual(beforeMain.value.fields);

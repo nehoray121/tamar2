@@ -104,13 +104,13 @@ test('dynamic requiredness respects visibility/dependency, typed options and cal
 });
 test('unrelated historical updates keep old answers without requiring newly added fields', () => {
     const fields = [{ id: 'added', type: 'text', required: true }, { id: 'old', type: 'select', options: ['new'] }];
-    assert.deepEqual(validateTypedValues(fields, { other: 'changed' }, { old: 'historic' }), { other: 'changed' });
+    assert.deepEqual(validateTypedValues(fields, { other: 'changed' }, { old: 'historic' }), { old: 'historic', other: 'changed' });
 });
-test('checked-in OpenAPI includes the five required external operations and person boundary', () => {
+test('checked-in OpenAPI describes Windows v2.1 and gated connection-owned v2.2', () => {
     const contract = require('../../docs/itzi-openapi.json');
     const base = '/api/integrations/itzi/v2';
-    for (const [path, method] of [['/intake-requests', 'post'], ['/intake-requests/{intakeRequestId}', 'get'], ['/me/inquiries', 'get'], ['/me/inquiries/{inquiryId}', 'get'], ['/me/intake-requests', 'get']]) assert.ok(contract.paths[base + path]?.[method]);
-    assert.deepEqual(contract.paths[base + '/me/inquiries'].get.security, [{ IntegrationCredential: [], PersonAccessToken: [] }]);
+    for (const [path, method] of [['/intake-requests', 'post'], ['/intake-requests/{intakeRequestId}', 'get'], ['/catalog', 'get'], ['/inquiries', 'get'], ['/inquiries/{inquiryId}', 'get'], ['/inquiries/{inquiryId}/close', 'post']]) assert.ok(contract.paths[base + path]?.[method]);
+    assert.deepEqual(contract.paths[base + '/inquiries'].get.security, [{ WindowsConnection: [] }]);
     assert.equal(contract.components.schemas.IntakePayload.additionalProperties, false);
     assert.equal(contract.components.schemas.PublicInquiry.properties.rawPayload, undefined);
 });

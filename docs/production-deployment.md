@@ -8,28 +8,25 @@ changing database schemas/data, enabling SMTP, committing or pushing.
 ## Frontend output
 
 In this checkout the package is `tamar-front/`; run frontend commands there.
-The packaged `frontend/` release has the same internal layout. The production template
-is shared at `deploy/frontend/.env.production.example` in the checkout; copy it to
-`tamar-front/.env.production`. The guarded root command is `npm run build:production`,
-and the checkout output is `tamar-front/dist`.
+The packaged `frontend/` release has the same internal layout. Configure its sole
+`.env` file using the [environment guide](../ENV-GUIDE.md). Set VITE_TAMAR_LOGIN_MODE=PROD and set
+VITE_API_BASE_URL to the real HTTPS Tamar API origin without /api. HTTP and Socket.IO
+share this address; SharePoint JSOM continues using the hosting page context.
 
-The frontend package contains source, its own package.json and package-lock.json,
-the existing Vite configuration, a guarded build script, and a production environment template.
-It intentionally has no final production build: the final URLs have not been supplied.
+Run npm run build inside tamar-front (build:production uses the same checks).
+LOCAL is rejected by builds and is available only through Vite development on loopback.
+The output is tamar-front/dist/. Upload its contents, including index.html and assets/,
+to the existing SharePoint application location, retaining the JSOM loader and routing.
+Assets use relative paths. No ASPX host page or SharePoint configuration is generated.
+npm run preview previews the output locally and does not supply SharePoint JSOM.
 
-1. On the frontend build host run `npm ci` with the existing modern Node.js runtime.
-2. Copy `deploy/frontend/.env.production.example` to `.env.production` beside package.json.
-3. Set `FRONTEND_PUBLIC_ORIGIN` to the public HTTPS origin used by the hosting/proxy setup.
-4. Set `VITE_API_BASE_URL` to the backend HTTPS **origin without /api**. Existing requests append `/api/...`.
-5. Set `VITE_SOCKET_URL` to the backend HTTPS origin. The existing Socket.IO path is `/socket.io/`.
-6. Keep `VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN=false` and `VITE_TAMAR_LOCAL_AUTH_URL` empty.
-7. Run `node scripts/build-production.mjs`, then serve `dist/` through the approved HTTPS web server.
-
-The three required origins must be explicit; the guarded build rejects blank, loopback and test-only URLs.
-`FRONTEND_PUBLIC_ORIGIN` is deployment metadata used by the build check, not an application runtime setting.
-All `VITE_*` configuration is public and compiled at build time. **Rebuild and redeploy dist after changing it.**
-Do not put API credentials, tokens, signing keys, MongoDB URIs or SMTP passwords in VITE variables.
-The original `npm run build` remains available but does not enforce these deployment checks.
+All VITE configuration is public and compiled at build time. Rebuild and redeploy after
+changing it. See [the complete run/auth instructions](local-development-auth.md) for
+backup, migration and independent start commands. The server uses
+NODE_ENV=production, AUTH_MODE=sharepoint and actual SharePoint HTTPS
+CLIENT_ORIGINS; remove TAMAR_AUTH_MODE. Preserve the MongoDB URI, tamar_management,
+signing key and operational settings. Run npm start from tamar-server to load .env
+before application modules.
 
 Use an SPA fallback to index.html for browser refresh/navigation, with assets returning real 404s.
 The nginx example is a template; actual hosting and proxy syntax have not been verified.
@@ -37,7 +34,7 @@ The nginx example is a template; actual hosting and proxy syntax have not been v
 ## Backend output
 
 The backend package contains only backend source/runtime scripts, a backend-only lockfile,
-environment templates and deployment guidance. No frontend build tool or Node executable is bundled.
+the environment guide and deployment instructions.
 
 The canonical source directories are `src/config`, `src/api`, `src/modules`, `src/infrastructure`
 and `src/shared`. `src/app.js` and `src/server.js` remain the application/process entry points.
@@ -67,16 +64,17 @@ scope grant; neither packaging nor migration enables it or assigns OU values aut
 1. Verify `node -v` returns `v20.11.1`. Use the npm supplied/approved for this runtime (tested: npm 10.2.4).
 2. In the backend package run `npm ci --omit=dev --ignore-scripts`.
    `.npmrc` enables engine-strict, and the lockfile pins resolved dependencies. Do not run a general update.
-3. Copy `.env.production.example` to `.env`, or inject the same values through the service's secret manager.
+3. Configure the required `.env` using the environment guide and approved values from the service secret manager.
 4. Set `CLIENT_ORIGINS` to the exact HTTPS frontend origin(s), comma-separated, without paths or wildcards.
 5. Set `MONGODB_URI` to the approved replica set, including replicaSet, credentials and organizational TLS/CA
    parameters as appropriate. Keep `MONGODB_DATABASE=tamar_management`; this is the entry database, not a
    replacement for the approved multi-database topology. Obtain host, version, setName, TLS and privileges first.
-6. Supply approved `SSO_ISSUER`, `SSO_AUDIENCE`, `SSO_JWKS_URI`, `SSO_PROVIDER_KEY`, claim mappings,
-   and asymmetric `SSO_ALLOWED_ALGORITHMS`. Issuer and JWKS must use HTTPS in production.
-7. Set a stable secret-manager `IDENTITY_SIGNING_KEY` of at least 32 UTF-8 bytes, backend only.
-8. Keep `AUTH_MODE=access_token`, `TAMAR_AUTH_MODE=organizational-sso` and `CUSTOMER_EMAIL_MODE=disabled`.
-9. Run `npm run check:deployment`. It checks configuration/module loading without connecting to MongoDB or SMTP.
+6. Use AUTH_MODE=sharepoint to start the production service. Confirm a trusted server-side identity source before releasing sign-in.
+   The existing development-only personal-number mode is refused under `NODE_ENV=production`.
+7. Preserve the existing private `IDENTITY_SIGNING_KEY`.
+8. Fill `getSharePointCurrentUser()` in the frontend. The browser submits only the profile's personal number.
+   Production sign-in remains blocked until server-side verification is available.
+9. Run `npm run check:deployment`. It checks configuration and module loading. It reports SHAREPOINT_IDENTITY_NOT_VERIFIED for a SharePoint deployment until the trusted path exists.
 10. **Only after separate deployment/cutover and security approvals**, supervise `npm start` with the
     organization's service manager, backend package as working directory, NODE_ENV=production and graceful
     SIGTERM/SIGINT handling. Allow at least 15 seconds before forced termination; the API's shutdown budget is 10 seconds.
@@ -87,29 +85,22 @@ to discover production MongoDB metadata without approval. No migration or schema
 
 SLA defaults to embedded. If an external SLA service is approved, set `TAMAR_SLA_WORKER_MODE=external` on the API
 and supervise `npm run start:sla` separately with the same approved database/auth environment. Do not launch a
-separate SLA service accidentally while assuming embedded mode is disabled. The customer-email worker stays in
-the API process and starts even when delivery is disabled; disabled mode may mark queued work SKIPPED and must
-therefore not be pointed at a regular database as a harmless test. SMTP activation requires separate approval.
-SMTP TLS/STARTTLS and certificate verification remain mandatory for real delivery.
+separate SLA service accidentally while assuming embedded mode is disabled. The customer-email worker consumes the committed notification outbox. Delivery uses the installation-owned sendEmail function.
 
 ## Cross-server contract
 
-HTTP uses `Authorization: Bearer ...`; sockets use `handshake.auth.accessToken`. Query tokens are rejected.
-Tamar does not use a backend session cookie for this flow. The browser's current HTTP client does not opt into
-cross-origin cookies; do not assume an organizational login cookie will authenticate API calls.
-The existing frontend token-provider contract is `globalThis.__TAMAR_AUTH__.getAccessToken()` or the configured
-provider callback. No OAuth callback endpoint or redirect-URL environment variable is implemented here.
-The existing organizational SSO integration must supply/refresh tokens and register the frontend callback/logout
-URLs with the identity provider. Their exact paths must come from that integration, not invented Tamar settings.
+The installation supplies the SharePoint profile lookup. The browser sends the exact personal number to
+`POST /api/auth/me`. The API needs independent proof before consulting MongoDB for the caller's access.
+The existing verifier for signed clients remains available. The SharePoint browser flow has no confirmed
+source of verified identity in the target deployment.
 
-HTTPS socket origins produce WSS. Preserve `/api/` and `/socket.io/` at the backend edge and forward WebSocket
-Upgrade/Connection headers. Do not strip Origin or Authorization. CORS is enforced in the application for both
-HTTP and WebSocket handshakes; ETag and X-Request-Id are explicitly exposed for the existing browser client.
-No credentials, auth, TLS or socket authorization checks have been relaxed.
+Preserve `/api/` and `/socket.io/` at the backend edge. Keep the configured HTTPS origins and support
+WebSocket Upgrade and Connection headers. See the [frontend contract](sharepoint-sso-frontend.md) and
+[server contract](sharepoint-sso-backend.md).
 
 Socket client/server are both resolved to 4.8.3. Heartbeat defaults are 25s ping + 20s timeout; the proxy read timeout
 must exceed 45s (example: 75s). Client connection timeout defaults to 20s; reconnection retries continue with
-0.5–5s delay and token reacquisition, with data refresh after reconnect. Authentication failure stops automatic
+0.5–5s delay and the current bearer, with data refresh after reconnect. Identity/access failure stops automatic
 reconnect and notifies the existing frontend auth-expiry flow. Node HTTP defaults on this runtime are a 300s
 request-receive timeout, 60s headers timeout and 5s keep-alive; these do not bound application response time.
 The proxy example bounds upstream response idle time to 75s. The current fetch client supports caller abort
@@ -128,7 +119,7 @@ the user, but version, FCV, host, TLS, privileges and successful commit/rollback
 
 After authorized startup, check `GET /api/health` and `GET /api/health/ready` directly and through the public HTTPS
 backend. Ready requires an active connection and successful database ping; it is not proof of worker progress,
-all Environment routes, transaction durability, SMTP delivery or SSO integration. Monitor `sla.runtime.ready`,
+all Environment routes, transaction durability, mail delivery or organizational identity verification. Monitor `sla.runtime.ready`,
 SLA cycle logs and `customer_email.runtime.ready`/cycle failures as well. Check service-manager restart and logs.
 
 Run `npm run test:node20` in the repository with dev dependencies to reproduce the database-free compatibility
@@ -136,7 +127,7 @@ suite on **exactly 20.11.1**. Run the full suite/smoke only on an explicitly app
 using the existing TEST_MONGODB_URI/TAMAR_TEST_OWNERSHIP controls. Windows Application Control remains in force.
 Never bypass it, use the regular replica as disposable data, or interpret database-free tests as real DB acceptance.
 
-Production acceptance still needs actual proxy/TLS/WSS/browser refresh, SSO redirects and token refresh,
+Production acceptance still needs actual SharePoint JSOM, proxy/TLS/WSS/browser refresh,
 multi-DB commit/rollback, permissions, user/inquiry workflows, worker crash recovery and graceful restart.
 The source and configuration packages can be reviewed independently while these infrastructure gates are open.
 

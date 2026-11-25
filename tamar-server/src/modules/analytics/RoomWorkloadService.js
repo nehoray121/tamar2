@@ -45,7 +45,7 @@ async function roomWorkload(room, scopeResolver, {session, now = new Date(), sou
     if (failed) throw failure;
     const candidates = users.filter((user, index) => eligible[index]);
     const rows = await Ticket.aggregate([
-        {$match:{currentRoomId:oid(roomId),systemId:oid(room.systemId),status:'OPEN'}},
+        {$match:{currentRoomId:oid(roomId),systemId:oid(room.systemId),status:'OPEN',activeTransferId:null}},
         ...require('./dashboardSource.js').sourceStages(source),
         {$set:{activeAssigneeIds:{$setUnion:[{$ifNull:['$activeAssigneeIds',[]]},[]]}}},
         {$unwind:'$activeAssigneeIds'},

@@ -8,36 +8,51 @@ const read = (relative) => readFile(resolve(process.cwd(), relative), 'utf8');
 test('LOCAL-AUTH-FE-001 local modules are reachable only through explicit development dynamic imports', async () => {
     const runtime = await read('src/features/auth/runtimeAuthentication.js');
     const appShell = await read('src/components/layout/AppShell.jsx');
-    assert.equal(runtime.includes('import.meta.env.DEV'), true);
-    assert.equal(runtime.includes("VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN === 'true'"), true);
+    assert.match(runtime, /config\.loginMode === 'LOCAL'\) assertLocalDevelopmentAvailable\(\)/);
     assert.equal(runtime.includes("import('./local/localDevelopmentAuth.js')"), true);
     assert.equal(runtime.includes("import('./local/LocalDevelopmentAuthUi.jsx')"), true);
     assert.equal(appShell.includes("from '../../features/auth/local/"), false);
 });
 
-test('LOCAL-AUTH-FE-002 local login accepts the approved seven-digit identity without weakening character validation', async () => {
+test('LOCAL-AUTH-FE-002 local login requires an opaque nonempty identifier without truncation', async () => {
     const ui = await read('src/features/auth/local/LocalDevelopmentAuthUi.jsx');
-    assert.equal(ui.includes('^(?:[0-9]{7}|[0-9]{9})$'), true);
-    assert.equal(ui.includes('7 או 9 ספרות'), true);
-    assert.equal(ui.includes('maxLength={9}'), true);
+    assert.equal(ui.includes('isUserIdentifier(normalized)'), true);
+    assert.equal(ui.includes('1 עד 10 תווים'), false);
+    assert.equal(ui.includes('maxLength={9}'), false);
+    assert.equal(ui.includes('inputMode="text"'), true);
 });
 
-test('LOCAL-AUTH-FE-003 local persistent session has no application timeout and stores no personal number', async () => {
-    const source = await read('src/features/auth/local/localDevelopmentAuth.js');
-    assert.equal(source.includes("tamar:local-persistent-session:v1"), true);
-    assert.equal(source.includes("requestSession('refresh'"), true);
-    assert.equal(source.includes('sessionExpiresAt'), false);
-    assert.equal(source.includes('localStorage.setItem(STORAGE_KEY, token)'), true);
-    assert.equal(source.includes('localStorage.setItem(STORAGE_KEY, personalNumber)'), false);
-    assert.doesNotMatch(source, /setTimeout|setInterval/);
+test('LOCAL-AUTH-FE-003 remembers only a confirmed number scoped to the current API, and clears it on logout', async () => {
+    const rows = new Map();
+    const browser = globalThis.window;
+    globalThis.window = { addEventListener() {}, localStorage: {
+        getItem: k => rows.get(k) ?? null, setItem: (k, v) => rows.set(k, v), removeItem: k => rows.delete(k)
+    } };
+    try {
+        const { localDevelopmentAuth: auth } = await import('../local/localDevelopmentAuth.js');
+        await auth.login('001Ab');
+        auth.confirmAuthorized('unrelated');
+        assert.equal(rows.size, 0);
+        auth.confirmAuthorized('001Ab');
+        const saved = JSON.parse(rows.get('tamar:local-personal-number:v2'));
+        assert.equal(saved.personalNumber, '001Ab');
+        assert.ok(saved.contextKey.includes('https://api.tamar.invalid'));
+        assert.equal(await auth.restore(), true);
+        await auth.logout();
+        assert.equal(await auth.restore(), false);
+        assert.equal(rows.size, 0);
+    } finally { globalThis.window = browser; }
 });
 
-test('LOCAL-AUTH-FE-004 local provider URL is loopback validated and no SSO fallback exists', async () => {
-    const local = await read('src/features/auth/local/localDevelopmentAuth.js');
-    const runtime = await read('src/features/auth/runtimeAuthentication.js');
-    assert.equal(local.includes('isLoopbackHostname'), true);
-    assert.equal(local.includes("url.protocol !== 'http:'"), true);
-    assert.equal(runtime.split(/\r?\n/).some((line) => line.includes('catch') && line.includes('local-personal-number')), false);
+test('LOCAL-AUTH-FE-004 development login rejects a non-loopback browser origin', async () => {
+    const { assertLocalDevelopmentAvailable } = await import('../../../config/runtimeConfiguration.js');
+    const browser = globalThis.window;
+    try {
+        globalThis.window = { location: { hostname: 'sharepoint.example.org' } };
+        assert.throws(assertLocalDevelopmentAvailable, { code: 'TAMAR_CONFIG_INVALID' });
+        globalThis.window.location.hostname = '127.0.0.1';
+        assert.doesNotThrow(assertLocalDevelopmentAvailable);
+    } finally { globalThis.window = browser; }
 });
 
 test('LOCAL-AUTH-FE-005 protected application is gated by explicit authentication states', async () => {

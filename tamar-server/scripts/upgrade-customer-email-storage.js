@@ -1,4 +1,5 @@
 'use strict';
+const { readReplicaStatus } = require('../src/infrastructure/database/readReplicaStatus.js');
 const { MongoClient } = require('mongoose').mongo;
 const { inspectCustomerEmailStorage, upgradeCustomerEmailStorage } = require('../src/modules/customerNotifications/upgradeStorage.js');
 async function main() {
@@ -12,7 +13,7 @@ async function main() {
     if (!['mongodb:', 'mongodb+srv:'].includes(parsed.protocol) || parsed.searchParams.get('replicaSet') !== args['replica-set']) throw new Error('Explicit replica identity required');
     const client = await MongoClient.connect(uri, { serverSelectionTimeoutMS: 8000 });
     try {
-        const hello = await client.db('admin').command({ hello: 1 });
+        const hello = await readReplicaStatus(client.db('admin'));
         if (hello.setName !== args['replica-set'] || !hello.isWritablePrimary) throw new Error('Replica identity mismatch');
         const result = mode === 'check' ? await inspectCustomerEmailStorage({ client }) : await upgradeCustomerEmailStorage({ client,
             expectedFingerprint: args['confirm-fingerprint'], maintenanceAcknowledged: args['maintenance-acknowledged'] === true });

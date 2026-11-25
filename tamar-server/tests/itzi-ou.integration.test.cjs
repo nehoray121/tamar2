@@ -1,9 +1,9 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { before, beforeEach, after, test } = require('node:test');
+const { before, beforeEach, after, test } = require('./helpers/activeItziContract.cjs').forFile(__filename);
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
-const fixtureApi = require('../../e2e/itzi/fixture.cjs');
+const fixtureApi = require('../../e2e/itzi/windows-fixture.cjs');
 const { application, createFixture, body, person, id } = fixtureApi;
 const factory = require('../src/infrastructure/database/modelFactory.js');
 const Environment = require('../src/modules/organization/models/Environment.js');
@@ -16,7 +16,7 @@ let runtime, activeCase = '', sequence = 0;
 const report = { kind: 'real HTTP + owned Mongo OU integration', tests: [], requests: [], evidence: {} };
 const save = () => { if (process.env.TAMAR_ITZI_TEST_OUTPUT) fs.writeFileSync(path.join(process.env.TAMAR_ITZI_TEST_OUTPUT, 'ou-http-report.json'), JSON.stringify(report, null, 2)); };
 const ok = (response, expected = 200) => { assert.equal(response.status, expected, JSON.stringify(response.body)); return response.data || response.body; };
-const error = (response, status, code) => { assert.equal(response.status, status, JSON.stringify(response.body)); assert.equal(response.body.error.code, code); };
+const error = (response, status, code) => { assert.equal(response.status, status, JSON.stringify(response.body)); assert.equal((response.body.error || response.body).code, code); };
 const registry = () => factory.connectionFor('management').collection('organizationRegistry');
 const evidence = (name, value) => { report.evidence[name] = value; save(); };
 async function request(url, options = {}) {

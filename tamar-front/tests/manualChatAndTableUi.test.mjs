@@ -131,7 +131,7 @@ test('table column removal and keyboard reorder preserve field definitions and u
     } });
     const fields = [{ id: 'a', name: 'ראשון' }, { id: 'b', name: 'שני' }, { id: 'c', name: 'שלישי' }];
     let settings = { fields, tableFields: ['a', 'b', 'c'], general: { preserved: true } };
-    const h = stateHarness(load, module => module.TableLayoutEditor({ fields, tableFields: settings.tableFields, setSettings: update => { settings = update(settings); } }));
+    const h = stateHarness(load, module => module.TableLayoutEditor({ catalog: fields, tableFields: settings.tableFields, setSettings: update => { settings = update(settings); } }));
     h.render(); button(h.current, 'העבר את העמודה ראשון למיקום הבא').props.onClick(); h.render();
     assert.deepEqual([...settings.tableFields], ['b', 'a', 'c']); assert.equal(settings.fields, fields);
     button(h.current, 'הסר את העמודה ראשון מהטבלה').props.onClick(); h.render();
@@ -148,8 +148,10 @@ test('table column drag reorder keeps the complete selection and exact underlyin
         'LiveDisplayPreview.jsx': { default() {} }, 'InquiryFormCanvas.jsx': { default() {} }, 'InquiryFormField.jsx': { default() {} }
     } });
     const fields = [{ id: 'a', name: 'ראשון' }, { id: 'b', name: 'שני' }, { id: 'c', name: 'שלישי' }]; let settings = { fields, tableFields: ['a', 'b', 'c'] };
-    const h = stateHarness(load, module => module.TableLayoutEditor({ fields, tableFields: settings.tableFields, setSettings: update => { settings = update(settings); } }));
-    h.render(); walk(h.current, node => node.props?.draggable)[0].props.onDragStart(); h.render();
+    const h = stateHarness(load, module => module.TableLayoutEditor({ catalog: fields, tableFields: settings.tableFields, setSettings: update => { settings = update(settings); } }));
+    const transferred = new Map();
+    h.render(); walk(h.current, node => node.props?.draggable)[0].props.onDragStart({ dataTransfer: { setData: (type, value) => transferred.set(type, value) } }); h.render();
+    assert.equal(transferred.get('text/plain'), 'a');
     walk(h.current, node => node.props?.draggable)[2].props.onDrop({ preventDefault() {} }); h.render();
     assert.deepEqual([...settings.tableFields], ['b', 'c', 'a']); assert.equal(settings.fields, fields); h.unmount();
 });

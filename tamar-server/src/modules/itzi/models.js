@@ -6,6 +6,7 @@ const identity = new mongoose.Schema({ key: { type: String, required: true }, is
 const clientSchema = new mongoose.Schema({
     name: { type: String, required: true, maxlength: 200 }, type: { type: String, enum: ['ITZI'], default: 'ITZI' },
     active: { type: Boolean, required: true, default: true }, credentialHash: { type: String, required: true, select: false },
+    expiresAt: { type: Date, default: undefined },
     scopes: [{ type: String, enum: require('./scopes.js').CLIENT_SCOPES }], environmentIds: [{ type: O, required: true }],
     operationFence: { type: Number, default: 0, min: 0 },
     revokedIdentityKeys: { type: [String], default: [] }, identityNotBefore: Date,
@@ -79,7 +80,8 @@ const linkSchema = new mongoose.Schema({
     publicSubject: { type: String, required: true }, publicDescription: { type: String, required: true },
     isPublic: { type: Boolean, required: true, default: true }, source: { type: String, enum: ['ITZI', 'MANUAL'], required: true },
     version: { type: Number, default: 1, required: true }, changedBy: O, revokedAt: { type: Date, default: null },
-    lastSelfClose: { type: selfCloseReceipt, default: undefined }
+    lastSelfClose: { type: selfCloseReceipt, default: undefined },
+    lastConnectionClose: { type: selfCloseReceipt, default: undefined }
 }, options);
 linkSchema.pre('validate', function () {
     if (this.source === 'ITZI' && !this.intakeRequestId) throw new Error('An ITZI link requires an intake');

@@ -13,6 +13,8 @@ const organizationSettingSchema = new mongoose.Schema({
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
 }, { collection: 'organizationSettings', timestamps: true, strict: 'throw', versionKey: false });
 
+require('../../../infrastructure/database/settingsKeyEncoding.js')(organizationSettingSchema, 'value');
+
 organizationSettingSchema.index(
     { scopeType: 1, scopeId: 1, namespace: 1 },
     { name: 'uniq_organization_setting_scope_namespace', unique: true }

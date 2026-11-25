@@ -1,7 +1,6 @@
 import RoomFieldCopyPicker from './RoomFieldCopyPicker.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import Icon from '../../components/common/Icon.jsx';
-import { USER_EMAIL_DOMAINS } from '../../features/users/services/userEmailDefaults.js';
 import { environmentOuError, environmentOuRequestMessage } from '../../features/rooms/services/environmentOu.js';
 
 const initialState = { name: '', description: '', ou: '' };
@@ -87,10 +86,6 @@ export const CreateItemFormPanel = ({
             setError(environmentOuError(form.ou));
             return;
         }
-        if (type === 'environment' && !form.defaultEmailDomain) {
-            setError('יש לבחור דומיין דואר ברירת מחדל לסביבה.');
-            return;
-        }
 
         if (type === 'room' && !roomParent) {
             setError('יש לבחור תת־סביבה מורשית ליצירת החדר.');
@@ -104,7 +99,7 @@ export const CreateItemFormPanel = ({
             const input = {
                 name,
                 description: form.description.trim(),
-                ...(type === 'environment' ? { ou: form.ou, emailSettings: { defaultEmailDomain: form.defaultEmailDomain } } : {}),
+                ...(type === 'environment' ? { ou: form.ou } : {}),
                 ...(type === 'room'
                     ? {
                         subEnvironmentId: roomParent.id, requestId: requestId.current, fieldCopies
@@ -176,12 +171,6 @@ export const CreateItemFormPanel = ({
                     <input data-testid="organization-create-ou" aria-label="OU של הסביבה" type="text" inputMode="numeric" dir="ltr"
                         required value={form.ou} onChange={(event) => setField('ou', event.target.value)} disabled={submitting}
                         placeholder="1–10 ספרות" className="inquiry-input-surface h-11 w-full rounded-xl px-3 text-[13px] font-bold outline-none focus:border-[var(--color-primary)]" />
-                </FieldLabel>}
-                {type === 'environment' && <FieldLabel label="דומיין דואר ברירת מחדל" required>
-                    <select aria-label="דומיין דואר ברירת מחדל" disabled={submitting} value={form.defaultEmailDomain || ''} onChange={(event) => setField('defaultEmailDomain', event.target.value)} className="inquiry-input-surface h-11 w-full rounded-xl px-3 text-[13px] font-bold">
-                        <option value="">בחרו דומיין</option>
-                        {USER_EMAIL_DOMAINS.map((domain) => <option key={domain.value} value={domain.value}>{domain.label}</option>)}
-                    </select>
                 </FieldLabel>}
                 <FieldLabel label="תיאור">
                     <textarea

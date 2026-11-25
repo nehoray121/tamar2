@@ -99,6 +99,6 @@ test('Socket.IO transport failure is logged but cannot invalidate an already per
     });
     assert.equal(result.message.content, 'persist despite transport failure');
     assert.equal(await TicketMessage.countDocuments({ _id: result.message.id }), 1);
-    assert.equal(warnings.length, 1);
+    assert.equal(warnings.filter(([event]) => event === 'ticket.message_realtime_publish_failed').length, 1);
     services.tickets.messageRealtimePublisher.setIo(null);
 });

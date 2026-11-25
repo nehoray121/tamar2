@@ -30,6 +30,7 @@ function renderer() {
         },
         useRef(value) { return React.useState(() => ({ current: value }))[0]; },
         useMemo(fn, deps) { const index = current.index++, old = current.hooks[index]; if (!old || !same(old.deps, deps)) current.hooks[index] = { deps, value: fn() }; return current.hooks[index].value; },
+        useCallback(fn, deps) { return React.useMemo(() => fn, deps); },
         useEffect(fn, deps) { const owner = current, index = owner.index++, old = owner.hooks[index]; if (!old || !same(old.deps, deps)) { const entry = { deps, cleanup: old?.cleanup }; owner.hooks[index] = entry; owner.effects.push(() => { entry.cleanup?.(); entry.cleanup = fn(); }); } }
     };
     const retire = instance => { instance.mounted = false; for (const hook of instance.hooks) hook?.cleanup?.(); };
@@ -94,33 +95,53 @@ function modules(overrides, ui) {
 async function formFixture(options = {}) {
     const ui = renderer(), calls = { created: [], errors: [], success: [], navigation: [], messages: [], assignment: [] };
     const draftStore = options.draftStore || new Map();
-    const room = { id: 'room-A', name: 'A', environmentId: 'env', subEnvironmentId: 'sub' }, otherRoom = { ...room, id: 'room-B', name: 'B' };
+    const room = { id: 'room-A', name: 'A', systemId: 'system', environmentId: 'env', subEnvironmentId: 'sub' }, otherRoom = { ...room, id: 'room-B', name: 'B' };
     const session = { currentUser: { id: 'user', displayName: 'Synthetic' }, selectedRoom: room, selectedEnvironment: { id: 'env' }, organizationHierarchy: { environments: [{ id: 'env' }], subEnvironments: [{ id: 'sub', environmentId: 'env' }], rooms: [room, otherRoom] }, memberships: [], capabilities: { globalAdministration: false }, navigate: page => calls.navigation.push(page) };
     let reservation = 0;
+    const loadSettings = options.settingsLoad || (async roomId => ({ settings: { fields: options.fieldsByRoom?.[roomId] || options.fields || [], general: { userAssignmentEnabled: options.assignmentEnabled !== false, incidentDescription: { required: false } } } }));
     const load = modules({
         'src/store/session.store.js': { useSessionStore: select => select(session) },
-        'src/features/settings/services/settingsRepository.js': { settingsRepository: { load: options.settingsLoad || (async roomId => ({ settings: { fields: options.fieldsByRoom?.[roomId] || options.fields || [], general: { userAssignmentEnabled: options.assignmentEnabled !== false, incidentDescription: { required: false } } } })) } },
-        'src/features/tickets/api/ticketsApi.js': { ticketsApi: { reserveNumber: async () => ({ data: { id: 'reservation-' + ++reservation, ticketNumber: 'NEW-' + reservation } }), list: async () => ({ data: { items: [] } }), create: async input => { calls.created.push(input); return options.create ? options.create(input) : { data: { id: 'created-A', ticketNumber: 'DONE-A' } }; } } },
+        'src/features/settings/services/settingsRepository.js': { settingsRepository: {
+            load: loadSettings, loadForTicketCreation: (_roomId, destinationId) => loadSettings(destinationId)
+        } },
+        'src/features/tickets/api/ticketsApi.js': { ticketsApi: {
+            getCreationTargets: async () => ({ data: session.organizationHierarchy }),
+            reserveNumber: async () => ({ data: { id: 'reservation-' + ++reservation, ticketNumber: 'NEW-' + reservation } }),
+            list: async () => ({ data: { items: [] } }),
+            create: async input => { calls.created.push(input); return options.create ? options.create(input) : { data: { id: 'created-A', ticketNumber: 'DONE-A' } }; }
+        } },
         'src/features/inquiries/services/inquiryDraftRepository.js': { buildInquiryDraftKey: values => JSON.stringify(values), inquiryDraftRepository: { load: async key => draftStore.get(key) || options.draft || null, saveSync: (key, payload) => draftStore.set(key, { payload: structuredClone(payload) }), clear: async key => draftStore.delete(key) } },
         'src/features/inquiries/services/draftAutosaver.js': { createDraftAutosaver: options.persistDrafts
             ? save => createDraftAutosaver(save, { setTimeout: () => 1, clearTimeout() {} })
             : () => ({ schedule() {}, discard() {}, flush() {} }) },
         'src/features/tickets/services/personalAssignmentService.js': { personalAssignmentService: { getAssignment: async id => { calls.assignment.push(id); return { assignedUsers: [] }; } } },
         'src/features/tickets/chat/api/ticketMessagesApi.js': { ticketMessagesApi: { createTicketMessage: async message => { calls.messages.push(message); } } },
+        'src/features/inquiries/services/customerContactService.js': { customerContactService: { rememberPhone: async () => ({ saved: true }) } },
         'src/features/notifications/notificationBus.js': { notifyError: value => calls.errors.push(value), notifySuccess: (...value) => calls.success.push(value) }
     }, ui);
     const { useInquiryForm } = load('src/features/inquiries/hooks/useInquiryForm.js'); ui.mount(useInquiryForm); await ui.settle();
     const fill = () => { for (const [key, value] of Object.entries({ personalId: '1234567', customerName: 'Synthetic', phone: '0500000000' })) ui.output.setField(key, value); ui.render(); };
-    return { ui, calls, fill, session, draftStore };
+    const chooseDestination = async (id) => {
+        ui.output.openDestination(); await ui.settle();
+        ui.output.destinationSelection.setRoomId(id); ui.render();
+        const change = ui.output.destinationSelection.confirm();
+        ui.render();
+        return change;
+    };
+    return { ui, calls, fill, session, draftStore, chooseDestination };
 }
 
-const ticket = (id, patch = {}) => ({ id, ticketId: id, ticketNumber: id, roomId: 'room', boardType: 'OPEN', version: 1, fieldValues: { customerId: '123', phone: '050', customerEmail: 'existing@example.test' }, capabilities: { canEdit: true, canWriteChat: true, canTransfer: true, canAcceptTransfer: true }, ...patch });
+const ticket = (id, patch = {}) => ({ id, ticketId: id, ticketNumber: id, roomId: 'room', boardType: 'OPEN', version: 1,
+    fieldValues: { customerId: '123', customerName: 'Synthetic customer',
+        phone: '050', customerEmail: 'existing@example.test' },
+    capabilities: { canEdit: true, canWriteChat: true, canTransfer: true, canAcceptTransfer: true }, ...patch });
 async function modalFixture(options = {}) {
     const ui = renderer(), calls = { history: [], get: [], update: [], transferred: [], updated: [], subscriptions: [], sla: [] };
     const api = {
         get: async (id, opts) => { calls.get.push({ id, opts }); return options.get ? options.get(id, opts) : { data: ticket(id) }; },
         history: async (...args) => { calls.history.push(args); return { data: { items: [] } }; },
-        getTransferTargets: async () => ({ data: { items: [{ id: 'dest', environment: { name: 'env' }, subEnvironment: { name: 'sub' }, name: 'room' }] } }),
+        getTransferTargets: async () => ({ data: { items: [{ id: 'dest', environment: { id: 'env' }, subEnvironment: { id: 'sub' }, name: 'room' }] } }),
+        getTransferTargetSettings: async (_id, roomId) => ({ data: { value: { roomId, fields: [] } } }),
         initiateTransfer: async (...args) => options.transfer ? options.transfer(...args) : { data: { transferId: 'transfer' } },
         acceptTransfer: async (...args) => options.accept ? options.accept(...args) : { data: { ticket: ticket('A') } },
         cancelTransfer: async () => ({ data: { ticket: ticket('A') } }),
@@ -142,8 +163,14 @@ async function modalFixture(options = {}) {
         'src/features/tickets/components/InquiryListRow.jsx': { InquiryUrgencyBadge: 'urgency', LightBlueIcon: props => props.children },
         'src/pages/TicketListPage/InquiryDetailReadView.jsx': { InquiryDetailCard: 'detail-card', InquiryDetailHeading: 'detail-heading' },
         'src/features/tickets/chat/components/TicketChatDrawer.jsx': stub('chat'),
-        'src/features/inquiries/layout/inquiryDetailLayout.js': options.realLayout ? undefined : { inquiryDetailLayout: () => ({ fields: [], sections: [] }) },
-        'src/features/inquiries/layout/InquiryFormCanvas.jsx': stub('canvas')
+        'src/features/tickets/components/PersonalAssignmentDrawer.jsx': stub('assignment'),
+        'src/features/inquiries/layout/inquiryDetailLayout.js': options.realLayout ? undefined : {
+            inquiryDetailFields: () => [],
+            inquiryDetailLayout: () => ({ fields: [], sections: [] })
+        },
+        'src/features/inquiries/layout/InquiryFormCanvas.jsx': stub('canvas'),
+        'src/features/inquiries/components/RoomFieldsCard.jsx': { DynamicField: 'dynamic-field' },
+        'src/features/inquiries/components/InquiryDestinationFields.jsx': stub('destination-fields')
     }, ui);
     const Component = load('src/pages/TicketListPage/TicketModal.jsx').default;
     let props = { ticket: ticket('A', { transferId: 'transfer-A' }), viewType: 'open', onClose() {}, onCloseInquiry() {}, onTransferred: value => calls.transferred.push(value), onUpdated: value => calls.updated.push(value) };
@@ -186,9 +213,10 @@ test('clear returns to Form, and a failed publication does not open assignment',
 test('late publication after changing room cannot replace the new draft or its explicit tab', async () => {
     const pending = deferred(), f = await formFixture({ create: () => pending.promise }); f.fill();
     const publication = f.ui.output.publishInquiry(); await Promise.resolve();
-    f.ui.output.setRoomId('room-B'); await f.ui.settle(); f.ui.output.openChat(); f.ui.render();
+    f.session.selectedRoom = f.session.organizationHierarchy.rooms[1];
+    await f.ui.settle(); f.ui.output.openChat(); f.ui.render();
     pending.resolve({ data: { id: 'old-ticket' } }); await publication; await f.ui.settle();
-    assert.equal(f.ui.output.roomId, 'room-B'); assert.equal(f.ui.output.ticketId, ''); assert.equal(f.ui.output.activeTab, 'chat'); assert.deepEqual(f.calls.success, []); f.ui.unmount();
+    assert.equal(f.ui.output.destination.room.id, 'room-B'); assert.equal(f.ui.output.ticketId, ''); assert.equal(f.ui.output.activeTab, 'chat'); assert.deepEqual(f.calls.success, []); f.ui.unmount();
 });
 
 test('detail identity change resets Info synchronously, same-ticket refresh preserves explicit Send, reopen resets', async () => {
@@ -207,6 +235,24 @@ test('all modal views omit Change History, keep historical-board permissions and
     for (const view of ['open', 'my_tasks', 'history', 'external', 'default']) assert.equal(getTicketModalTabs(view).some(tab => tab.id === 'history'), false);
     assert.equal(getTicketCapabilities('history').canReopen, true); assert.equal(getTicketCapabilities('history').canEdit, false);
     await f.calls.subscriptions.at(-1).onInvalidate(); await f.ui.settle(); assert.deepEqual(f.calls.history, []); f.ui.unmount();
+});
+
+test('existing inquiry assignment follows server permission, refreshes after saving and retires on inquiry change', async () => {
+    const f = await modalFixture({ get: id => Promise.resolve({ data: ticket(id, { capabilities: { canAssign: true } }) }) });
+    f.click('שיוך משתמשים'); f.ui.render();
+    const drawer = flatten(f.ui.output).find(node => node.type === 'assignment');
+    assert.equal(drawer.props.inquiryId, 'A');
+    await drawer.props.onSaved(); await f.ui.settle();
+    assert.equal(f.calls.updated.at(-1).id, 'A');
+    f.change({ ticket: ticket('B') }); await f.ui.settle();
+    assert.equal(flatten(f.ui.output).some(node => node.type === 'assignment'), false);
+    f.ui.unmount();
+
+    for (const options of [{}, { get: id => Promise.resolve({ data: ticket(id, { capabilities: { canAssign: true } }) }), layoutSettings: { general: { userAssignmentEnabled: false } } }]) {
+        const denied = await modalFixture(options);
+        assert.equal(flatten(denied.ui.output).some(node => node.type === 'button' && text(node) === 'שיוך משתמשים'), false);
+        denied.ui.unmount();
+    }
 });
 
 test('view changes reset default Info and preserve disabled assignment, chat and historical permissions', async () => {
@@ -241,13 +287,26 @@ test('late save and transfer resolution from retired inquiry do not update its p
     const pending = deferred(), f = await modalFixture({ update: () => pending.promise });
     f.click('עריכת פנייה'); const saving = f.click('שמור שינויים'); f.change({ ticket: ticket('B') }); await f.ui.settle();
     pending.resolve({ data: ticket('A') }); await saving; await f.ui.settle(); assert.deepEqual(f.calls.updated, []); f.ui.unmount();
-    const acceptance = deferred(), g = await modalFixture({ accept: () => acceptance.promise }); const accepting = g.click('קבלת פנייה');
-    g.change({ ticket: ticket('B') }); await g.ui.settle(); acceptance.resolve({ data: { ticket: ticket('A') } }); await accepting; await g.ui.settle(); assert.deepEqual(g.calls.updated, []); g.ui.unmount();
+    const acceptance = deferred();
+    const g = await modalFixture({
+        get: async id => ({ data: ticket(id, { activeTransferId: id === 'A' ? 'transfer-A' : null }) }),
+        accept: () => acceptance.promise
+    });
+    const accepting = g.click('קבלת פנייה');
+    g.change({ ticket: ticket('B') }); await g.ui.settle();
+    acceptance.resolve({ data: { ticket: ticket('A', { activeTransferId: null }), transfer: { id: 'transfer-A' } } });
+    await accepting; await g.ui.settle(); assert.deepEqual(g.calls.updated, []); g.ui.unmount();
 });
 
 test('transfer success only closes its live Send view; leaving that tab fences late completion', async () => {
     for (const leave of [false, true]) {
-        const pending = deferred(), f = await modalFixture({ transfer: () => pending.promise }); f.click('שליחת פנייה'); await f.ui.settle();
+        const pending = deferred(), f = await modalFixture({
+            transfer: () => pending.promise, get: async id => ({ data: ticket(id, { description: 'Synthetic inquiry', priority: 'LOW' }) })
+        }); f.click('שליחת פנייה'); await f.ui.settle();
+        const selection = () => flatten(f.ui.output).find(n => n.type === 'destination-fields').props.selection;
+        selection().setEnvironmentId('env'); f.ui.render();
+        selection().setSubEnvironmentId('sub'); f.ui.render();
+        selection().setRoomId('dest'); await f.ui.settle();
         const reason = flatten(f.ui.output).find(n => n.type === 'input' && n.props.placeholder === 'הסיבה להעברת הפנייה'); reason.props.onChange({ target: { value: 'synthetic reason' } }); f.ui.render();
         const controls = flatten(f.ui.output).filter(n => n.type === 'button' && text(n) === 'שליחת הפנייה'); const transfer = controls.at(-1).props.onClick();
         if (leave) { f.click('הפנייה הנוכחית'); await f.ui.settle(); }
@@ -255,22 +314,24 @@ test('transfer success only closes its live Send view; leaving that tab fences l
     }
 });
 
-test('current detail edits still validate email and save with its existing version and callback', async () => {
+test('current detail edit saves ordinary fields at the captured version without reintroducing retired customer email', async () => {
     const f = await modalFixture(); f.click('עריכת פנייה');
-    let canvas = flatten(f.ui.output).find(n => n.type === 'canvas');
-    canvas.props.onValueChange('customerEmail', 'invalid@@address'); f.ui.render(); await f.click('שמור שינויים'); await f.ui.settle();
-    assert.equal(f.calls.update.length, 0);
-    canvas = flatten(f.ui.output).find(n => n.type === 'canvas'); canvas.props.onValueChange('customerEmail', 'existing@example.test'); f.ui.render();
+    const canvas = flatten(f.ui.output).find(n => n.type === 'canvas');
+    canvas.props.onValueChange('phone', '0012345678'); f.ui.render();
     await f.click('שמור שינויים'); await f.ui.settle(); assert.equal(f.calls.update.length, 1); assert.equal(f.calls.update[0][0], 'A');
-    assert.equal(f.calls.update[0][1].fieldValues.customerEmail, 'existing@example.test'); assert.equal(f.calls.update[0][2], 1); assert.equal(f.calls.updated.length, 1); f.ui.unmount();
+    assert.equal(f.calls.update[0][1].fieldValues.phone, '0012345678');
+    assert.equal(Object.hasOwn(f.calls.update[0][1].fieldValues, 'customerEmail'), false);
+    assert.equal(f.calls.update[0][2], 1); assert.equal(f.calls.updated.length, 1); f.ui.unmount();
 });
 
-test('creation parser accepts absent customer email while existing-ticket email validation remains intact', () => {
+test('server accepts absent email and strips caller-supplied email so automatic recipient cannot be overridden', () => {
     const { parseCreateTicket } = require(path.join(root, '../tamar-server/src/modules/tickets/validation/ticketValidation.js'));
     const request = { body: { roomId: '111111111111111111111111', subject: 'Synthetic inquiry', description: 'Synthetic details', fieldValues: { customerId: '123', customerName: 'Synthetic' } } };
     let error; parseCreateTicket(request, {}, value => { error = value; }); assert.equal(error, undefined); assert.equal(Object.hasOwn(request.ticketInput.fieldValues, 'customerEmail'), false);
     const { sanitizeFieldValues } = require(path.join(root, '../tamar-server/src/modules/tickets/domain/fieldValues.js'));
-    assert.throws(() => sanitizeFieldValues({ customerEmail: 'bad@@email' }), { code: 'INVALID_CUSTOMER_EMAIL' }); assert.equal(sanitizeFieldValues({ customerEmail: 'existing@example.test' }).customerEmail, 'existing@example.test');
+    for (const customerEmail of ['bad@@email', 'existing@example.test']) {
+        assert.equal(Object.hasOwn(sanitizeFieldValues({ customerEmail }), 'customerEmail'), false);
+    }
 });
 
 test('QA3 default creation sends no unconfigured location, even from a legacy draft', async () => {
@@ -295,11 +356,11 @@ test('QA3 typed configured location retains its array payload and validation', a
     assert.equal(f.calls.created.length, 1); assert.deepEqual(f.calls.created[0].fieldValues.location, ['א', 'ב']); f.ui.unmount();
 });
 test('QA3 configured dependent location honors applicability and empty mappings', async () => {
-    const f = await formFixture({ fields: [{ id: 'zone', name: 'אזור', type: 'select', options: ['A','B'] }, { id: 'location', name: 'מיקום', type: 'select', required: true, parentId: 'zone', dependencyMap: { A: ['a1'], B: [] } }] }); f.fill();
+    const f = await formFixture({ fields: [{ id: 'zone', name: 'אזור', type: 'select', options: ['A','B'] }, { id: 'location', name: 'מיקום', type: 'select', options: ['a1'], required: true, parentId: 'zone', dependencyMap: { A: ['a1'], B: [] } }] }); f.fill();
     f.ui.output.setField('zone', 'A'); f.ui.render(); await f.ui.output.publishInquiry(); await f.ui.settle(); assert.equal(f.calls.created.length, 0);
     f.ui.output.setField('location', 'a1'); f.ui.render(); f.ui.output.setField('zone', 'B'); f.ui.render();
     await f.ui.output.publishInquiry(); await f.ui.settle(); assert.equal(f.calls.created.length, 1);
-    assert.equal(f.calls.created[0].fieldValues.location, ''); f.ui.unmount();
+    assert.equal(Object.hasOwn(f.calls.created[0].fieldValues, 'location'), false); f.ui.unmount();
 });
 
 test('manual New Inquiry renders all four existing optional IT-Zi definitions empty without changing required counts', async () => {
@@ -318,12 +379,12 @@ test('manual values use the existing managed IDs and survive scoped room draft s
     const a = managedFieldFixture('room-A'), b = managedFieldFixture('room-B');
     const f = await formFixture({ fieldsByRoom: { 'room-A': a, 'room-B': b }, persistDrafts: true });
     f.fill(); a.forEach((field, index) => f.ui.output.setField(field.id, `manual A ${index}`)); f.ui.render();
-    f.ui.output.setRoomId('room-B'); f.ui.render(); await f.ui.settle();
+    await f.chooseDestination('room-B'); await f.ui.settle();
     assert.deepEqual(f.ui.output.dynamicFields.map(field => field.id), b.map(field => field.id));
     assert(a.every(field => !Object.hasOwn(f.ui.output.fields, field.id)));
     assert(b.every(field => f.ui.output.fields[field.id] === ''));
     f.ui.output.setField(b[0].id, 'manual B'); f.ui.render();
-    f.ui.output.setRoomId('room-A'); f.ui.render(); await f.ui.settle();
+    await f.chooseDestination('room-A'); await f.ui.settle();
     a.forEach((field, index) => assert.equal(f.ui.output.fields[field.id], `manual A ${index}`));
     assert(b.every(field => !Object.hasOwn(f.ui.output.fields, field.id)));
     await f.ui.output.publishInquiry(); await f.ui.settle();
@@ -336,10 +397,12 @@ test('manual values use the existing managed IDs and survive scoped room draft s
 test('late managed settings from a retired room cannot replace the current room field definitions', async () => {
     const pending = deferred(), a = managedFieldFixture('room-A'), b = managedFieldFixture('room-B');
     const f = await formFixture({ settingsLoad: roomId => roomId === 'room-B' ? pending.promise : Promise.resolve({ settings: { fields: a, general: {} } }) });
-    f.ui.output.setRoomId('room-B'); f.ui.render(); await f.ui.settle();
-    assert.equal(f.ui.output.initialLoading, true, 'NewInquiryPage hides old controls while destination settings load');
-    f.ui.output.setRoomId('room-A'); f.ui.render(); await f.ui.settle();
-    pending.resolve({ settings: { fields: b, general: {} } }); await f.ui.settle();
+    const change = f.chooseDestination('room-B');
+    await f.ui.settle();
+    assert.equal(f.ui.output.targetBlocked, true);
+    assert.equal(f.ui.output.initialLoading, false);
+    await f.chooseDestination('room-A'); await f.ui.settle();
+    pending.resolve({ settings: { fields: b, general: {} } }); await change; await f.ui.settle();
     assert.deepEqual(f.ui.output.dynamicFields.map(field => field.id), a.map(field => field.id));
     assert(b.every(field => !Object.hasOwn(f.ui.output.fields, field.id))); f.ui.unmount();
 });

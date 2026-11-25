@@ -1,4 +1,11 @@
 const conflictCodes = new Set(['BOARD_STATE_VERSION_CONFLICT', 'BOARD_CATEGORY_VERSION_CONFLICT']);
+const identityMessages = new Map([
+    ['PERSONAL_NUMBER_REQUIRED', 'זיהוי המשתמש חסר. יש לפתוח מחדש את תמר ממסך הכניסה.'],
+    ['PERSONAL_NUMBER_INVALID', 'פרטי זיהוי המשתמש אינם תקינים. יש להתחבר מחדש לתמר.'],
+    ['PERSONAL_NUMBER_ASSERTION_MISMATCH', 'פרטי זיהוי המשתמש אינם תואמים להתחברות הנוכחית. יש להתחבר מחדש לתמר.']
+]);
+
+export const personalNumberErrorMessage = code => identityMessages.get(code);
 
 export class BoardApiError extends Error {
     constructor({ message, status = 0, code = 'BOARD_REQUEST_FAILED', requestId = null, fieldErrors = null } = {}) {
@@ -8,9 +15,10 @@ export class BoardApiError extends Error {
         this.code = code;
         this.requestId = requestId;
         this.fieldErrors = fieldErrors;
-        this.conflict = status === 409 || conflictCodes.has(code);
-        this.authorization = status === 401 || status === 403;
-        this.retryable = status === 0 || status >= 500 || code === 'API_INVALID_RESPONSE';
+        const identityFailure = identityMessages.has(code);
+        this.conflict = !identityFailure && (status === 409 || conflictCodes.has(code));
+        this.authorization = identityFailure || status === 401 || status === 403;
+        this.retryable = !identityFailure && (status === 0 || status >= 500 || code === 'API_INVALID_RESPONSE');
     }
 }
 
@@ -18,6 +26,7 @@ const safeMessages = Object.freeze({
     NOT_FOUND: 'נתיב השירות אינו זמין בשרת. יש לנסות שוב לאחר בדיקת חיבור השרת.',
     API_INVALID_RESPONSE: 'השרת החזיר תשובה לא תקינה. הנתונים לא נטענו; נסו שוב.',
     BOARD_NETWORK_ERROR: 'לא ניתן להתחבר לשרת. בדקו את החיבור ונסו שוב.',
+    BOARD_REQUEST_TIMEOUT: 'תם הזמן שהוקצב לבקשה. יש לבדוק אם הפעולה הושלמה לפני ניסיון נוסף.',
     ITZI_DISABLED: 'הקליטה החיצונית מ־IT‑Zi כבויה. ניהול יעד הקליטה זמין בנפרד.',
     ITZI_CONFIGURATION_FORBIDDEN: 'אין הרשאת מנהל־על לניהול אינטגרציית IT‑Zi בסביבה זו.',
     ITZI_REVIEW_FORBIDDEN: 'אין הרשאת ניהול לבדיקת בקשות IT‑Zi בחדר זה.',
@@ -45,6 +54,10 @@ const safeMessages = Object.freeze({
     ASSIGNMENT_RECOMMENDATION_DISABLED: 'המלצת השיוך אינה פעילה בחדר. ניתן לחזור לטיוטה או לפרסם ללא שיוך.',
     ASSIGNMENT_RECOMMENDATION_FORBIDDEN: 'אין הרשאת ניהול ושיוך בחדר זה.',
     TICKET_CREATION_RETRY_MISMATCH: 'מזהה הפרסום שייך לתוכן קודם. בדקו את הפנייה הקודמת לפני פרסום חדש.',
+    TICKET_NUMBER_RESERVATION_INVALID: 'מספר הפנייה הקודם אינו זמין. לאחר קבלת מספר חדש אפשר ללחוץ שוב על פרסום.',
+    SETTINGS_VERSION_CONFLICT: 'הגדרות החדר השתנו בינתיים. יש לבדוק את הגרסה העדכנית לפני שמירה נוספת.',
+    INVALID_INQUIRY_DETAIL_LAYOUT: 'תצורת הפנייה אינה תקינה. יש לבדוק את השדות והקבוצות לפני שמירה נוספת.',
+    VERSION_CONFLICT: 'הפנייה השתנתה בינתיים. יש לבדוק את הגרסה העדכנית לפני שמירה נוספת.',
     BOARD_STATE_VERSION_CONFLICT: 'הפנייה עודכנה בינתיים על ידי משתמש אחר. הנתונים רועננו וניתן לנסות שוב.',
     BOARD_CATEGORY_VERSION_CONFLICT: 'הקטגוריה עודכנה בינתיים על ידי משתמש אחר. הנתונים רועננו וניתן לנסות שוב.',
     PRECONDITION_REQUIRED: 'גרסת הפריט חסרה. הנתונים ירועננו לפני ניסיון נוסף.',
@@ -59,16 +72,23 @@ const safeMessages = Object.freeze({
     AUTH_TOKEN_UNAVAILABLE: 'לא נמצא Access Token ארגוני פעיל. יש להתחבר מחדש למערכת.'
 });
 
-export const toBoardApiError = ({ response, body, cause } = {}) => {
+export const toBoardApiError = ({ response, body, cause, path } = {}) => {
     if (cause instanceof BoardApiError) return cause;
     const error = body?.error || {};
-    const code = error.code || (response ? 'BOARD_REQUEST_FAILED' : 'BOARD_NETWORK_ERROR');
-    const message = safeMessages[code]
+    const timedOut = cause?.name === 'TimeoutError' || cause?.code === 'ETIMEDOUT';
+    const code = error.code || (response ? 'BOARD_REQUEST_FAILED' : timedOut ? 'BOARD_REQUEST_TIMEOUT' : 'BOARD_NETWORK_ERROR');
+    const boardRequest = path === undefined || /^\/api\/rooms\/[^/]+\/boards(?:\/|\?|$)/u.test(path);
+    const message = personalNumberErrorMessage(code) || safeMessages[code]
         || (response?.status === 401 ? 'ההתחברות אינה תקפה. יש להתחבר מחדש.'
             : response?.status === 403 ? 'אין הרשאה לבצע את הפעולה.'
             : response?.status === 404 ? 'הפריט המבוקש אינו זמין.'
+            : response?.status === 400 ? 'הנתונים שנשלחו אינם תקינים. יש לבדוק את השדות ולנסות שוב.'
+            : response?.status === 408 ? safeMessages.BOARD_REQUEST_TIMEOUT
+            : response?.status === 409 ? 'הנתונים השתנו או שנוצרה התנגשות. יש לבדוק את המצב העדכני לפני ניסיון נוסף.'
             : response?.status === 429 ? 'נשלחו בקשות רבות מדי. יש להמתין ולנסות שוב.'
-            : response?.status >= 500 ? 'שירות הלוחות אינו זמין כרגע. נסו שוב.' : 'לא ניתן להשלים את הפעולה בלוח.');
+            : response?.status === 500 ? 'אירעה תקלה פנימית בשרת. יש לנסות שוב לאחר בדיקת מצב הפעולה.'
+            : response?.status >= 500 ? (boardRequest ? 'שירות הלוחות אינו זמין כרגע. נסו שוב.' : 'השירות אינו זמין כרגע. נסו שוב.')
+            : boardRequest ? 'לא ניתן להשלים את הפעולה בלוח.' : 'לא ניתן להשלים את הפעולה.');
     return new BoardApiError({
         message,
         status: response?.status || 0,

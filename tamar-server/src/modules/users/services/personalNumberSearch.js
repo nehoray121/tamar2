@@ -9,7 +9,8 @@ const leadingLetters = Object.freeze({
 function normalizePersonalNumberSearch(value) {
     if (typeof value !== 'string') throw new TypeError('Personal-number search must be a string');
     const normalized = value.normalize('NFKC').trim();
-    if (!/^(?:[0-9]+|[A-Za-z\u05D0-\u05EA][0-9]+)$/u.test(normalized)) return normalized;
+    if (!/^(?:[A-Za-z0-9]+|[\u05D0-\u05EA][0-9]+)$/u.test(normalized)
+        || !/[0-9]/.test(normalized)) return normalized;
     const text = normalized.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
     return (leadingLetters[text[0]] || text[0] || '') + text.slice(1);
 }

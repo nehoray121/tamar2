@@ -292,7 +292,7 @@ test('independent QA: management creation, exact search and profile update expos
 
 test('independent QA: invalid format gives field validation and failed membership creation rolls back the account', async () => {
     const graph = await graphWithAdmin();
-    for (const value of [1234567, `a${synthetic(31)}`, '12345678', ` ${synthetic(32)} `]) {
+    for (const value of [1234567, '', '   ', null, ['00123456789']]) {
         const invalid = await request('/api/users', { token: graph.admin.token, method: 'POST', body: createInput(graph, value) });
         assert.equal(invalid.status, 422);
         assert.equal(invalid.body.error.code, 'USER_PERSONAL_NUMBER_INVALID');

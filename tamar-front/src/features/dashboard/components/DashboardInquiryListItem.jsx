@@ -61,6 +61,7 @@ const DashboardInquiryListItem = ({
                     </span>
                 </div>
 
+                <p>{isOpen ? 'נפתחה על ידי' : 'נסגרה על ידי'}: {(isOpen ? item.requester : item.closedByName) || 'פרטי המבצע לא נשמרו'}</p>
                 <p>
                     {item.description || 'אין תיאור נוסף לפנייה זו.'}
                 </p>

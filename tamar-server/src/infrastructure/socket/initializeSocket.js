@@ -137,15 +137,23 @@ const initializeSocket = ({ httpServer, config, logger, services }) => {
     io.operationsAuthorizationRevision = () => socketAuthorization.revision;
 
     if (services?.auth) {
+        services.auth.authenticatedIdentityService.onSessionRevoked = key => {
+            if (!key) return;
+            for (const socket of io.sockets.sockets.values()) {
+                if (socket.data.auth?.sessionRevocationKey === key) socket.disconnect(true);
+            }
+        };
         io.use(async (socket, next) => {
             try {
-                const token = services.auth.accessTokenVerifier
-                    .extractFromSocket(socket);
-                const { claims } = await services.auth.accessTokenVerifier
-                    .verify(token);
-                const auth = services.auth.claimsMapper.mapVerifiedClaims(
-                    claims
-                );
+                let auth;
+                if (services.auth.personalNumberIdentityService) {
+                    auth = services.auth.personalNumberIdentityService.fromSocket(socket);
+                } else {
+                    if (!services.auth.accessTokenVerifier || !services.auth.claimsMapper) throw new Error('No verified identity provider');
+                    const token = services.auth.accessTokenVerifier.extractFromSocket(socket);
+                    const { claims } = await services.auth.accessTokenVerifier.verify(token);
+                    auth = services.auth.claimsMapper.mapVerifiedClaims(claims, token);
+                }
                 const user = await services.auth.authenticatedIdentityService
                     .resolveUser(auth);
 
@@ -168,15 +176,18 @@ const initializeSocket = ({ httpServer, config, logger, services }) => {
                     );
                 }
 
-                scheduleTokenExpiry(
-                    socket,
-                    auth.tokenExpiresAt,
-                    config.auth.clockToleranceSeconds
-                );
+                // Recheck current DB activity; signed mode also checks a logout
+                // committed while this handshake joined rooms.
+                const currentUser = await services.auth.authenticatedIdentityService.resolveUser(auth);
+                if (user && (!currentUser?.isActive || String(currentUser._id) !== String(user._id))) throw new Error('disabled');
+                if (!services.auth.personalNumberIdentityService) {
+                    scheduleTokenExpiry(socket, auth.tokenExpiresAt, config.auth.clockToleranceSeconds);
+                }
                 next();
             } catch (error) {
-                logger.warn('socket.authentication_failed', {
+                logger.warn(services.auth.personalNumberIdentityService ? 'socket.identification_failed' : 'socket.authentication_failed', {
                     socketId: socket.id,
+                    identityAssurance: services.auth.personalNumberIdentityService ? 'client-asserted' : undefined,
                     reason: error.safeReason || error.code || 'invalid'
                 });
                 next(new Error('AUTHENTICATION_REQUIRED'));

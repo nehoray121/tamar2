@@ -38,14 +38,14 @@ async function switchRoom(room) {
     await expect(target).toBeVisible(); await target.getByTestId('organization-entity-open').click(); await expect(page.locator('.dashboard-page-v4b')).toBeVisible();
 }
 async function main() {
-    env = await startAcceptanceBrowser({ report }); ({ runtime, fixture } = env); ({ page } = await env.createPage());
+    env = await startAcceptanceBrowser({ report, loginMode: 'LOCAL' }); ({ runtime, fixture } = env); ({ page } = await env.createPage());
     await step('S01 dynamic text field creation is explicit, saves through versioned HTTP, persists on reload and appears on New Inquiry', async () => {
         await settings(); const before = await read(); await page.locator('[data-template-type="text"]').click();
         await editor().getByRole('textbox', { name: 'שם השדה', exact: true }).fill(name);
         await editor().getByRole('textbox', { name: 'טקסט מנחה', exact: true }).fill('ערך בדיקה נשמר בחדר א בלבד');
         expect((await read()).version).toBe(before.version); await screenshot('dynamic-field-unsaved'); await commit();
         const after = await read(); field = after.value.fields.find(item => item.name === name); expect(field).toBeTruthy(); expect(field.required).toBe(false); expect(after.version).toBe(before.version + 1);
-        await page.reload(); await expect(page.locator('.dashboard-page-v4b')).toBeVisible(); await settings(); await select(name); await expect(editor().getByRole('textbox', { name: 'טקסט מנחה', exact: true })).toHaveValue('ערך בדיקה נשמר בחדר א בלבד');
+        await page.reload(); await expect(page.locator('[data-template-type="text"]')).toBeVisible(); await select(name); await expect(editor().getByRole('textbox', { name: 'טקסט מנחה', exact: true })).toHaveValue('ערך בדיקה נשמר בחדר א בלבד');
         await navigate(page, 'new'); await expect(page.getByRole('textbox', { name, exact: true })).toBeVisible(); save('created-field-roundtrip', { beforeVersion: before.version, afterVersion: after.version, field });
     });
     await step('S02 dirty editor guard supports keep editing and discard; cancelled creation issues no settings mutation', async () => {
@@ -93,12 +93,94 @@ async function main() {
             await page.locator(`[data-template-type="${type}"]`).click(); await editor().getByRole('textbox', { name: 'שם השדה', exact: true }).fill(fieldName);
             if (required) await editor().getByRole('checkbox', { name: 'שדה חובה', exact: true }).check();
         }
-        await create('select', 'סוג בדיקה ראשי', true); await commit();
-        const parent = (await read()).value.fields.find(item => item.name === 'סוג בדיקה ראשי');
-        await create('select', 'סוג בדיקה משני', true); await editor().getByRole('radio', { name: 'תלוי בשדה אחר', exact: true }).check();
-        await editor().getByRole('combobox', { name: 'שדה אב', exact: true }).selectOption(parent.id);
-        await editor().getByRole('group', { name: 'אפשרויות למיפוי', exact: true }).getByRole('checkbox', { name: 'אפשרות 1', exact: true }).check(); await commit();
-        const child = (await read()).value.fields.find(item => item.name === 'סוג בדיקה משני'); expect(child.parentId).toBe(parent.id); expect(child.dependencyMap['אפשרות 1']).toEqual(['אפשרות 1']);
+        async function setOptions(options) {
+            const toggle = editor().getByRole('button', { name: /^אפשרויות בחירה/ });
+            await toggle.click();
+            for (const [index, option] of options.entries()) {
+                if (index < 2) {
+                    await editor().getByRole('button', { name: 'עריכת האפשרות אפשרות ' + (index + 1), exact: true }).press('F2');
+                    await editor().getByLabel('שם האפשרות', { exact: true }).fill(option);
+                    await editor().getByLabel('שם האפשרות', { exact: true }).press('Enter');
+                } else {
+                    await editor().getByLabel('אפשרות חדשה', { exact: true }).fill(option);
+                    await editor().getByLabel('אפשרות חדשה', { exact: true }).press('Enter');
+                }
+            }
+            await toggle.click();
+        }
+        const options = ['מחשב לא נדלק', 'תקלה במסך', 'אין חיבור', 'חיבור איטי', 'מדפסת תקועה', 'אין טונר',
+            'תקלה חוזרת בעת התחברות לתחנת העבודה לאחר עדכון מערכת ההפעלה'];
+        await create('select', 'תחום הפנייה', true); await setOptions(['מחשבים', 'רשת', 'מדפסות']); await commit();
+        const parent = (await read()).value.fields.find(item => item.name === 'תחום הפנייה');
+        await create('select', 'סוג התקלה', true); await setOptions(options);
+        await editor().getByRole('radio', { name: 'אפשרויות לפי שדה אחר' }).check();
+        await editor().getByRole('combobox', { name: /לפי איזה שדה/ }).selectOption(parent.id);
+        const rule = value => editor().locator('.tfd-rule').filter({ has: page.getByRole('button', { name: new RegExp('בוחרים ״' + value + '״') }) });
+        const toggle = value => rule(value).getByRole('button');
+        const check = (value, label) => rule(value).getByRole('checkbox', { name: label, exact: true });
+        const preview = label => editor().locator('.tfd-preview').getByRole('combobox', { name: label, exact: true });
+        await expect(preview('סוג התקלה')).toBeDisabled();
+        await toggle('מחשבים').press('Enter');
+        await check('מחשבים', options[0]).check();
+        await rule('מחשבים').getByRole('searchbox').fill('מסך'); await check('מחשבים', options[1]).press('Space');
+        await toggle('מחשבים').click();
+        await expect(toggle('מחשבים')).toContainText('2 מתוך 7 נבחרו');
+        await expect(rule('מחשבים').locator('.tfd-chips > span')).toHaveText(options.slice(0, 2));
+        await toggle('רשת').click(); await check('רשת', options[2]).check(); await check('רשת', options[2]).uncheck(); await toggle('רשת').click();
+        await expect(toggle('רשת')).toContainText('ללא אפשרויות');
+        await expect(toggle('מדפסות')).toContainText('טרם הוגדר');
+        await expect(editor().locator('.tfd-progress')).toHaveText('2 מתוך 3 כללים הוגדרו');
+        await editor().getByRole('radio', { name: 'אפשרויות קבועות' }).check();
+        await expect(editor().locator('.tfd-rule')).toHaveCount(0);
+        await editor().getByRole('radio', { name: 'אפשרויות לפי שדה אחר' }).check();
+        await expect(rule('מחשבים').locator('.tfd-chips > span')).toHaveText(options.slice(0, 2));
+        await preview(parent.name).selectOption('מחשבים');
+        await expect(preview('סוג התקלה').locator('option').nth(1)).toHaveText(options[0]);
+        await preview('סוג התקלה').selectOption(options[1]); await preview(parent.name).selectOption('מדפסות');
+        await expect(preview('סוג התקלה')).toBeDisabled(); await expect(preview('סוג התקלה')).toHaveValue('');
+        await preview(parent.name).selectOption('מחשבים');
+        await page.setViewportSize({ width: 1680, height: 1100 });
+        await page.getByRole('button', { name: 'מעבר למצב כהה', exact: true }).click();
+        await editor().locator('.tfe-body').evaluate(el => { el.scrollTop = 0; });
+        await screenshot('dependency-editor-dark');
+        await editor().locator('.tfd-preview').scrollIntoViewIfNeeded(); await screenshot('dependency-preview-dark');
+        await toggle('מחשבים').click(); await rule('מחשבים').getByRole('searchbox').fill('');
+        await expect(check('מחשבים', options[0])).toBeChecked(); await expect(check('מחשבים', options[1])).toBeChecked();
+        await page.getByRole('button', { name: 'מעבר למצב בהיר', exact: true }).click();
+        await rule('מחשבים').scrollIntoViewIfNeeded(); await screenshot('dependency-rule-light');
+        const fieldName = editor().getByRole('textbox', { name: 'שם השדה', exact: true });
+        await fieldName.fill('סוג התקלה המדווחת על ידי המשתמש בתחנת העבודה לאחר ההתחברות למערכת');
+        await check('מחשבים', options.at(-1)).check();
+        const layouts = [];
+        for (const width of [1680, 1280, 1220, 1200, 420]) {
+            await page.setViewportSize({ width, height: 900 });
+            const geometry = await editor().evaluate(el => {
+                const modes = [...el.querySelectorAll('.tfd-mode')].map(node => node.getBoundingClientRect());
+                return { stacked: modes[0].top !== modes[1].top, editorWidth: el.clientWidth, viewportWidth: innerWidth,
+                    overflow: [document.documentElement, ...el.querySelectorAll('.tfe-body,.tfd-editor,.tfd-panel,.tfd-rule,.tfd-checkboxes label')].some(node => node.scrollWidth > node.clientWidth + 1) };
+            });
+            expect(geometry.overflow).toBe(false);
+            if (width === 1680) expect(geometry.stacked).toBe(false);
+            if (width === 420) expect(geometry.stacked).toBe(true);
+            layouts.push(geometry);
+        }
+        expect(layouts.some(layout => layout.viewportWidth >= 1200 && layout.stacked)).toBe(true);
+        save('dependency-editor-widths', layouts);
+        await fieldName.fill('סוג התקלה'); await check('מחשבים', options.at(-1)).uncheck();
+        await editor().locator('.tfd-modes').scrollIntoViewIfNeeded(); await screenshot('dependency-narrow-light');
+        await page.setViewportSize({ width: 1440, height: 1000 });
+        expect((await read()).value.fields.some(item => item.name === 'סוג התקלה')).toBe(false);
+        await commit();
+        const child = (await read()).value.fields.find(item => item.name === 'סוג התקלה');
+        expect(child.parentId).toBe(parent.id); expect(child.options).toEqual(options); expect(child.required).toBe(true);
+        expect(child.dependencyMap).toEqual({ 'מחשבים': options.slice(0, 2), 'רשת': [], 'מדפסות': [] });
+        await page.reload(); await expect(page.locator('[data-template-type="text"]')).toBeVisible(); await select(child.name);
+        await expect(toggle('מדפסות')).toContainText('ללא אפשרויות');
+        await toggle('מחשבים').click(); await check('מחשבים', options[1]).uncheck();
+        await preview(parent.name).selectOption('מחשבים');
+        const previewOptions = await preview(child.name).locator('option').evaluateAll(nodes => nodes.map(node => node.textContent));
+        await commit();
+        expect((await read()).value.fields.find(item => item.id === child.id).dependencyMap['מחשבים']).toEqual([options[0]]);
         await create('date', 'תאריך בדיקה חובה', true); await commit(); const date = (await read()).value.fields.find(item => item.name === 'תאריך בדיקה חובה');
         await navigate(page, 'new'); await expect(page.getByRole('button', { name: /העתקת מספר פנייה/ })).toBeEnabled();
         await page.getByRole('textbox', { name: 'מספר אישי של הלקוח', exact: true }).fill('0012345'); await page.getByRole('textbox', { name: 'שם הלקוח', exact: true }).fill('לקוח שדות תלויים');
@@ -109,11 +191,14 @@ async function main() {
         expect(report.apiResponses.filter(item => item.path === '/api/tickets' && item.method === 'POST').length).toBe(before);
         await page.getByLabel(date.name, { exact: true }).fill('2026-11-01');
         async function choose(control, value) { if (await control.evaluate(node => node.tagName) === 'SELECT') await control.selectOption(value); else { await control.click(); await page.getByRole('option', { name: value, exact: true }).click(); } }
-        await choose(parentControl, 'אפשרות 1'); await expect(childControl).toBeEnabled(); await choose(childControl, 'אפשרות 1'); await choose(parentControl, 'אפשרות 2'); await expect(childControl).toBeDisabled();
+        await choose(parentControl, 'מחשבים'); await expect(childControl).toBeEnabled();
+        await childControl.click(); await expect(page.getByRole('listbox').getByRole('option').locator('span:first-child')).toHaveText(previewOptions);
+        await page.getByRole('option', { name: options[0], exact: true }).click();
+        await choose(parentControl, 'רשת'); await expect(childControl).toBeDisabled();
         await screenshot('required-date-and-dependent-selects');
         const published = page.waitForResponse(response => new URL(response.url()).pathname === '/api/tickets' && response.request().method() === 'POST'); await page.getByRole('button', { name: 'פרסם פנייה', exact: true }).click();
         const response = await published; expect(response.status()).toBe(201); const created = (await response.json()).data;
-        expect(created.fieldValues[parent.id]).toBe('אפשרות 2'); expect(created.fieldValues[date.id]).toBe('2026-11-01'); expect(created.fieldValues[child.id] || '').toBe(''); expect(created.fieldValues[field.id] || '').toBe('');
+        expect(created.fieldValues[parent.id]).toBe('רשת'); expect(created.fieldValues[date.id]).toBe('2026-11-01'); expect(created.fieldValues[child.id] || '').toBe(''); expect(created.fieldValues[field.id] || '').toBe('');
         save('dynamic-typed-dependent-proof', { fields: { parent, child, date }, request: response.request().postDataJSON(), created });
     });
     report.pass = report.tests.filter(test => test.status === 'PASS').length; report.fail = report.tests.filter(test => test.status === 'FAIL').length; report.complete = true;

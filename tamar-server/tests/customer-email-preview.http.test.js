@@ -3,13 +3,13 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createFixture } = require('../../e2e/customer-email-design/api-fixture.cjs');
 const { createCustomerEmailPreview } = require('../src/modules/customerNotifications/customerEmailPreview.js');
-const SmtpTransport = require('../src/modules/customerNotifications/SmtpTransport.js');
+const CustomerNotificationWorker = require('../src/modules/customerNotifications/CustomerNotificationWorker.js');
 const CustomerNotificationService = require('../src/modules/customerNotifications/CustomerNotificationService.js');
 const mongoose = require('mongoose');
 
-test('real HTTP/JWT/settings authorization: synthetic exact rendering; no writes, SMTP, outbox or customer reads', async t => {
+test('real HTTP/JWT/settings authorization renders a synthetic preview without sending mail or writing records', async t => {
     const f = await createFixture(); t.after(() => f.close());
-    t.mock.method(SmtpTransport.prototype, 'send', () => { f.counts.smtp++; throw Error('SMTP forbidden'); });
+    t.mock.method(CustomerNotificationWorker.prototype, 'dispatch', () => { f.counts.smtp++; throw Error('Delivery forbidden'); });
     t.mock.method(CustomerNotificationService.prototype, 'enqueue', () => { f.counts.jobs++; throw Error('Outbox forbidden'); });
     t.mock.method(mongoose.Query.prototype, 'exec', () => { throw Error('Mongo query forbidden'); });
     t.mock.method(mongoose.Model, 'create', () => { f.counts.writes++; throw Error('Mongo create forbidden'); });

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tamar UI Design"
+  short_description: "Polish and verify the Tamar interface"
+  default_prompt: "Use $tamar-ui-design to polish or audit the Tamar interface and verify it in Playwright."

@@ -33,7 +33,9 @@ function assertTransport(events){let error;try{expect(events.evidenceId).toBeTru
 async function assertInventory(page,variant='standard'){
  const root=page.locator('.inquiry-workspace');
  for(const label of ['מספר אישי של הלקוח','שם הלקוח','טלפון ליצירת קשר'])await expect(root.getByLabel(label,{exact:true})).toHaveCount(1);
- for(const label of ['סביבה','תת-סביבה','חדר'])await expect(root.getByRole('combobox',{name:label,exact:true})).toHaveCount(1);
+ for(const label of ['סביבה','תת-סביבה','חדר'])await expect(root.getByRole('combobox',{name:label,exact:true})).toHaveCount(0);
+ await expect(root.getByRole('button',{name:'שליחת פנייה לחדר אחר',exact:true})).toBeVisible();
+ await expect(root.getByText('הפנייה עוברת לחדר הנוכחי',{exact:true})).toBeVisible();
  await expect(root.locator('.system-fields-card select')).toHaveCount(1);await expect(root.locator('.system-fields-card__description textarea')).toHaveCount(1);
  await expect(root.getByPlaceholder('הכנס/י אופן טיפול',{exact:true})).toHaveCount(1);
  // These fixtures do not configure Location. The removed fixed input must stay absent.

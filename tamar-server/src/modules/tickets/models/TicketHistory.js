@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const AppError = require('../../../shared/errors/AppError.js');
 const { TICKET_HISTORY_EVENT_VALUES } = require('../domain/constants.js');
-const { externalActorSchema, EXTERNAL_REQUESTER_ROLE, EXTERNAL_PROFESSIONAL_ROLE, externalActorRole, externalActorSource } = require('../domain/ticketClosureActor.js');
+const { externalActorSchema, EXTERNAL_REQUESTER_ROLE, EXTERNAL_PROFESSIONAL_ROLE, EXTERNAL_CONNECTION_ROLE, externalActorRole, externalActorSource } = require('../domain/ticketClosureActor.js');
 
 const objectId = mongoose.Schema.Types.ObjectId;
 const ticketHistorySchema = new mongoose.Schema({
@@ -13,6 +13,7 @@ const ticketHistorySchema = new mongoose.Schema({
     roomId: { type: objectId, required: true, immutable: true },
     eventType: { type: String, enum: TICKET_HISTORY_EVENT_VALUES, required: true, immutable: true },
     actorUserId: { type: objectId, ref: 'User', required: function () { return !this.externalActor; }, immutable: true },
+    actorDisplayName: { type: String, immutable: true },
     externalActor: { type: externalActorSchema, immutable: true },
     actorRoleContext: { type: String, required: true, maxlength: 64, immutable: true },
     versionBefore: { type: Number, required: true, min: 0, immutable: true },
@@ -27,7 +28,7 @@ ticketHistorySchema.pre('validate', function validateHistoryActor() {
         || this.actorRoleContext !== externalActorRole(this.externalActor) || this.metadata?.source !== externalActorSource(this.externalActor))) {
         throw new Error('External requester attribution is valid only for requester closure history');
     }
-    if (!this.externalActor && [EXTERNAL_REQUESTER_ROLE, EXTERNAL_PROFESSIONAL_ROLE].includes(this.actorRoleContext)) {
+    if (!this.externalActor && [EXTERNAL_REQUESTER_ROLE, EXTERNAL_PROFESSIONAL_ROLE, EXTERNAL_CONNECTION_ROLE].includes(this.actorRoleContext)) {
         throw new Error('External requester history requires a verified identity binding');
     }
 });
@@ -40,6 +41,7 @@ for (const hook of ['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 
 ticketHistorySchema.index({ ticketId: 1, createdAt: 1 }, { name: 'ticket_history_chronology' });
 ticketHistorySchema.index({ ticketId: 1, versionAfter: 1 }, { name: 'ticket_history_version' });
 ticketHistorySchema.index({ actorUserId: 1, createdAt: -1 }, { name: 'ticket_history_actor' });
+ticketHistorySchema.index({ actorUserId: 1, eventType: 1, createdAt: -1 }, { name: 'ticket_history_actor_action_time' });
 ticketHistorySchema.index({ eventType: 1, createdAt: -1 }, { name: 'ticket_history_event' });
 
 const TicketHistory = require('../../../infrastructure/database/modelFactory.js').registerModel('TicketHistory', ticketHistorySchema, {"database":"environment","collection":"events","recordKind":"TICKET_HISTORY","route":"ticket"});

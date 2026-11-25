@@ -28,7 +28,7 @@ async function request(route, { token = a.token, method = 'GET', body, version }
     return { status: response.status, body: await response.json() };
 }
 async function create(email, graph = a) {
-    const r = await request('/api/tickets', { token: graph.token, method: 'POST', body: { roomId: String(graph.room._id), subject: 'בדיקת אי ודאות', description: 'PRIVATE_REVIEW_DESCRIPTION', priority: 'MEDIUM', clientRequestId: randomUUID(), fieldValues: { customerId: '00012345', phone: '0501234567', customerName: 'לקוח סינתטי', customerEmail: email } } });
+    const r = await request('/api/tickets', { token: graph.token, method: 'POST', body: { roomId: String(graph.room._id), subject: 'בדיקת אי ודאות', description: 'PRIVATE_REVIEW_DESCRIPTION', priority: 'MEDIUM', clientRequestId: randomUUID(), fieldValues: { customerId: require('node:crypto').createHash('sha256').update(email).digest('hex').slice(0, 10), phone: '0501234567', customerName: 'לקוח סינתטי', customerEmail: email } } });
     assert.equal(r.status, 201, JSON.stringify(r)); assert.equal(r.body.data.status, 'OPEN'); return r.body.data;
 }
 async function close(ticket, graph = a) {
@@ -53,7 +53,7 @@ async function graph(system, suffix) {
 }
 before(async () => {
     await initializeAuthKeys(); await connectTestDatabase(); await clearTestCollections(); capture = await reviewCapture();
-    config = createTestConfig(); config.customerEmail = readCustomerEmailConfig({ NODE_ENV: 'test', CUSTOMER_EMAIL_MODE: 'capture', SMTP_HOST: '127.0.0.1', SMTP_PORT: String(capture.port), SMTP_TLS_MODE: 'plain', SMTP_FROM: 'notifications@example.test', CUSTOMER_EMAIL_POLL_MS: '250', CUSTOMER_EMAIL_MAX_ATTEMPTS: '2', CUSTOMER_EMAIL_RETRY_BASE_MS: '250', SMTP_CONNECTION_TIMEOUT_MS: '500', SMTP_GREETING_TIMEOUT_MS: '500', SMTP_SOCKET_TIMEOUT_MS: '2000', SMTP_DELIVERY_TIMEOUT_MS: '1000', CUSTOMER_EMAIL_LEASE_MS: '2000' });
+    config = createTestConfig(); config.customerEmail = readCustomerEmailConfig({ NODE_ENV: 'test', TAMAR_EMAIL_DOMAIN: '@example.test', CUSTOMER_EMAIL_MODE: 'capture', SMTP_HOST: '127.0.0.1', SMTP_PORT: String(capture.port), SMTP_TLS_MODE: 'plain', SMTP_FROM: 'notifications@example.test', CUSTOMER_EMAIL_POLL_MS: '250', CUSTOMER_EMAIL_MAX_ATTEMPTS: '2', CUSTOMER_EMAIL_RETRY_BASE_MS: '250', SMTP_CONNECTION_TIMEOUT_MS: '500', SMTP_GREETING_TIMEOUT_MS: '500', SMTP_SOCKET_TIMEOUT_MS: '2000', SMTP_DELIVERY_TIMEOUT_MS: '1000', CUSTOMER_EMAIL_LEASE_MS: '2000' });
     assert.equal(config.customerEmail.host, '127.0.0.1'); assert.equal(config.customerEmail.mode, 'capture');
     services = createServices({ config, logger }); services.auth.accessTokenVerifier = createVerifier(config.auth);
     const system = await services.organization.managementService.createSystem({ key: 'REVIEWQA', name: 'מערכת סקירה מבודדת' });

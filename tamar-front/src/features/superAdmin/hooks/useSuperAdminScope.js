@@ -1,73 +1,32 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { DEFAULT_SUPER_ADMIN_TAB, SUPER_ADMIN_TABS } from '../constants.js';
+import { runSettingsGuardedTransition } from '../../settings/services/settingsNavigationGuard.js';
 
-const tabIds = new Set(SUPER_ADMIN_TABS.map((tab) => tab.id));
+const tabIds = new Set(SUPER_ADMIN_TABS.map(tab => tab.id));
 
-const readStateFromUrl = () => {
-    if (typeof window === 'undefined') return { activeTab: DEFAULT_SUPER_ADMIN_TAB, scope: {} };
-    const [, first, tabSegment] = window.location.pathname.split('/');
-    const activeTab = first === 'super-admin' && tabIds.has(tabSegment) ? tabSegment : DEFAULT_SUPER_ADMIN_TAB;
-    const params = new URLSearchParams(window.location.search);
-    return {
-        activeTab,
-        scope: {
-            environmentId: params.get('environment') || '',
-            subEnvironmentId: params.get('subEnvironment') || '',
-            roomId: params.get('room') || ''
+export function useSuperAdminScope(guidedScope, guidedTab) {
+    const location = useLocation(), navigate = useNavigate();
+    const tab = location.pathname.split('/')[2];
+    const activeTab = tabIds.has(tab) ? tab : DEFAULT_SUPER_ADMIN_TAB;
+    const scope = useMemo(() => {
+        const params = new URLSearchParams(location.search);
+        return { environmentId: params.get('environment') || '',
+            subEnvironmentId: params.get('subEnvironment') || '', roomId: params.get('room') || '' };
+    }, [location.search]);
+    const change = useCallback((nextTab, nextScope) => runSettingsGuardedTransition(() => {
+        if (guidedScope) return;
+        const params = new URLSearchParams(location.search);
+        for (const [key, value] of Object.entries({ environment: nextScope.environmentId,
+            subEnvironment: nextScope.subEnvironmentId, room: nextScope.roomId })) {
+            if (value) params.set(key, value); else params.delete(key);
         }
-    };
-};
-
-const buildUrl = (activeTab, scope) => {
-    const params = new URLSearchParams();
-    if (scope.environmentId) params.set('environment', scope.environmentId);
-    if (scope.subEnvironmentId) params.set('subEnvironment', scope.subEnvironmentId);
-    if (scope.roomId) params.set('room', scope.roomId);
-    const query = params.toString();
-    return `/super-admin/${activeTab}${query ? `?${query}` : ''}`;
-};
-
-export function useSuperAdminScope() {
-    const initialState = useMemo(readStateFromUrl, []);
-    const [activeTab, setActiveTabState] = useState(initialState.activeTab);
-    const [scope, setScopeState] = useState(initialState.scope);
-
-    const pushState = useCallback((nextTab, nextScope) => {
-        if (typeof window === 'undefined') return;
-        const nextUrl = buildUrl(nextTab, nextScope);
-        if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
-            window.history.pushState({ view: 'super_admin', tab: nextTab }, '', nextUrl);
-        }
-    }, []);
-
-    const setActiveTab = useCallback((nextTab) => {
-        setActiveTabState(nextTab);
-        pushState(nextTab, scope);
-    }, [pushState, scope]);
-
-    const setScope = useCallback((updates) => {
-        setScopeState((current) => {
-            const next = typeof updates === 'function' ? updates(current) : { ...current, ...updates };
-            pushState(activeTab, next);
-            return next;
-        });
-    }, [activeTab, pushState]);
-
-    const resetScope = useCallback(() => setScope({ environmentId: '', subEnvironmentId: '', roomId: '' }), [setScope]);
-
-    useEffect(() => {
-        const handlePopState = () => {
-            const next = readStateFromUrl();
-            setActiveTabState(next.activeTab);
-            setScopeState(next.scope);
-        };
-        window.addEventListener('popstate', handlePopState);
-        return () => window.removeEventListener('popstate', handlePopState);
-    }, []);
-
-    useEffect(() => {
-        pushState(activeTab, scope);
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-    return { activeTab, setActiveTab, scope, setScope, resetScope };
+        const url = `/super-admin/${tabIds.has(nextTab) ? nextTab : DEFAULT_SUPER_ADMIN_TAB}${params.size ? `?${params}` : ''}`;
+        if (url !== location.pathname + location.search) navigate(url, { state: location.state });
+    }), [guidedScope, location, navigate]);
+    const setActiveTab = useCallback(next => change(next, scope), [change, scope]);
+    const setScope = useCallback(updates => change(activeTab,
+        typeof updates === 'function' ? updates(scope) : { ...scope, ...updates }), [activeTab, change, scope]);
+    return { activeTab: guidedTab || (guidedScope ? DEFAULT_SUPER_ADMIN_TAB : activeTab), setActiveTab,
+        scope: guidedScope || scope, setScope };
 }

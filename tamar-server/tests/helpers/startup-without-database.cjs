@@ -1,6 +1,8 @@
 'use strict';
 // Child-process wiring fixture only. Never packaged or used as a production loader.
 require('./no-database.cjs');
+// All settings for this process are supplied by the compatibility fixture.
+require('dotenv').config = () => ({ parsed: { ...process.env } });
 const database = require('../../src/infrastructure/database/database.js');
 database.connectToDatabase = async () => process.send?.({ fixture: 'database-connect-stub' });
 database.disconnectFromDatabase = async () => process.send?.({ fixture: 'database-disconnect-stub' });

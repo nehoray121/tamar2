@@ -29,6 +29,8 @@ export function ItziRequestContext({ context, onChanged, onRefresh, disabled = f
     return <section className="itzi-request-context inquiry-soft-panel" aria-label="מקור הבקשה וזהות הפונה" data-testid="itzi-request-context">
         <h3>{context.mode === 'ON_BEHALF' ? 'דיווח עבור אדם אחר — IT‑Zi' : 'מקור הבקשה — IT‑Zi'}</h3>
         <div className="itzi-context-grid">
+            {['APPROVED', 'REJECTED'].includes(context.status) && <section><h4>{context.status === 'APPROVED' ? 'אושרה על ידי' : 'נדחתה על ידי'}</h4><p>{context.reviewer?.displayName || 'פרטי המבצע לא נשמרו'}</p>
+                {context.reviewedAt && <time dateTime={context.reviewedAt}>{new Date(context.reviewedAt).toLocaleString('he-IL')}</time>}</section>}
             <section><h4>מגיש הבקשה</h4><Identity identity={context.submittedBy} /></section>
             <section><h4>הפונה — פרטים מדווחים</h4><dl><Value label="שם מדווח" value={requester.displayName} /><Value label="מספר אישי מדווח" value={requester.claimedPersonalNumber} /><Value label="טלפון הפונה המדווח" value={requester.phone} /></dl><p>פרטים אלה נמסרו על ידי הלקוח; שם או מספר אישי אינם הוכחת זהות.</p></section>
             <section><h4>מחשב התקלה — פרטים מדווחים</h4><dl><Value label="שם מחשב התקלה" value={device.hostname} /><Value label="מערכת הפעלה של מחשב התקלה" value={device.os} /></dl><p>{diagnosticsSourceLabel(submission?.diagnosticsSource)}</p></section>

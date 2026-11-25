@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { before, beforeEach, after, test } = require('node:test');
+const { before, beforeEach, after, test } = require('./helpers/activeItziContract.cjs').forFile(__filename);
 const fs = require('node:fs'), path = require('node:path');
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
 const fixtureApi = require('../../e2e/itzi/fixture.cjs');
@@ -19,7 +19,7 @@ let runtime, activeCase = '';
 const save = () => { if (process.env.TAMAR_ITZI_TEST_OUTPUT) fs.writeFileSync(path.join(process.env.TAMAR_ITZI_TEST_OUTPUT, 'requester-close-report.json'), JSON.stringify(report, null, 2)); };
 const record = (name, value) => { report.evidence[name] = value; save(); };
 const ok = (response, status = 200) => { assert.equal(response.status, status, JSON.stringify(response.body)); return response.data || response.body; };
-const denied = (response, status, code) => { assert.equal(response.status, status, JSON.stringify(response.body)); if (code) assert.equal(response.body.error.code, code); };
+const denied = (response, status, code) => { assert.equal(response.status, status, JSON.stringify(response.body)); if (code) assert.equal((response.body.error || response.body).code, code); };
 async function call(url, options = {}) {
   const response = await fixtureApi.request(runtime, url, options);
   // Request authorization and person-token headers are deliberately never saved.

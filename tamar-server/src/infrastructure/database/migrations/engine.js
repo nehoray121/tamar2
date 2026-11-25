@@ -2,6 +2,7 @@
 
 const { createHash, randomUUID } = require('node:crypto');
 const { BSON } = require('mongoose').mongo;
+const { readReplicaStatus } = require('../readReplicaStatus.js');
 const { LEGACY_COLLECTIONS, canonical, digest, idKey, fail, createMapper } = require('./mapping.js');
 
 const VERSION = 1;
@@ -111,7 +112,7 @@ async function sourceInventory(source) {
 }
 
 async function inspect({ client, topology, options }) {
-    const hello = await client.db('admin').command({ hello: 1 });
+    const hello = await readReplicaStatus(client.db('admin'));
     if (hello.setName !== options.replicaSet) throw fail('MIGRATION_REPLICA_SET_MISMATCH');
     const source = client.db(options.sourceDatabase);
     const inventory = await sourceInventory(source);

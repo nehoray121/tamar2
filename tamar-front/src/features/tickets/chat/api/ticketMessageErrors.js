@@ -1,3 +1,5 @@
+import { personalNumberErrorMessage } from '../../boards/api/boardApiErrors.js';
+
 const safeMessages = Object.freeze({
     AUTH_TOKEN_UNAVAILABLE: 'לא ניתן לקבל אסימון SSO מאובטח כרגע. יש להתחבר מחדש למערכת.',
     AUTHENTICATION_REQUIRED: 'נדרש אימות מחדש כדי להמשיך. יש להתחבר שוב למערכת.',
@@ -31,16 +33,19 @@ const conflictCodes = new Set([
     'PRECONDITION_REQUIRED'
 ]);
 
-export const classifyTicketMessageError = (error, fallback = 'לא ניתן להשלים את פעולת הצ׳אט.') => ({
-    code: error?.code || 'CHAT_REQUEST_FAILED',
-    status: Number(error?.status) || 0,
-    requestId: error?.requestId || null,
-    message: safeMessages[error?.code]
-        || (Number(error?.status) >= 500 ? 'אירעה תקלה זמנית בשירות הצ׳אט. נסה שוב.' : fallback),
-    authentication: error?.code === 'AUTH_TOKEN_UNAVAILABLE' || Number(error?.status) === 401,
-    accessLost: accessLossCodes.has(error?.code) || Number(error?.status) === 403 || Number(error?.status) === 404,
-    conflict: conflictCodes.has(error?.code) || Number(error?.status) === 409 || Number(error?.status) === 428,
-    retryable: Number(error?.status) === 0 || Number(error?.status) >= 500
-});
+export const classifyTicketMessageError = (error, fallback = 'לא ניתן להשלים את פעולת הצ׳אט.') => {
+    const code = error?.code || 'CHAT_REQUEST_FAILED';
+    const status = Number(error?.status) || 0;
+    const identityMessage = personalNumberErrorMessage(code);
+    return {
+        code, status, requestId: error?.requestId || null,
+        message: identityMessage || safeMessages[code]
+            || (status >= 500 ? 'אירעה תקלה זמנית בשירות הצ׳אט. נסה שוב.' : fallback),
+        authentication: Boolean(identityMessage) || code === 'AUTH_TOKEN_UNAVAILABLE' || status === 401,
+        accessLost: !identityMessage && (accessLossCodes.has(code) || status === 403 || status === 404),
+        conflict: !identityMessage && (conflictCodes.has(code) || status === 409 || status === 428),
+        retryable: !identityMessage && (status === 0 || status >= 500)
+    };
+};
 
 export const isMessageConflict = (error) => classifyTicketMessageError(error).conflict;

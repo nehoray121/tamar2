@@ -9,6 +9,7 @@ const { randomUUID, createHash } = require('node:crypto');
 const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const mongoose = require('mongoose');
+const { readReplicaStatus } = require('../src/infrastructure/database/readReplicaStatus.js');
 const factory = require('../src/infrastructure/database/modelFactory.js');
 const topology = require('../src/infrastructure/database/topology.js');
 const { assertTestIsolation, connectTestDatabase, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
@@ -106,13 +107,13 @@ async function cli(args, expectFailure = false) {
 async function disabledStartup() {
     assertTestIsolation();
     const port = await new Promise(resolve => { const socket = net.createServer(); socket.listen(0, '127.0.0.1', () => { const p = socket.address().port; socket.close(() => resolve(p)); }); });
-    const env = { ...process.env, NODE_ENV: 'test', PORT: String(port), MONGODB_URI: owner.uri, MONGODB_DATABASE: 'tamar_management', LOG_LEVEL: 'error', CLIENT_ORIGINS: `http://127.0.0.1:${port}`,
+    const env = { NODE_ENV: 'test', PORT: String(port), MONGODB_URI: owner.uri, MONGODB_DATABASE: 'tamar_management', LOG_LEVEL: 'error', CLIENT_ORIGINS: `http://127.0.0.1:${port}`,
         AUTH_MODE: 'access_token', TAMAR_AUTH_MODE: 'organizational-sso', SSO_ISSUER: 'https://sso.test.example/', SSO_AUDIENCE: 'api://tamar-test', SSO_JWKS_URI: 'https://sso.test.example/jwks',
         SSO_PROVIDER_KEY: 'test-sso', SSO_ALLOWED_ALGORITHMS: 'RS256', SSO_PERSONAL_NUMBER_CLAIM: 'personal_number', IDENTITY_SIGNING_KEY: 'disposable-independent-review-key-more-than-32-bytes',
         TAMAR_SLA_WORKER_MODE: 'external', CUSTOMER_EMAIL_MODE: 'disabled', SMTP_HOST: '127.0.0.1', SMTP_PORT: String(capture.port), SMTP_TLS_MODE: 'plain', SMTP_FROM: 'notifications@example.test',
         SMTP_USER: '', SMTP_PASSWORD: '', SMTP_CA_FILE: '', SMTP_REPLY_TO: '', SMTP_TLS_SERVERNAME: '', CUSTOMER_EMAIL_POLL_MS: '250', SMTP_DELIVERY_TIMEOUT_MS: '2000', CUSTOMER_EMAIL_LEASE_MS: '5000' };
     assert.equal(new URL(env.MONGODB_URI).hostname, '127.0.0.1'); assert.equal(env.CUSTOMER_EMAIL_MODE, 'disabled'); assert.equal(env.SMTP_HOST, '127.0.0.1');
-    const child = spawn(process.execPath, ['tamar-server/src/server.js'], { cwd: root, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+    const child = require('./helpers/isolatedServer.cjs').startIsolatedServer(env);
     let log = '';
     child.stdout.on('data', chunk => { log += chunk; }); child.stderr.on('data', chunk => { log += chunk; });
     try {
@@ -135,13 +136,13 @@ before(async () => {
     // Recheck the owned server before any fixture application write.
     const client = await new mongoose.mongo.MongoClient(owner.uri, { serverSelectionTimeoutMS: 5000 }).connect();
     try {
-        const hello = await client.db('admin').command({ hello: 1 }); const options = await client.db('admin').command({ getCmdLineOpts: 1 });
+        const hello = await readReplicaStatus(client.db('admin')); const options = await client.db('admin').command({ getCmdLineOpts: 1 });
         assert.equal(hello.setName, owner.replicaSet); assert.equal(options.parsed.net.bindIp, '127.0.0.1'); assert.equal(options.parsed.net.port, owner.port);
         assert.equal(path.resolve(options.parsed.storage.dbPath), path.resolve(owner.dbPath));
         assert.equal((await client.db('admin').admin().listDatabases()).databases.filter(row => !['admin', 'config', 'local'].includes(row.name)).length, 0);
     } finally { await client.close(); }
     await initializeAuthKeys(); await connectTestDatabase(); capture = await createCapture();
-    config = createTestConfig(); config.customerEmail = require('../src/modules/customerNotifications/config.js').readCustomerEmailConfig({ NODE_ENV: 'test', CUSTOMER_EMAIL_MODE: 'capture', SMTP_HOST: '127.0.0.1', SMTP_PORT: String(capture.port), SMTP_TLS_MODE: 'plain', SMTP_FROM: 'notifications@example.test', CUSTOMER_EMAIL_POLL_MS: '250', SMTP_DELIVERY_TIMEOUT_MS: '2000', CUSTOMER_EMAIL_LEASE_MS: '5000' });
+    config = createTestConfig(); config.customerEmail = require('../src/modules/customerNotifications/config.js').readCustomerEmailConfig({ NODE_ENV: 'test', TAMAR_EMAIL_DOMAIN: '@example.test', CUSTOMER_EMAIL_MODE: 'capture', SMTP_HOST: '127.0.0.1', SMTP_PORT: String(capture.port), SMTP_TLS_MODE: 'plain', SMTP_FROM: 'notifications@example.test', CUSTOMER_EMAIL_POLL_MS: '250', SMTP_DELIVERY_TIMEOUT_MS: '2000', CUSTOMER_EMAIL_LEASE_MS: '5000' });
     assert.equal(config.customerEmail.host, '127.0.0.1');
     services = require('../src/infrastructure/bootstrap/createServiceContainer.js')({ config, logger }); services.auth.accessTokenVerifier = createVerifier(config.auth);
     const system = await services.organization.managementService.createSystem({ key: 'INDEPENDENT', name: 'מערכת סקירה עצמאית' });
@@ -151,8 +152,8 @@ before(async () => {
 }, { timeout: 30000 });
 after(async () => { await worker?.stop(); await capture?.close(); if (server) await new Promise(resolve => server.close(resolve)); await dropAndDisconnectTestDatabase(); }, { timeout: 20000 });
 
-test('independent fresh IT-Zi provisioning has exact 4/8/16 and every physical validator/index', { timeout: 15000 }, async () => {
-    const counts = await assertPhysicalContracts(); assert.deepEqual(counts.map(row => row.collections), [4, 8, 16, 16]);
+test('independent fresh provisioning creates every collection, validator and index', { timeout: 15000 }, async () => {
+    const counts = await assertPhysicalContracts(); assert.deepEqual(counts.map(row => row.collections), [5, 8, 16, 16]);
     const db = await envDb(); await assert.rejects(db.collection('runtime').insertOne({ _id: 'bad-review', recordKind: 'CUSTOMER_EMAIL' }), error => error.code === 121);
     evidence('independent-fresh-storage.json', { counts, allPhysicalValidatorsAndIndexesVerified: true, invalidCustomerEmailRejected: true });
 });

@@ -5,15 +5,22 @@ import { createLatestSettingsSaveQueue } from '../services/settingsSaveQueue.js'
 import { saveFieldDraft } from '../services/fieldEditorDraft.js';
 import { useSessionStore } from '../../../store/session.store.js';
 import { subscribeRoomSettingsRealtime } from '../../tickets/boards/realtime/boardSocket.js';
+import useLocalFormDraft from '../../drafts/useLocalFormDraft.js';
 
 const objectIdPattern = /^[0-9a-f]{24}$/iu;
 
-export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => {
+export const useRoomSettings = ({ autosave = false, debounceMs = 450, draftTab = 'fields', onRestoreTab } = {}) => {
     const selectedRoom = useSessionStore((state) => state.selectedRoom);
+    const actorId = useSessionStore(state => state.currentUser?.id || '');
+    const scopeParents = useSessionStore(state => [state.selectedEnvironment, state.selectedSubEnvironment, state.selectedSystem].map(entity => entity?.backendId || entity?.id || '').join(':'));
     const roomIdCandidate = String(selectedRoom?.backendId || selectedRoom?.id || '');
     const roomId = objectIdPattern.test(roomIdCandidate) ? roomIdCandidate : '';
     const [settings, setSettingsState] = useState(createDefaultSettings);
     const [loaded, setLoaded] = useState(false);
+    const [loadedScope, setLoadedScope] = useState('');
+    const scope = `${actorId}:${roomId}:${scopeParents}`;
+    const [restoredDraft, setRestoredDraft] = useState(false);
+    const restoredRef = useRef(false);
     const [capabilities, setCapabilities] = useState({});
     const [loadError, setLoadError] = useState(null);
     const [loadRevision, setLoadRevision] = useState(0);
@@ -24,11 +31,26 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
     const queueRef = useRef(null);
     const committedSettingsRef = useRef(createDefaultSettings());
     const explicitSaveRef = useRef(false);
+    const retryingRef = useRef(false);
+    const currentScopeRef = useRef(scope); currentScopeRef.current = scope;
     const currentRoomRef = useRef(roomId);
     const settingsRef = useRef(settings);
     const debounceRef = useRef(null);
     settingsRef.current = settings;
     currentRoomRef.current = roomId;
+    const recovery = useLocalFormDraft({ form: 'room-settings', recordId: roomId, label: 'הגדרות החדר', ready: autosave && loaded && loadedScope === scope,
+        validate: data => Boolean(data?.settings && Array.isArray(data.settings.fields) && Number.isFinite(data.version)),
+        alreadySaved: data => JSON.stringify(data.settings) === JSON.stringify(committedSettingsRef.current),
+        onRestore: data => {
+            if (['fields', 'display', 'general'].includes(data.tab)) onRestoreTab?.(data.tab);
+            restoredRef.current = true; setRestoredDraft(true);
+            dirtyRef.current = true; saveRevisionRef.current += 1;
+            queueRef.current?.markRevision(saveRevisionRef.current);
+            versionRef.current = data.version; queueRef.current?.setVersion(data.version);
+            settingsRef.current = data.settings; setSettingsState(data.settings); setSaveStatus('draft');
+        }
+    });
+    const recoveryRef = useRef(recovery); recoveryRef.current = recovery;
 
     useEffect(() => {
         const controller = new AbortController();
@@ -36,6 +58,8 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
         queueRef.current?.stop();
         queueRef.current = null;
         dirtyRef.current = false;
+        retryingRef.current = false;
+        restoredRef.current = false; setRestoredDraft(false);
         saveRevisionRef.current = 0;
         setLoaded(false);
         setCapabilities({});
@@ -49,11 +73,19 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
             queueRef.current = createLatestSettingsSaveQueue({
                 initialVersion: result.version,
                 preserveDraftOnError: true,
-                save: (nextSettings, version) => settingsRepository.save(roomId, nextSettings, version),
+                save: async (nextSettings, version) => {
+                    const saved = await settingsRepository.save(roomId, nextSettings, version, {
+                        baseline: committedSettingsRef.current
+                    });
+                    if (active) committedSettingsRef.current = saved.settings;
+                    return saved;
+                },
                 reload: () => settingsRepository.load(roomId),
                 onSaved: (saved) => {
                     if (!active) return;
                     dirtyRef.current = false;
+                    recoveryRef.current.clear();
+                    restoredRef.current = false; setRestoredDraft(false);
                     versionRef.current = saved.version;
                     committedSettingsRef.current = saved.settings;
                     setSettingsState(saved.settings);
@@ -67,6 +99,7 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
                 }
             });
             setLoaded(true);
+            setLoadedScope(scope);
             setSaveStatus('saved');
         }).catch((error) => {
             if (error?.name === 'AbortError') return;
@@ -79,7 +112,7 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
             queueRef.current?.stop();
             queueRef.current = null;
         };
-    }, [roomId, loadRevision]);
+    }, [roomId, loadRevision, recovery.key]);
 
     useEffect(() => {
         if (!roomId || !loaded) return undefined;
@@ -151,7 +184,7 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
     }, [loaded, roomId]);
 
     useEffect(() => {
-        if (!autosave || !loaded || !dirtyRef.current || !roomId) return undefined;
+        if (!autosave || !loaded || !dirtyRef.current || !roomId || restoredRef.current) return undefined;
 
         const revision = saveRevisionRef.current;
         const snapshot = settings;
@@ -164,32 +197,43 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
     }, [autosave, debounceMs, loaded, roomId, settings]);
 
     const setSettings = (updater) => {
+        const next = typeof updater === 'function' ? updater(settingsRef.current) : updater;
+        if (autosave && !recovery.write({ settings: next, version: versionRef.current, tab: draftTab })) { void recovery.offer(); return; }
         dirtyRef.current = true;
         saveRevisionRef.current += 1;
         queueRef.current?.markRevision(saveRevisionRef.current);
-        setSaveStatus('saving');
-        setSettingsState((current) => (typeof updater === 'function' ? updater(current) : updater));
+        setSaveStatus(restoredRef.current ? 'draft' : 'saving');
+        settingsRef.current = next;
+        setSettingsState(next);
     };
     const reload = () => setLoadRevision((revision) => revision + 1);
     const retryAutosave = async () => {
-        window.clearTimeout(debounceRef.current);
-        await queueRef.current?.whenIdle();
-        if (!dirtyRef.current) return true;
-        if (!queueRef.current) return false;
-        setSaveStatus('saving');
-        queueRef.current.enqueue(settingsRef.current, saveRevisionRef.current);
-        await queueRef.current.whenIdle();
-        return !dirtyRef.current;
+        if (retryingRef.current || recovery.blocked) return false;
+        retryingRef.current = true;
+        const queue = queueRef.current;
+        try {
+            window.clearTimeout(debounceRef.current);
+            await queue?.whenIdle();
+            if (currentScopeRef.current !== scope) return false;
+            if (!dirtyRef.current) return true;
+            if (!queue) return false;
+            setSaveStatus('saving');
+            queue.enqueue(settingsRef.current, saveRevisionRef.current);
+            await queue.whenIdle();
+            return currentScopeRef.current === scope && !dirtyRef.current;
+        } finally { if (currentScopeRef.current === scope) retryingRef.current = false; }
     };
     const discardAutosave = async () => {
+        const draftToken = recovery.token();
         window.clearTimeout(debounceRef.current);
         queueRef.current?.cancelPending();
         await queueRef.current?.whenIdle();
         // An in-flight request cannot be undone. Explicit discard reloads its
         // confirmed outcome; only this choice may adopt a newer precondition.
         const fresh = await settingsRepository.load(roomId);
-        if (currentRoomRef.current !== roomId) return false;
+        if (currentScopeRef.current !== scope) return false;
         dirtyRef.current = false;
+        recovery.clear(draftToken); restoredRef.current = false; setRestoredDraft(false);
         versionRef.current = fresh.version;
         queueRef.current?.setVersion(fresh.version);
         committedSettingsRef.current = fresh.settings;
@@ -206,7 +250,7 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
             await queueRef.current?.whenIdle();
             if (dirtyRef.current) throw new Error('יש להמתין לסיום שמירת ההגדרות האחרות ולנסות שוב.');
             const result = await saveFieldDraft(settingsRepository, roomId, base, draft, fieldId);
-            if (currentRoomRef.current === roomId) {
+            if (currentScopeRef.current === scope) {
                 committedSettingsRef.current = result.settings;
                 versionRef.current = result.version;
                 queueRef.current?.setVersion(result.version);
@@ -217,7 +261,7 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
             return result.settings;
         } catch (error) {
             const latest = error.latestSettings;
-            if (latest && currentRoomRef.current === roomId && latest.version >= versionRef.current) {
+            if (latest && currentScopeRef.current === scope && latest.version >= versionRef.current) {
                 committedSettingsRef.current = latest.settings;
                 versionRef.current = latest.version;
                 queueRef.current?.setVersion(latest.version);
@@ -230,5 +274,6 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450 } = {}) => 
         }
     };
     return { settings, setSettings, loaded, capabilities, loadError, reload, saveStatus, commitFieldDraft,
-        hasUnsavedSettings: () => dirtyRef.current, retryAutosave, discardAutosave };
+        hasUnsavedSettings: () => dirtyRef.current, retryAutosave, discardAutosave, recovery, restoredDraft,
+        draftReady: loaded && loadedScope === scope };
 };

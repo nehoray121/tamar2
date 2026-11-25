@@ -37,7 +37,7 @@ test('all production files use the five canonical roots with resolvable imports 
     const result = inspectSourceLayout();
     assert.deepEqual(result.errors, []);
     assert.deepEqual(result.directories, ['api', 'config', 'infrastructure', 'modules', 'shared']);
-    assert.equal(result.modelCatalogEntries, 25);
+    assert.equal(result.modelCatalogEntries, 27);
     assert.equal(result.existingDeferredCatalogCycles, 1);
     assert.ok(result.sourceFiles > 200);
 });
@@ -71,7 +71,7 @@ test('architecture rejects missing, duplicated, or reordered catalog definitions
     const file = 'infrastructure/database/topology.js';
     const source = fs.readFileSync(path.join(fixture.root, 'src', file), 'utf8');
     fixture.write(file, source.replace('../../modules/users/models/User.js', '../../modules/users/models/UserLifecycleLock.js'));
-    assert.match(fixture.errors(), /complete canonical 25-entry registration order/);
+    assert.match(fixture.errors(), /complete canonical 27-entry registration order/);
 });
 
 test('architecture rejects eager catalog loading and duplicated model registration', (t) => {

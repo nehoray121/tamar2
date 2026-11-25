@@ -41,8 +41,8 @@ function captureFiles(root) {
     const dirs = ['tamar-front/src', 'tamar-server/src', 'tamar-server/scripts', 'tamar-server/tests', 'tamar-server/migrations', 'tamar-server/docs', 'scripts', 'e2e', 'tests', 'docs'];
     const individual = fs.readdirSync(root).filter(file => fs.statSync(path.join(root, file)).isFile() && /\.(?:json|js|cjs|html|css|md)$/.test(file))
         .concat(['tamar-server/package.json', 'tamar-server/package-lock.json', 'tamar-server/README.md', '.gitignore', '.editorconfig']);
-    return [...new Set([...dirs.flatMap(walk), ...individual, 'tamar-server/.env.example'])].filter(file => fs.existsSync(path.join(root, file))
-        && (file.endsWith('.env.example') || !/(^|[/\\])(?:\.env[^/\\]*|active-run\.json|before-run\.json|storageState[^/\\]*|session-state[^/\\]*|[^/\\]+\.(?:pem|key|pyc))$/i.test(file)))
+    return [...new Set([...dirs.flatMap(walk), ...individual, 'ENV-GUIDE.md'])].filter(file => fs.existsSync(path.join(root, file))
+        && !/(^|[/\\])(?:\.env[^/\\]*|active-run\.json|before-run\.json|storageState[^/\\]*|session-state[^/\\]*|[^/\\]+\.(?:pem|key|pyc))$/i.test(file))
         .map(file => file.replaceAll('\\', '/')).sort();
 }
 function integrity(run, manifest) {

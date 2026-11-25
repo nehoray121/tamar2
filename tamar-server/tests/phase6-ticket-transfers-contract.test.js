@@ -6,17 +6,18 @@ const path = require('node:path');
 const projectRoot = path.resolve(__dirname, '..');
 const read = (file) => readFile(path.join(projectRoot, file), 'utf8');
 
-test('Phase 6 OpenAPI is JSON-compatible OpenAPI 3.1 and documents exactly seven Transfer operations', async () => {
+test('Phase 6 OpenAPI documents the Transfer operations and destination form', async () => {
     const document = JSON.parse(await read('docs/openapi/tickets-phase6-transfers.yaml'));
     assert.equal(document.openapi, '3.1.0');
     assert.deepEqual(Object.keys(document.paths).sort(), [
         '/ticket-transfers', '/ticket-transfers/{id}', '/ticket-transfers/{id}/accept',
-        '/ticket-transfers/{id}/cancel', '/tickets/{id}/transfer-targets', '/tickets/{id}/transfers'
+        '/ticket-transfers/{id}/cancel', '/tickets/{id}/transfer-targets',
+        '/tickets/{id}/transfer-targets/{destinationRoomId}/settings', '/tickets/{id}/transfers'
     ]);
     const operations = Object.values(document.paths).flatMap((entry) =>
         Object.entries(entry).filter(([method]) => ['get', 'post', 'put', 'patch', 'delete'].includes(method))
     );
-    assert.equal(operations.length, 7);
+    assert.equal(operations.length, 8);
     assert.ok(document.paths['/tickets/{id}/transfers'].post.responses['201']);
     assert.ok(document.paths['/tickets/{id}/transfers'].post.responses['428']);
     assert.ok(document.paths['/ticket-transfers/{id}/accept'].post.responses['409']);
@@ -34,6 +35,7 @@ test('central Transfer router exposes exactly the approved Phase 6 endpoints beh
         .map((match) => `${match[1]} ${match[2]}`);
     assert.deepEqual(calls, [
         'get /tickets/:id/transfer-targets',
+        'get /tickets/:id/transfer-targets/:destinationRoomId/settings',
         'post /tickets/:id/transfers',
         'get /tickets/:id/transfers',
         'get /ticket-transfers',
@@ -45,7 +47,7 @@ test('central Transfer router exposes exactly the approved Phase 6 endpoints beh
         'authenticateAccessToken', 'requireActiveUser', 'requireEffectiveMembership',
         'parseTicketId', 'parseTransferId', 'parseIfMatch', 'parseInitiateTransfer',
         'parseAcceptTransfer', 'parseCancelTransfer', 'parseTransferListQuery',
-        'parseTransferHistoryQuery', 'parseTransferTargetsQuery'
+        'parseTransferHistoryQuery', 'parseTransferTargetsQuery', 'parseTransferTargetRoom'
     ]) assert.match(source, new RegExp(middleware));
     assert.match(registry, /createTicketTransferRoutes/);
     assert.ok(registry.lastIndexOf('createTicketTransferRoutes') < registry.lastIndexOf('createTicketRoutes'));
@@ -62,7 +64,7 @@ test('OpenAPI operations, route source and API route map stay consistent', async
     const document = JSON.parse(documentText);
     const canonical = new Set();
     for (const [pathName, item] of Object.entries(document.paths)) {
-        for (const method of ['get', 'post']) if (item[method]) canonical.add(`${method} ${pathName.replaceAll('{id}', ':id')}`);
+        for (const method of ['get', 'post']) if (item[method]) canonical.add(`${method} ${pathName.replace(/\{(\w+)\}/g, ':$1')}`);
     }
     const routes = new Set([...routeSource.matchAll(/router\.(get|post)\('([^']+)'/g)]
         .map((match) => `${match[1]} ${match[2]}`));

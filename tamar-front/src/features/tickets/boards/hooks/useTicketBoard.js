@@ -197,9 +197,10 @@ export const useTicketBoard = ({ roomId, boardType, query, enabled }) => {
         return subscribe({
             roomId,
             boardType,
-            onInvalidate: () => {
-                if (boardType === 'INTAKE') { setItems([]); setInvalidationEpoch(value => value + 1); }
-                refreshRef.current?.({ background: boardType !== 'INTAKE', invalidate: true });
+            onInvalidate: payload => {
+                const invalidateIntake = boardType === 'INTAKE' && payload?.eventType !== 'socket:reconnect';
+                if (invalidateIntake) { setItems([]); setInvalidationEpoch(value => value + 1); }
+                refreshRef.current?.({ background: !invalidateIntake, invalidate: true });
             },
             onConnectionChange: setRealtimeConnected
         });

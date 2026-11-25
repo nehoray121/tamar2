@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import Icon from '../../../components/common/Icon.jsx';
+import InquirySendButton from './InquirySendButton.jsx';
 
 const PublishPopover = ({ label, onClose, className, children }) => {
     const panel = useRef(null);
@@ -26,6 +27,7 @@ const PublishPopover = ({ label, onClose, className, children }) => {
 };
 
 const PublishActions = ({
+    sending = false,
     closureSummary = '',
     setClosureSummary,
     treatmentRequired = false,
@@ -50,8 +52,8 @@ const PublishActions = ({
                 <PublishPopover label="קיצורי מקלדת" onClose={() => setIsShortcutsOpen(false)} className="inquiry-publish-actions__popover inquiry-menu-surface absolute bottom-16 left-12 w-64 rounded-2xl p-3 text-right">
                     <div className="mb-2 text-sm font-black inquiry-primary-text">קיצורי מקלדת</div>
                     <div className="space-y-2 text-xs font-bold inquiry-secondary-text">
-                        <div className="flex justify-between"><span>פרסום פנייה</span><kbd className="rounded bg-[var(--color-surface-muted)] px-2 py-0.5">Ctrl Enter</kbd></div>
-                        <div className="flex justify-between"><span>שמירה וסגירה</span><kbd className="rounded bg-[var(--color-surface-muted)] px-2 py-0.5">Ctrl S</kbd></div>
+                        <div className="flex justify-between"><span>{sending ? 'שלח פנייה' : 'פרסום פנייה'}</span><kbd className="rounded bg-[var(--color-surface-muted)] px-2 py-0.5">Ctrl Enter</kbd></div>
+                        <div className="flex justify-between"><span>{sending ? 'שלח פנייה' : 'שמירה וסגירה'}</span><kbd className="rounded bg-[var(--color-surface-muted)] px-2 py-0.5">Ctrl S</kbd></div>
                         <div className="flex justify-between"><span>פתיחת תבניות</span><kbd className="rounded bg-[var(--color-surface-muted)] px-2 py-0.5">/</kbd></div>
                     </div>
                 </PublishPopover>
@@ -68,7 +70,7 @@ const PublishActions = ({
                 </PublishPopover>
             )}
 
-            {isPublishConfirmOpen && (
+            {!sending && isPublishConfirmOpen && (
                 <PublishPopover label="פרסום וסגירת פנייה" onClose={() => setIsPublishConfirmOpen(false)} className="inquiry-publish-actions__popover inquiry-menu-surface absolute bottom-16 left-24 w-72 rounded-2xl p-3 text-right">
                     <div className="text-sm font-black inquiry-primary-text">לפרסם ולסגור?</div>
                     <p className="mt-1 text-xs font-semibold inquiry-secondary-text">הפנייה תפורסם במצב סגור.</p>
@@ -95,13 +97,14 @@ const PublishActions = ({
             )}
 
 
-            <button type="button" onClick={onPublish} disabled={publishing} className="inline-flex h-[38px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-blue-700 bg-blue-700 px-6 text-[13px] font-black leading-none text-white shadow-sm shadow-blue-200" dir="rtl">
-                פרסם פנייה
-            </button>
+            {sending ? <InquirySendButton data-learning-anchor="form-publish" onClick={onPublish} busy={publishing}>שלח פנייה</InquirySendButton>
+                : <button type="button" data-learning-anchor="form-publish" onClick={onPublish} disabled={publishing} className="inline-flex h-[38px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-blue-700 bg-blue-700 px-6 text-[13px] font-black leading-none text-white shadow-sm shadow-blue-200" dir="rtl">
+                    פרסם פנייה
+                </button>}
 
-            <button type="button" disabled={publishing} aria-haspopup="dialog" aria-expanded={Boolean(isPublishConfirmOpen)} onClick={onRequestPublishAndClose} className="inquiry-control inline-flex h-[38px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl px-4 text-[13px] font-black leading-none inquiry-primary-text shadow-sm" dir="rtl">
+            {!sending && <button type="button" data-learning-anchor="form-publish-close" disabled={publishing} aria-haspopup="dialog" aria-expanded={Boolean(isPublishConfirmOpen)} onClick={onRequestPublishAndClose} className="inquiry-control inline-flex h-[38px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl px-4 text-[13px] font-black leading-none inquiry-primary-text shadow-sm" dir="rtl">
                 פרסם וסגור
-            </button>
+            </button>}
 
             <button type="button" aria-haspopup="dialog" aria-expanded={Boolean(isShortcutsOpen)} onClick={() => setIsShortcutsOpen((value) => !value)} className="inquiry-control flex w-[38px] shrink-0 items-center justify-center rounded-xl p-0 text-[var(--color-primary)]" aria-label="קיצורי מקלדת">
                 <Icon name="keyboard" className="h-[18px] w-[18px] shrink-0" />

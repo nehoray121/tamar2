@@ -13,14 +13,14 @@ test('published Intake rawPayload accepts genuine historical missing OU/priority
     const errors = validate({$ref:'#/components/schemas/IntakePayload'},historical);
     assert.ok(errors.some(e=>e.keyword==='required'&&e.path==='$/ou'));
     assert.ok(errors.some(e=>e.keyword==='required'&&e.path==='$/priority'));
-    const current = {...historical,ou:'0000123',priority:'HIGH'};
+    const current = {...historical,ou:'0000123',priority:'HIGH',reportedAt:'2026-11-05T00:00:00Z'};
     assert.deepEqual(validate({$ref:'#/components/schemas/IntakePayload'},current),[]);
     assert.deepEqual(validate(contract.components.schemas.Intake.properties.rawPayload,current),[]);
 });
 test('legacy read alternative does not bypass explicit on-behalf conditional provenance requirements',()=>{
     const unsafe = {...historical,submission:{mode:'ON_BEHALF'}};
     assert.notEqual(validate(contract.components.schemas.Intake.properties.rawPayload,unsafe).length,0);
-    const current = {...unsafe,ou:'0000123',priority:'HIGH'};
+    const current = {...unsafe,ou:'0000123',priority:'HIGH',reportedAt:'2026-11-05T00:00:00Z'};
     assert.notEqual(validate(contract.components.schemas.Intake.properties.rawPayload,current).length,0);
     current.submission = {mode:'ON_BEHALF',deviceRelationship:'UNKNOWN',diagnosticsSource:'NOT_COLLECTED'};
     assert.deepEqual(validate(contract.components.schemas.Intake.properties.rawPayload,current),[]);

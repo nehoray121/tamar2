@@ -4,9 +4,9 @@ const AppError = require('../../shared/errors/AppError.js');
 const fail = (statusCode, code, message, fieldErrors) => { throw new AppError({ statusCode, code, message, fieldErrors }); };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [null, Object.prototype].includes(Object.getPrototypeOf(value));
-function keys(value, allowed, label = 'body') {
+function keys(value, allowed, label = 'body', unknownStatus = 400) {
     if (!plain(value)) fail(400, 'INVALID_ITZI_PAYLOAD', `${label} must be a JSON object`);
-    for (const key of Object.keys(value)) if (!allowed.includes(key) || ['__proto__', 'prototype', 'constructor'].includes(key)) fail(400, 'UNKNOWN_ITZI_FIELD', `Unknown ${label} field`);
+    for (const key of Object.keys(value)) if (!allowed.includes(key) || ['__proto__', 'prototype', 'constructor'].includes(key)) fail(unknownStatus, 'UNKNOWN_ITZI_FIELD', `Unknown ${label} field`, { [label]: 'Contains an unknown field' });
 }
 function text(value, max, field, required = true) {
     if (value === undefined && !required) return;
@@ -16,35 +16,40 @@ function headerKey(body, header) {
     if (typeof body?.externalRequestId !== 'string' || !UUID.test(body.externalRequestId) || header !== body.externalRequestId) fail(400, 'INVALID_IDEMPOTENCY_KEY', 'Idempotency-Key must match the lowercase UUID externalRequestId');
 }
 function validatePayload(body, header, { legacyReplay = false } = {}) {
-    keys(body, ['schemaVersion', 'externalRequestId', 'ou', 'environmentName', 'subject', 'description', 'priority', 'reportedAt', 'requester', 'device', 'diagnostics', 'submission']);
+    const payloadKeys = (value, allowed, label) => keys(value, allowed, label, 422);
+    payloadKeys(body, ['schemaVersion', 'externalRequestId', 'ou', 'environmentName', 'subject', 'description', 'priority', 'reportedAt', 'requester', 'device', 'diagnostics', 'submission']);
     headerKey(body, header);
     if (body.schemaVersion !== 2) fail(422, 'UNSUPPORTED_SCHEMA_VERSION', 'schemaVersion must be the number 2');
     if (body.ou === undefined && !legacyReplay) fail(422, 'ITZI_OU_REQUIRED', 'New intake requests require ou as a string of 1-10 ASCII digits', { ou: 'Required for new intake requests' });
     if (body.ou !== undefined && (typeof body.ou !== 'string' || !/^[0-9]{1,10}$/.test(body.ou) || /[^0-9]/.test(body.ou))) fail(422, 'INVALID_ITZI_OU', 'ou must be a string of 1-10 ASCII digits, preserving leading zeros', { ou: 'Expected ^[0-9]{1,10}$ without whitespace or numeric conversion' });
     text(body.environmentName, 200, 'environmentName', false); text(body.subject, 200, 'subject'); text(body.description, 10000, 'description');
+    if (!legacyReplay && /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(body.subject)) fail(422, 'INVALID_ITZI_FIELD', 'subject must contain one line without control characters', { subject: 'Expected one line without control characters' });
     if (!['LOW', 'MEDIUM', 'HIGH'].includes(body.priority) && !(legacyReplay && body.priority === undefined)) fail(422, body.priority === undefined ? 'FIELD_SET_2_REQUIRED' : 'INVALID_ITZI_FIELD', 'Field set 2 requires priority LOW, MEDIUM or HIGH');
-    if (body.reportedAt !== undefined && (typeof body.reportedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(body.reportedAt) || !Number.isFinite(Date.parse(body.reportedAt)))) fail(422, 'INVALID_ITZI_FIELD', 'reportedAt must be an ISO-8601 UTC timestamp');
-    if (body.reportedAt !== undefined && new Date(body.reportedAt).toISOString().slice(0, 19) !== body.reportedAt.slice(0, 19)) fail(422, 'INVALID_ITZI_FIELD', 'reportedAt must contain a valid calendar date and time');
+    if (body.reportedAt === undefined && !legacyReplay) fail(422, 'INVALID_ITZI_FIELD', 'reportedAt is required for new intake requests', { reportedAt: 'Required ISO-8601 UTC timestamp' });
+    if (body.reportedAt !== undefined && (typeof body.reportedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(body.reportedAt) || !Number.isFinite(Date.parse(body.reportedAt)))) fail(422, 'INVALID_ITZI_FIELD', 'reportedAt must be an ISO-8601 UTC timestamp', { reportedAt: 'Expected a calendar-valid UTC timestamp ending in Z' });
+    if (body.reportedAt !== undefined && new Date(body.reportedAt).toISOString().slice(0, 19) !== body.reportedAt.slice(0, 19)) fail(422, 'INVALID_ITZI_FIELD', 'reportedAt must contain a valid calendar date and time', { reportedAt: 'Invalid calendar date or time' });
     if (body.requester !== undefined) {
-        keys(body.requester, ['claimedPersonalNumber', 'displayName', 'phone'], 'requester');
+        payloadKeys(body.requester, ['claimedPersonalNumber', 'displayName', 'phone'], 'requester');
         const p = body.requester.claimedPersonalNumber;
-        if (p !== undefined && (typeof p !== 'string' || !/^\d{1,32}$/.test(p))) fail(422, 'INVALID_ITZI_FIELD', 'claimedPersonalNumber must be a string of 1–32 digits');
+        const historicalNumber = legacyReplay && typeof p === 'string' && /^\d{1,32}$/.test(p);
+        const intakeNumber = typeof p === 'string' && /^\s*[A-Za-z0-9]{1,10}\s*$/u.test(p);
+        if (p !== undefined && !intakeNumber && !historicalNumber) fail(422, 'INVALID_ITZI_FIELD', 'claimedPersonalNumber must contain 1-10 ASCII letters or digits', { 'requester.claimedPersonalNumber': 'Expected 1-10 ASCII letters or digits; leading zeros and letter case are preserved' });
         text(body.requester.displayName, 200, 'requester.displayName', false);
-        if (body.requester.phone !== undefined) text(body.requester.phone, 32, 'requester.phone');
+        if (body.requester.phone !== undefined) text(body.requester.phone, legacyReplay ? 32 : 10, 'requester.phone');
     }
     if (body.device !== undefined) {
-        keys(body.device, ['hostname', 'os', 'appVersion'], 'device');
+        payloadKeys(body.device, ['hostname', 'os', 'appVersion'], 'device');
         for (const [key, max] of [['hostname', 255], ['os', 100], ['appVersion', 50]]) text(body.device[key], max, `device.${key}`, false);
     }
     if (body.diagnostics !== undefined) {
         if (!Array.isArray(body.diagnostics) || body.diagnostics.length > 50) fail(422, 'INVALID_ITZI_FIELD', 'diagnostics must contain at most 50 records');
         for (const entry of body.diagnostics) {
-            keys(entry, ['code', 'result', 'summary'], 'diagnostics'); text(entry.code, 64, 'diagnostics.code'); text(entry.summary, 2000, 'diagnostics.summary', false);
+            payloadKeys(entry, ['code', 'result', 'summary'], 'diagnostics'); text(entry.code, 64, 'diagnostics.code'); text(entry.summary, 2000, 'diagnostics.summary', false);
             if (!['passed', 'failed', 'warning', 'not_run'].includes(entry.result)) fail(422, 'INVALID_ITZI_FIELD', 'Invalid diagnostic result');
         }
     }
     if (body.submission !== undefined) {
-        keys(body.submission, ['mode', 'deviceRelationship', 'diagnosticsSource', 'sendingDevice'], 'submission');
+        payloadKeys(body.submission, ['mode', 'deviceRelationship', 'diagnosticsSource', 'sendingDevice'], 'submission');
         const submission = body.submission;
         if (!['SELF', 'ON_BEHALF'].includes(submission.mode)) fail(422, 'INVALID_ITZI_SUBMISSION', 'submission.mode must be SELF or ON_BEHALF');
         if (submission.mode === 'ON_BEHALF' || submission.deviceRelationship !== undefined) {
@@ -55,7 +60,7 @@ function validatePayload(body, header, { legacyReplay = false } = {}) {
         }
         if (submission.diagnosticsSource === 'NOT_COLLECTED' && body.diagnostics?.some(entry => entry.result !== 'not_run')) fail(422, 'ITZI_DIAGNOSTIC_PROVENANCE_CONFLICT', 'Uncollected affected-device diagnostics cannot contain measured results');
         if (submission.sendingDevice !== undefined) {
-            keys(submission.sendingDevice, ['hostname', 'os'], 'submission.sendingDevice');
+            payloadKeys(submission.sendingDevice, ['hostname', 'os'], 'submission.sendingDevice');
             text(submission.sendingDevice.hostname, 255, 'submission.sendingDevice.hostname', false);
             text(submission.sendingDevice.os, 100, 'submission.sendingDevice.os', false);
             if (submission.deviceRelationship === 'SAME_DEVICE') for (const key of ['hostname', 'os']) {

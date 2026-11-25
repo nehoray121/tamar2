@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { before, beforeEach, after, test } = require('node:test');
+const { before, beforeEach, after, test } = require('./helpers/activeItziContract.cjs').forFile(__filename);
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs'), path = require('node:path');
 const db = require('./helpers/testDatabase.js'), api = require('../../e2e/itzi/fixture.cjs');

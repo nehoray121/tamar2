@@ -26,7 +26,12 @@ class TicketRepository {
         return Ticket.find({ _id: { $in: ids } }).session(session || null).lean().exec();
     }
 
-    async list(filter, { page, limit, sort, session } = {}) {
+    async list(filter, { page, limit, sort, session, cursorMode = false, afterFilter } = {}) {
+        if (cursorMode) {
+            const items = await Ticket.find(afterFilter ? { $and: [filter, afterFilter] } : filter)
+                .sort(sort).limit(limit + 1).maxTimeMS(5000).session(session || null).lean().exec();
+            return { items: items.slice(0, limit), hasNextPage: items.length > limit };
+        }
         const [items, totalItems] = await sessionReads([
             () => Ticket.find(filter).sort(sort).skip((page - 1) * limit).limit(limit).maxTimeMS(5000).session(session || null).lean().exec(),
             () => Ticket.countDocuments(filter).maxTimeMS(5000).session(session || null).exec()

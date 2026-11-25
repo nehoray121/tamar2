@@ -2,6 +2,7 @@ import { SlaSummary, SlaDrilldown } from '../../features/sla/SlaDashboard.jsx';
 import { timePhrase } from '../../features/sla/slaPresentation.js';
 import React, { useState } from 'react';
 import DashboardHeader from '../../features/dashboard/components/DashboardHeader.jsx';
+import DashboardErrorBoundary from '../../features/dashboard/components/DashboardErrorBoundary.jsx';
 import DashboardInquiryModal from '../../features/dashboard/components/DashboardInquiryModal.jsx';
 import DashboardKpiInquiryModal from '../../features/dashboard/components/DashboardKpiInquiryModal.jsx';
 import TicketModal from '../TicketListPage/TicketModal.jsx';
@@ -25,7 +26,7 @@ import { useSessionStore } from '../../store/session.store.js';
 import './dashboardResponsive.css';
 import './dashboardDistributionToolbar.css';
 
-const DashboardPage = () => {
+const DashboardPage = ({ modeControl, guidedTab }) => {
     const dashboard = useDashboardData();
     const roomId = useSessionStore(state => state.selectedRoom?.backendId || state.selectedRoom?.id);
     const userId = useSessionStore(state => state.currentUser?.id);
@@ -63,10 +64,12 @@ const DashboardPage = () => {
     const [modalSearch, setModalSearch] = useState('');
     const [isWorkloadModalOpen, setIsWorkloadModalOpen] = useState(false);
     const {
-        expandedSection,
-        fullSectionExpansion,
+        expandedSection: userExpandedSection,
+        fullSectionExpansion: userFullSectionExpansion,
         toggleExpandedSection
     } = useExpandedDashboardPanel();
+    const expandedSection = guidedTab === 'period' ? 'barChart' : userExpandedSection;
+    const fullSectionExpansion = guidedTab === 'period' || userFullSectionExpansion;
 
     const donutSource = hasActiveFilters ? filteredBarData : inquiries;
 
@@ -268,7 +271,7 @@ const DashboardPage = () => {
         setModalConfig({
             isOpen: true,
             title: `פנייה לטיפול: ${item.id}`,
-            subtitle: `${item.requester} · ${item.priority}`,
+            subtitle: `${item.status === 'closed' ? 'נסגרה על ידי' : 'נפתחה על ידי'}: ${(item.status === 'closed' ? item.closedByName : item.requester) || 'פרטי המבצע לא נשמרו'} · ${item.priority}`,
             filteredData: [item]
         });
     };
@@ -276,6 +279,7 @@ const DashboardPage = () => {
     if (status === 'loading' || status === 'idle') {
         return (
             <div dir="rtl" className="dashboard-gate-v4b">
+                <div className="tamar-dashboard-gate-mode">{modeControl}</div>
                 <span className="dashboard-spinner-v4b" aria-hidden="true" />
                 <span>טוען נתוני לוח בקרה...</span>
             </div>
@@ -285,7 +289,8 @@ const DashboardPage = () => {
     if (status === 'error') {
         return (
             <div dir="rtl" className="dashboard-gate-v4b">
-                <section className="dashboard-error-v4b">
+                <div className="tamar-dashboard-gate-mode">{modeControl}</div>
+                <section role="alert" className="dashboard-error-v4b">
                     <h2>לא ניתן לטעון את לוח הבקרה</h2>
                     <p>{error}</p>
                     <button
@@ -428,6 +433,7 @@ const DashboardPage = () => {
             {isPrimaryExpanded ? (
                 <div className="dashboard-primary-expanded-v4j-header">
                     <DashboardHeader
+                        modeControl={modeControl}
                         expanded={Boolean(expandedSection)}
                         sourceControlVisible={isPrimaryExpanded}
                         sourceEligible={dashboard.sourceEligible}
@@ -449,6 +455,7 @@ const DashboardPage = () => {
             ) : (
                 <>
                     <DashboardHeader
+                        modeControl={modeControl}
                         expanded={Boolean(expandedSection)}
                         sourceControlVisible={isPrimaryExpanded}
                         sourceEligible={dashboard.sourceEligible}
@@ -474,7 +481,7 @@ const DashboardPage = () => {
                             onKpiTitleClick={handleKpiTitleClick}
                         />
 
-                        <div className="dashboard-stage-v4b">
+                        <div data-learning-anchor="dashboard-content" className="dashboard-stage-v4b">
                             <div className="dashboard-columns-v4e">
                                 <div
                                     className={`dashboard-column-v4e dashboard-column-v4e--bar ${
@@ -561,4 +568,8 @@ const DashboardPage = () => {
     );
 };
 
-export default DashboardPage;
+export default function GuardedDashboardPage(props) {
+    const userId = useSessionStore(state => state.currentUser?.id);
+    const roomId = useSessionStore(state => state.selectedRoom?.id);
+    return <DashboardErrorBoundary key={`${userId}:${roomId}`}><DashboardPage {...props} /></DashboardErrorBoundary>;
+}

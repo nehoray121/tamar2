@@ -20,6 +20,7 @@ const ticketSchema = new mongoose.Schema({
     description: { type: String, required: true, trim: true, minlength: 1, maxlength: 20000 },
     priority: { type: String, enum: TICKET_PRIORITY_VALUES, default: TICKET_PRIORITIES.MEDIUM, required: true },
     fieldValues: { type: mongoose.Schema.Types.Mixed, default: () => ({}), validate: { validator: isValidFieldValues, message: 'Invalid fieldValues' } },
+    fieldValidationPolicy: { type: mongoose.Schema.Types.Mixed, immutable: true },
     status: { type: String, enum: TICKET_STATUS_VALUES, default: TICKET_STATUSES.OPEN, required: true },
     creationRequestKey: String,
     creationFingerprint: String,
@@ -54,6 +55,8 @@ ticketSchema.index({ systemId: 1, sequenceNumber: 1 }, { name: 'uniq_ticket_sequ
 ticketSchema.index({ currentRoomId: 1, status: 1, updatedAt: -1 }, { name: 'ticket_current_room_status_updated' });
 ticketSchema.index({ visibleRoomIds: 1, status: 1, updatedAt: -1 }, { name: 'ticket_visible_room_status_updated' });
 ticketSchema.index({ createdBy: 1, status: 1, updatedAt: -1 }, { name: 'ticket_creator_status_updated' });
+ticketSchema.index({ createdBy: 1, createdAt: -1 }, { name: 'ticket_creator_opened' });
+ticketSchema.index({ closedBy: 1, closedAt: -1 }, { name: 'ticket_closer_closed' });
 ticketSchema.index({ activeAssigneeIds: 1, status: 1, updatedAt: -1 }, { name: 'ticket_assignee_status_updated' });
 ticketSchema.index({ systemId: 1, status: 1, createdAt: -1 }, { name: 'ticket_system_status_created' });
 ticketSchema.index({ environmentId: 1, status: 1, updatedAt: -1 }, { name: 'ticket_environment_status_updated' });

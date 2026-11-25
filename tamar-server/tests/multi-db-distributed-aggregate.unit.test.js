@@ -17,7 +17,9 @@ test('distributed facets preserve global sorted page and total across origin sto
 test('distributed means use numeric sample weights and grouped counters are globally summed', () => {
     const query = plan([{ $group: { _id: '$userId', total: { $sum: 1 }, hours: { $avg: '$hours' } } }, { $sort: { total: -1 } }]);
     const partial = query.pipeline[0].$group;
-    assert.deepEqual(partial.__merge_count_hours, { $sum: { $cond: [{ $isNumber: '$hours' }, 1, 0] } });
+    assert.deepEqual(partial.__merge_count_hours, {
+        $sum: { $cond: [{ $in: [{ $type: '$hours' }, ['double', 'int', 'long', 'decimal']] }, 1, 0] }
+    });
     assert.deepEqual(query.merge([
         [{ _id: 'same', total: 3, hours: 5, __merge_sum_hours: 10, __merge_count_hours: 2 }],
         [{ _id: 'same', total: 1, hours: 20, __merge_sum_hours: 20, __merge_count_hours: 1 },

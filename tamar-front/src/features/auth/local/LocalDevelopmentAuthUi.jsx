@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-
-const inputPattern = /^(?:[0-9]{7}|[0-9]{9})$/;
+import { isUserIdentifier } from '../../../utils/userIdentifier.js';
 
 export function LocalDevelopmentLogin({ busy, error, onLogin }) {
     const [value, setValue] = useState('');
@@ -10,9 +9,9 @@ export function LocalDevelopmentLogin({ busy, error, onLogin }) {
 
     const submit = async (event) => {
         event.preventDefault();
-        const normalized = value.normalize('NFKC').trim();
-        if (!inputPattern.test(normalized)) {
-            setValidationError('יש להזין מספר אישי סינתטי בן 7 או 9 ספרות.');
+        const normalized = value;
+        if (!isUserIdentifier(normalized)) {
+            setValidationError('יש להזין מזהה משתמש שאינו ריק.');
             return;
         }
         setValidationError('');
@@ -26,7 +25,7 @@ export function LocalDevelopmentLogin({ busy, error, onLogin }) {
                 <span className="mb-5 inline-flex rounded-full border border-amber-300/70 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                     סביבת פיתוח מקומית
                 </span>
-                <h1 className="text-3xl font-black tracking-tight">כניסה מקומית לתמר</h1>
+                <h1 className="tamar-page-heading">כניסה מקומית לתמר</h1>
                 <p className="mt-3 text-sm leading-7 text-slate-500 dark:text-slate-300">
                     מצב פיתוח מקומי בלבד. הזן מספר אישי של משתמש הקיים בתמר.
                 </p>
@@ -36,13 +35,13 @@ export function LocalDevelopmentLogin({ busy, error, onLogin }) {
                         <input
                             autoFocus
                             autoComplete="off"
-                            inputMode="numeric"
-                            maxLength={9}
+                            inputMode="text"
+                            dir="ltr"
                             name="local-development-personal-number"
                             value={value}
                             onChange={(event) => setValue(event.target.value)}
                             disabled={busy}
-                            className="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-left text-lg tracking-[0.18em] outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950"
+                            className="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-left text-base tabular-nums outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950"
                             aria-describedby={(validationError || error) ? 'local-auth-error' : undefined}
                         />
                     </label>
@@ -54,7 +53,7 @@ export function LocalDevelopmentLogin({ busy, error, onLogin }) {
                     <button
                         type="submit"
                         disabled={busy}
-                        className="flex h-12 w-full items-center justify-center rounded-xl bg-blue-600 px-5 font-bold text-white transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/30 disabled:cursor-wait disabled:opacity-60"
+                        className="flex min-h-12 w-full items-center justify-center rounded-xl bg-blue-600 px-5 font-bold text-white transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/30 disabled:cursor-wait disabled:opacity-60"
                     >
                         {busy ? 'מתבצעת כניסה…' : 'כניסה'}
                     </button>

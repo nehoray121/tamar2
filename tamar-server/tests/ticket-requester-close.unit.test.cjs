@@ -37,7 +37,7 @@ function fixture({ failAt, casMiss = false, canView = true, canClose = true } = 
             assert.equal(options.session, session); if (casMiss || version !== state.ticket.version) return null;
             state.ticket = { ...state.ticket, ...values, version: version + 1 }; return structuredClone(state.ticket);
         } },
-        historyRepository: { append: async (value, options) => {
+        historyRepository: { withTicketActors: async tickets => tickets, append: async (value, options) => {
             assert.equal(options.session, session); if (failAt === 'history') throw new Error('synthetic history failure');
             const event = { ...value, _id: oid(100 + state.history.length) }; state.history.push(event); return event;
         } },
@@ -145,7 +145,7 @@ test('staff DTO labels external requester without disclosing identity key or pro
     const history = toHistoryDto(f.state().history[0]);
     assert.equal(dto.closure.closedBy, null); assert.equal(dto.closure.actor.kind, 'EXTERNAL_REQUESTER');
     assert.equal(history.actor.userId, null); assert.equal(history.actor.kind, 'EXTERNAL_REQUESTER');
-    assert.equal(history.actor.displayName, 'מבקש הפנייה (IT-Zi)');
+    assert.equal(history.actor.displayName, null, 'role alone does not identify the person by name');
     for (const secret of [actor().identityKey, actor().linkId, actor().integrationClientId]) {
         assert.ok(!JSON.stringify([dto, history]).includes(secret));
     }

@@ -3,6 +3,7 @@ import Icon from '../common/TamarIcon.jsx';
 import ThemeControl from '../../features/theme/ThemeControl.jsx';
 
 const SidebarNavItem = ({
+    itemId,
     icon,
     label,
     isActive,
@@ -11,7 +12,9 @@ const SidebarNavItem = ({
 }) => (
     <button
         type="button"
+        title={label}
         data-active={isActive ? 'true' : 'false'}
+        data-learning-anchor={itemId ? 'nav-' + itemId : undefined}
         onClick={onClick}
         className="tamar-v22-sidebar-item flex w-full items-center justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)]"
     >
@@ -100,10 +103,10 @@ const SidebarFooter = ({ currentUser }) => {
                     {initial}
                 </div>
                 <div className="min-w-0">
-                    <div className="truncate text-[12px] font-bold text-[var(--color-text-primary)]">
+                    <div dir="auto" title={displayName} className="truncate text-[12px] font-bold text-[var(--color-text-primary)]">
                         {displayName}
                     </div>
-                    <div className="truncate text-[10px] text-[var(--color-text-muted)]">
+                    <div dir="auto" title={subtitle} className="truncate text-[10px] text-[var(--color-text-muted)]">
                         {subtitle}
                     </div>
                 </div>
@@ -184,6 +187,7 @@ const Sidebar = ({
                     <div className="tamar-sidebar-nav-items-v3">
                         {standardNavItems.map((item) => (
                             <SidebarNavItem
+                                itemId={item.id}
                                 key={item.id}
                                 icon={item.icon}
                                 label={item.label}

@@ -1,3 +1,4 @@
+const { selectTransferDestination } = require('../inquiry-ui/transfer-destination.cjs');
 const {test,expect,runtime,login,enterRoom,navigate,openTicket,api,responseFor,dbRead,ObjectId,record,shot}=require('./qa-fixtures.cjs');
 const {randomUUID}=require('node:crypto');
 const {isEnvironmentDatabaseName}=require('../../tamar-server/src/infrastructure/database/environmentDatabaseName.js');
@@ -35,8 +36,7 @@ test('[HEB-01] Hebrew Environment A to B to C preserves canonical routing and ch
   await expect(page.getByTestId('ticket-chat-message').filter({hasText:chat})).toHaveCount(1);
   await page.getByTestId('ticket-chat-close').click();
   if(index<2){
-   await modal.getByRole('button',{name:'שליחת פנייה',exact:true}).click();
-   await modal.getByRole('combobox',{name:'חדר יעד *',exact:true}).selectOption(graphs[index+1].room.id);
+   await selectTransferDestination(modal, graphs[index+1].room.id);
    await modal.getByPlaceholder('הסיבה להעברת הפנייה').fill('העברה בין סביבות');
    const pending=responseFor(page,`/api/tickets/${ticket.id}/transfers`);await modal.getByRole('button',{name:'שליחת הפנייה',exact:true}).click();expect((await pending).ok()).toBe(true);
   }

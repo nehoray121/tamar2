@@ -204,9 +204,9 @@ test('Mongoose request contract keeps all four supported roles and rejects missi
     }
 });
 
-test('central ownership and current IT-Zi physical topology remain 4/8/16 with no child field requirement', () => {
+test('access requests retain central ownership and require no child field', () => {
     assert.equal(definitions.get('AccessRequest').database, 'users'); assert.equal(definitions.get('AccessRequest').collection, 'accessRequests');
-    assert.deepEqual(Object.values(COLLECTIONS).map(rows => rows.length), [4, 8, 16]);
+    assert.deepEqual(Object.values(COLLECTIONS).map(rows => rows.length), [5, 8, 16]);
     assert.deepEqual(validatorFor('users', 'accessRequests'), { $jsonSchema: { bsonType: 'object' } });
     assert(AccessRequest.schema.indexes().some(([, options]) => options.name === 'uniq_pending_access_request' && options.unique));
 });

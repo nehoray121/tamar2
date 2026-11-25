@@ -16,11 +16,19 @@ const requiredDocumentationMarkers = new Map([
 ]);
 // Draft persistence retains one store: async load plus synchronous teardown commit.
 const expectedBrowserStorageCounts = new Map([
+    // Actor/room/ticket-scoped unsaved edit draft only; restored after API authorization.
+    ['tamar-front/src/pages/TicketListPage/TicketModal.jsx', 4],
+    // On a mode/origin change discard the old session and room selection.
+    ['tamar-front/src/features/auth/runtimeAuthentication.js', 7],
     ['tamar-front/src/features/auth/local/localDevelopmentAuth.js', 3],
+    // Tab-scoped logout marker only; no token, user profile or authorization.
+    ['tamar-front/src/features/auth/organizationalAuthentication.js', 1],
     ['tamar-front/src/features/dashboard/utils/dashboard.utils.js', 2],
     ['tamar-front/src/features/dashboard/utils/dashboardDrilldown.js', 7],
     ['tamar-front/src/features/inquiries/services/inquiryDraftRepository.js', 5],
     ['tamar-front/src/features/theme/ThemeContext.jsx', 2],
+    // Per-user acknowledgement of the learning invitation.
+    ['tamar-front/src/features/learning/welcomeChoice.js', 2],
     ['tamar-front/src/store/session.store.js', 3]
 ]);
 const expectedDateNowCounts = new Map([
@@ -43,12 +51,18 @@ const expectedDateNowCounts = new Map([
     ['tamar-front/src/features/inquiries/services/inquiryDraftRepository.js', 2],
     ['tamar-front/src/features/notifications/notificationBus.js', 2],
     ['tamar-front/src/pages/DashboardPage/DashboardPage.jsx', 1],
+    // Live-board wall clock, rotation/controls elapsed time; never ticket data or IDs.
+    ['tamar-front/src/features/dashboard/live/LiveBoard.jsx', 6],
+    // Age of the last successful authorized read for the connection indicator.
+    ['tamar-front/src/features/dashboard/live/useLiveBoardData.js', 1],
     ['tamar-server/src/modules/sla/SlaService.js', 5],
     // Existing cycle budgets plus independent Environment cadence scheduling.
     ['tamar-server/src/modules/sla/SlaWorker.js', 6],
     // Migration lease renewal/checkpoint expiry; never business identity/data.
     ['tamar-server/src/infrastructure/database/migrations/engine.js', 2],
     ['tamar-server/src/modules/tickets/services/TicketService.js', 1],
+    // Integration credential validity uses the current clock, never generated business data.
+    ['tamar-server/src/modules/itzi/credentialExpiry.js', 2],
     ['tamar-server/src/modules/accessRequests/services/IdentityRequestThrottle.js', 1],
     ['tamar-server/src/infrastructure/socket/initializeSocket.js', 1]
 ]);

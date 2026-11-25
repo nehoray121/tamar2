@@ -12,6 +12,7 @@ const PersonalAssignmentDrawer = ({ open, inquiryId, roomId, roomName, onClose, 
         selectedUsers,
         draftUserIds,
         loading,
+        loaded,
         saving,
         error,
         query,
@@ -87,6 +88,7 @@ const PersonalAssignmentDrawer = ({ open, inquiryId, roomId, roomName, onClose, 
                         <label className="relative block">
                             <span className="sr-only">חיפוש משתמש</span>
                             <input
+                                data-learning-anchor={loaded ? "assignment-users" : undefined}
                                 value={query}
                                 disabled={saving}
                                 onChange={(event) => setQuery(event.target.value)}

@@ -20,6 +20,8 @@ export default function ItziEnvironmentSettings({ environmentId, organization, o
     const [page, setPage] = useState(1);
     const [queue, setQueue] = useState({ status: 'loading', items: [] });
     const [selectedIntakeId, setSelectedIntakeId] = useState(null);
+    const [mapping, setMapping] = useState({ status: 'idle', fields: [] });
+    const [draftBindings, setDraftBindings] = useState({});
     const sequence = useRef(0);
     const saveLock = useRef(false);
     const currentEnvironment = useRef(environmentId);
@@ -37,6 +39,21 @@ export default function ItziEnvironmentSettings({ environmentId, organization, o
         });
         return () => { sequence.current += 1; controller.abort(); };
     }, [environmentId, revision]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        setDraftBindings({});
+        if (!state.draftRoom) { setMapping({ status: 'idle', fields: [] }); return () => controller.abort(); }
+        setMapping({ status: 'loading', fields: [] });
+        itziApi.getFieldMappings({ environmentId, roomId: state.draftRoom, signal: controller.signal }).then(({ data }) => {
+            if (controller.signal.aborted) return;
+            setMapping({ ...data, status: 'ready' });
+            setDraftBindings(data.bindings || {});
+        }).catch(error => {
+            if (!controller.signal.aborted) setMapping({ status: 'error', fields: [], error: error.message });
+        });
+        return () => controller.abort();
+    }, [environmentId, state.draftRoom, revision]);
 
     useEffect(() => { setPage(1); setSelectedIntakeId(null); }, [environmentId]);
     useEffect(() => {
@@ -90,10 +107,11 @@ export default function ItziEnvironmentSettings({ environmentId, organization, o
     const config = state.config;
     const editable = state.status === 'ready' && config?.canConfigure !== false;
     const validDestination = subEnvironments.some(item => String(item.id) === state.draftSub) && rooms.some(item => String(item.id) === state.draftRoom);
-    const dirty = (state.draftSub || '') !== (config?.subEnvironmentId || '') || (state.draftRoom || '') !== (config?.roomId || '');
+    const dirty = (state.draftSub || '') !== (config?.subEnvironmentId || '') || (state.draftRoom || '') !== (config?.roomId || '')
+        || previewFields.some(field => (draftBindings[field.sourceKey] || '') !== (config?.bindings?.[field.sourceKey] || ''));
     const reload = () => setRevision(value => value + 1);
     const save = async (remove = false) => {
-        if (!editable || saveLock.current || (!remove && !validDestination)) return;
+        if (!editable || saveLock.current || (!remove && (!validDestination || mapping.status !== 'ready'))) return;
         saveLock.current = true;
         const current = sequence.current;
         setState(value => ({ ...value, status: 'saving', error: '', saved: false }));
@@ -101,10 +119,12 @@ export default function ItziEnvironmentSettings({ environmentId, organization, o
             const { data } = await itziApi.saveConfig({ environmentId, input: {
                 subEnvironmentId: remove ? null : state.draftSub,
                 roomId: remove ? null : state.draftRoom,
-                expectedVersion: config.version
+                expectedVersion: config.version,
+                ...(!remove ? { bindings: draftBindings } : {})
             } });
             if (current !== sequence.current || currentEnvironment.current !== environmentId) return;
             setState({ status: 'ready', environmentId, config: data, draftSub: data.subEnvironmentId || '', draftRoom: data.roomId || '', saved: true, error: '' });
+            setDraftBindings(data.bindings || {});
             setPage(1);
             setQueue({ status: 'ready', items: [], pagination: { page: 1, totalPages: 1, totalItems: data.unresolvedCount || 0 } });
             window.dispatchEvent(new CustomEvent('tamar:itzi-invalidated', { detail: { environmentId } }));
@@ -121,13 +141,12 @@ export default function ItziEnvironmentSettings({ environmentId, organization, o
                 ? 'ההגדרה השתנתה בזמן העריכה. הבחירה שלך נשמרה בטופס; יש לטעון מחדש לפני שמירה.' : error.message }));
         } finally { saveLock.current = false; }
     };
-    const fields = config?.fields?.length ? config.fields : previewFields;
 
     return <section aria-label="אינטגרציית IT-Zi" data-testid="itzi-environment-settings" className="my-3 min-w-0 shrink-0 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-3 text-xs text-[var(--color-text-primary)]" dir="rtl">
         <h3 className="text-base font-black">אינטגרציית IT‑Zi</h3>
         {state.status === 'loading' ? <p role="status" className="mt-3">טוען הגדרות קליטה…</p> : state.status === 'error' ? <div role="alert" className="mt-3">{state.error}<button type="button" onClick={reload} className="mr-2 underline">נסה שוב</button></div> : <>
             <div className="mt-2 flex flex-wrap items-center gap-2"><span>שם הסביבה: <strong className="select-all">{config.environmentName}</strong></span><span className="rounded-md bg-[var(--color-primary-soft)] px-2 py-1 font-bold" role="status">{readinessLabels[config.readiness] || 'נדרש בירור מצב'}</span></div>
-            <p className="mt-2 leading-5 text-[var(--color-text-secondary)]">בחרו יעד אחד ושמרו במפורש. השמירה מכינה את שדות IT‑Zi ומעבירה אוטומטית את כל הבקשות הממתינות בסביבה.</p>
+            <p className="mt-2 leading-5 text-[var(--color-text-secondary)]">בחרו יעד ומפו את נתוני IT‑Zi לשדות קיימים בחדר. הבקשות הממתינות יעברו ליעד רק לאחר השלמת המיפוי.</p>
             <form onSubmit={event => { event.preventDefault(); void save(false); }} className="mt-3 grid gap-3 sm:grid-cols-2">
                 <label className="min-w-0 font-bold">תת־סביבת קליטה<select aria-label="תת־סביבת קליטה IT-Zi" className={selectClass} value={state.draftSub} disabled={!editable} onChange={event => setState(value => ({ ...value, draftSub: event.target.value, draftRoom: '', saved: false }))}>
                     <option value="">בחרו תת־סביבה</option>{subEnvironments.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -135,18 +154,33 @@ export default function ItziEnvironmentSettings({ environmentId, organization, o
                 <label className="min-w-0 font-bold">חדר קליטה<select aria-label="חדר קליטה IT-Zi" className={selectClass} value={state.draftRoom} disabled={!editable || !state.draftSub} onChange={event => setState(value => ({ ...value, draftRoom: event.target.value, saved: false }))}>
                     <option value="">בחרו חדר</option>{rooms.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                 </select></label>
+                {state.draftRoom && <fieldset className="grid gap-2 sm:col-span-2 sm:grid-cols-2" disabled={!editable}>
+                    <legend className="mb-2 font-bold">מיפוי לשדות קיימים</legend>
+                    {mapping.status === 'loading' && <p role="status">טוען שדות חדר…</p>}
+                    {mapping.status === 'error' && <p role="alert">{mapping.error}</p>}
+                    {mapping.fields.map(field => <label key={field.sourceKey} className="min-w-0">{field.name}
+                        <select aria-label={`מיפוי ${field.sourceKey}`} className={selectClass} value={draftBindings[field.sourceKey] || ''} onChange={event => {
+                            const fieldId = event.target.value;
+                            setDraftBindings(previous => { const next = { ...previous }; if (fieldId) next[field.sourceKey] = fieldId; else delete next[field.sourceKey]; return next; });
+                            setState(previous => ({ ...previous, saved: false }));
+                        }}><option value="">בחרו שדה קיים</option>{field.options.map(option => <option key={option.fieldId} value={option.fieldId}
+                            disabled={Object.entries(draftBindings).some(([source, target]) => source !== field.sourceKey && target === option.fieldId)}>{option.name}</option>)}</select>
+                        {!draftBindings[field.sourceKey] && <span className="block mt-1" role="note">{field.options.length ? 'חסר מיפוי לשדה קיים.' : `אין שדה מתאים: נדרש ${field.type === 'longtext' ? 'טקסט חופשי' : 'טקסט קצר'} רשות, זמין בטופס ובפרטים, בקיבולת של לפחות ${field.maxLength} תווים.`}</span>}
+                    </label>)}
+                </fieldset>}
+
                 <p className="sm:col-span-2" role="note">{config.pendingCount || 0} בקשות ממתינות יעברו ליעד שנבחר. בקשות שאושרו או נדחו נשארות בהיסטוריה.</p>
                 <div className="flex flex-wrap gap-2 sm:col-span-2">
-                    <button type="submit" disabled={!editable || !validDestination || !dirty} className={`${buttonClass} bg-[var(--color-primary)] text-[var(--color-on-primary)]`}>{state.status === 'saving' ? 'שומר ומעביר בקשות…' : 'שמירת יעד קליטה'}</button>
+                    <button type="submit" disabled={!editable || !validDestination || mapping.status !== 'ready' || (!dirty && config.readiness === 'READY')} className={`${buttonClass} bg-[var(--color-primary)] text-[var(--color-on-primary)]`}>{state.status === 'saving' ? 'שומר ומעדכן בקשות…' : 'שמירת יעד קליטה'}</button>
                     <button type="button" disabled={!editable || !config.roomId} onClick={() => void save(true)} className={buttonClass}>הסרת יעד והחזרת הממתינות לתור ניהולי</button>
                 </div>
             </form>
-            {state.saved && <p role="status" className="mt-3 font-bold">הגדרת הקליטה נשמרה והבקשות הממתינות עודכנו.</p>}
+            {state.saved && <p role="status" className="mt-3 font-bold">{config.readiness === 'READY' ? 'הגדרת הקליטה נשמרה והבקשות הממתינות עודכנו.' : 'היעד נשמר. הבקשות ממתינות להשלמת המיפוי ואינן מוכנות לאישור.'}</p>}
             {state.error && <div role="alert" className="mt-3 text-red-600 dark:text-red-300">{state.error}<button type="button" onClick={reload} className="mr-2 underline">טען הגדרה עדכנית</button></div>}
             <details className="mt-3 rounded-lg bg-[var(--color-surface-muted)] p-2">
-                <summary className="cursor-pointer font-bold">{config.fields?.length ? 'שדות מוגנים שהוכנו' : 'שדות שיוכנו בעת שמירת היעד'} · תבנית {config.fieldTemplateVersion || 1}</summary>
-                <ul className="mt-2 space-y-1">{fields.map(field => <li key={field.sourceKey} className="break-words">{field.name}{field.fieldId ? ' — מוגן ממחיקה' : ' — טרם הוכן'}</li>)}</ul>
-                <p className="mt-2 text-[var(--color-text-muted)]">פרטי הלקוח, התיאור והדחיפות משתמשים בשדות תמר הקיימים. שדות IT‑Zi נשמרים גם בחדר הקודם לאחר מעבר.</p>
+                <summary className="cursor-pointer font-bold">מצב המיפוי השמור · תבנית {config.fieldTemplateVersion || 1}</summary>
+                <ul className="mt-2 space-y-1">{(config.mappingIssues || []).map(issue => <li key={issue.sourceKey}><span dir="ltr">{issue.sourceKey}</span>: {issue.problem}</li>)}</ul>
+                <p className="mt-2 text-[var(--color-text-muted)]">פרטי הלקוח, התיאור והדחיפות ממשיכים להשתמש בשדות החובה של תמר. השמירה אינה יוצרת שדות או מקטעים, ושדות IT‑Zi קיימים נשמרים.</p>
             </details>
             {config.changedAt && <p className="mt-2 text-[var(--color-text-muted)]">עודכן: {new Date(config.changedAt).toLocaleString('he-IL')}{config.changedBy ? ` · מבצע: ${typeof config.changedBy === 'object' ? config.changedBy.displayName || config.changedBy.id : config.changedBy}` : ''} · גרסה {config.version}</p>}
         </>}

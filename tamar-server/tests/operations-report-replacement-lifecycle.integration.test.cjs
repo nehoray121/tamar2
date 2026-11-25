@@ -1,9 +1,9 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { before, beforeEach, after, test } = require('node:test');
+const { before, beforeEach, after, test } = require('./helpers/activeItziContract.cjs').forFile(__filename);
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs'), path = require('node:path');
-const db = require('./helpers/testDatabase.js'), api = require('../../e2e/itzi/fixture.cjs');
+const db = require('./helpers/testDatabase.js'), api = require('../../e2e/itzi/windows-fixture.cjs');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
 const History = require('../src/modules/tickets/models/TicketHistory.js');
 const { Intake, Link } = require('../src/modules/itzi/models.js');
@@ -92,7 +92,7 @@ test('ordinary unbound staff inquiry: replacement preserves summary, exact closu
         const bCommand = upload(f, ticket, 'TREATMENT_REPORT', '<p>synthetic treatment B</p>', 1, 0);
         const b = ok(await send(bCommand), 201); assert.equal(b.current.id, a.current.id); assert.equal(b.current.version, 2);
         const staleClose = await close(f, ticket, 'Summary typed before the replacement', a.current);
-        assert.equal(staleClose.status, 409); assert.equal(staleClose.body.error.code, 'REPORT_VERSION_CONFLICT');
+        assert.equal(staleClose.status, 409); assert.equal((staleClose.body.error || staleClose.body).code, 'REPORT_VERSION_CONFLICT');
         assert.deepEqual(await snapshot(ticket._id), base);
         const closed = ok(await close(f, ticket, 'Summary typed before the replacement', b.current));
         const closedSnapshot = await snapshot(ticket._id);

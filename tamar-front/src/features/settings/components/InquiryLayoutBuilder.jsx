@@ -1,12 +1,12 @@
+import { availableInquiryTableColumns, inquiryTableFields, inquiryNumberColumn, normalizeTableFieldIds, normalizeTableColumnSettings, tableWidthOptions } from '../../inquiries/layout/inquiryTableLayout.js';
 import LiveDisplayPreview from './LiveDisplayPreview.jsx';
 import TableColumnMenu from './TableColumnMenu.jsx';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../../components/common/Icon.jsx';
 import InquiryFormCanvas from '../../inquiries/layout/InquiryFormCanvas.jsx';
 import InquiryFormField from '../../inquiries/layout/InquiryFormField.jsx';
-import { inquiryDetailLayout, isDefaultInquiryDetailField } from '../../inquiries/layout/inquiryDetailLayout.js';
+import { applyDetailLabels, inquiryDetailReadLayout } from '../../inquiries/layout/inquiryDetailReadLayout.js';
 import {
-    applyInquiryFieldWidth,
     inquiryWidthShortLabel,
     inquiryWidthToGridSpan
 } from '../../inquiries/layout/inquiryLayout.js';
@@ -19,9 +19,7 @@ import {
 const join = (...values) => values.filter(Boolean).join(' ');
 const sameJson = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const createId = (prefix) => `${prefix}-${globalThis.crypto.randomUUID()}`;
-const fieldVisible = (field) => field?.active !== false && field?.visible !== false;
 // This list comes from persisted room settings, never the editor draft.
-const isDisplayField = (field) => field?.id && fieldVisible(field);
 const normalizeWidth = (width, fallback = 'חצי רוחב') => widthOptions.includes(width) ? width : fallback;
 const draggedFieldFromEvent = (event, fallback) => {
     try { return JSON.parse(event.dataTransfer.getData('application/x-tamar-layout-field')) || fallback; }
@@ -32,6 +30,7 @@ const sampleValue = (field) => {
     if (field.type === 'time') return '09:30';
     if (field.type === 'checkboxes') return (field.options || []).slice(0,2);
     if (field.type === 'date') return '2026-07-29';
+    if (field.type === 'datetime') return '29.7.2026, 09:30';
     if (field.type === 'multiselect') return (field.options || []).slice(0, 2);
     if (field.type === 'select') return field.options?.[0] || '';
     if (field.type === 'link') return field.linkConfig?.url || 'https://example.com';
@@ -41,11 +40,7 @@ const sampleValue = (field) => {
     return 'ערך לדוגמה';
 };
 
-const sanitizeIds = (ids, fields) => {
-    const valid = new Set(fields.map((field) => field.id));
-    const seen = new Set();
-    return (Array.isArray(ids) ? ids : []).filter((id) => valid.has(id) && !seen.has(id) && seen.add(id));
-};
+const sanitizeIds = normalizeTableFieldIds;
 
 const normalizeSections = (sections, fields) => {
     const valid = new Set(fields.map((field) => field.id));
@@ -66,7 +61,7 @@ const normalizeSections = (sections, fields) => {
 };
 
 const WidthSelector = ({ field, width, onChange, disabled = false }) => (
-    <div className="flex h-6 items-center rounded-md bg-[var(--color-surface-muted)] p-0.5" aria-label={`רוחב ${field.name}`}>
+    <div className="tamar-config-card-widths" role="group" aria-label={`רוחב ${field.name}`}>
         {widthOptions.map((option) => {
             const canonicalRestriction = isCanonicalIncidentDescriptionField(field) && option !== 'רוחב מלא';
             return (
@@ -77,10 +72,6 @@ const WidthSelector = ({ field, width, onChange, disabled = false }) => (
                     aria-pressed={width === option}
                     data-testid={`layout-width-${field.id}-${inquiryWidthToGridSpan(option)}`}
                     onClick={() => onChange(option)}
-                    className={join(
-                        'h-5 rounded px-1.5 text-[9px] font-black transition focus:outline-none focus:ring-2 focus:ring-blue-400/40 disabled:cursor-not-allowed disabled:opacity-30',
-                        width === option ? 'bg-blue-600 text-white shadow-sm' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
-                    )}
                 >
                     {inquiryWidthShortLabel(option)}
                 </button>
@@ -97,6 +88,7 @@ const LayoutFieldEditor = ({
     onWidth,
     onToggleVisible,
     onRemove,
+    onLabel,
     canEditManagedFields,
     onDragStart,
     onDragEnd,
@@ -104,18 +96,14 @@ const LayoutFieldEditor = ({
     onKeyboardMove
 }) => (
     <div
-        className={join(
-            'group min-w-0 rounded-lg bg-[var(--color-surface-muted)] ring-1 ring-inset transition [&_input]:h-8 [&_select]:h-8 [&_textarea]:min-h-[54px] [&_textarea]:py-1',
-            item.visible ? 'ring-[var(--color-border)]' : 'opacity-55 ring-[var(--color-border-strong)]'
-        )}
+        className="tamar-config-card"
+        data-hidden-field={item.visible === false ? 'true' : undefined}
         data-testid={`layout-field-${field.id}`}
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => onDrop(event, section.id, item.itemIndex)}
     >
-        <div className="tamar-layout-field-toolbar flex min-h-9 flex-wrap items-center justify-between gap-1.5 px-2 py-1">
-            <span className="tamar-layout-field-name min-w-0 text-right text-[12px] font-black text-[var(--color-text-primary)]" dir="auto">{field.name}</span>
-            {isDefaultInquiryDetailField(field) && <span className="tamar-layout-default-badge" title="שדה ברירת מחדל — ניתן להזזה ולסידור, תמיד מוצג">ברירת מחדל</span>}
-            <div className="tamar-layout-field-actions flex flex-wrap items-center gap-1">
+        <div className="tamar-config-card-body">
+            <div className="tamar-layout-field-toolbar">
                 <button
                     type="button"
                     draggable={field.ownerIntegration !== 'ITZI' || canEditManagedFields}
@@ -123,41 +111,70 @@ const LayoutFieldEditor = ({
                     onDragStart={(event) => onDragStart(event, section.id, item.itemIndex, item.id)}
                     onDragEnd={onDragEnd}
                     onKeyDown={(event) => onKeyboardMove(event, section.id, item.id)}
-                    className="flex h-6 w-6 cursor-grab items-center justify-center rounded-md text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-blue-400/40"
+                    className="tamar-config-card-square tamar-config-card-drag"
                     aria-label={`גרירת ${field.name}; חיצים למעלה ולמטה משנים סדר`}
                 >
-                    <Icon name="grip" className="h-4 w-4" />
+                    <Icon name="grip" />
                 </button>
+                <span className="tamar-layout-field-name" dir="auto">{field.name}</span>
+                {field.isDefault && <span className="tamar-layout-default-badge"
+                    title={field.visibilityLocked ? 'שדה מערכת · תמיד מוצג כאשר קיים ערך מתאים' : 'שדה מערכת · ניתן להסתיר בתצוגת הפרטים'}>שדה מערכת</span>}
+            </div>
+            {field.isDefault && (
+                <label className="tamar-config-card-label">
+                    <span>כותרת תצוגה</span>
+                    <input
+                        aria-label={`כותרת בתצוגת הפרטים: ${field.name}`}
+                        placeholder={field.name}
+                        maxLength={120}
+                        value={item.label ?? ''}
+                        onChange={event => onLabel(section.id, item.id, event.target.value)}
+                        dir="auto"
+                    />
+                </label>
+            )}
+            <div className="tamar-config-card-controls">
                 <WidthSelector field={field} width={width} disabled={field.ownerIntegration === 'ITZI' && !canEditManagedFields} onChange={(nextWidth) => onWidth(section.id, item.id, nextWidth)} />
-                {!isDefaultInquiryDetailField(field) && field.ownerIntegration !== 'ITZI' && <button
-                    type="button"
-                    onClick={() => onToggleVisible(section.id, item.id)}
-                    className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-blue-400/40"
-                    title={item.visible ? 'הסתרה בתצוגת משתמש' : 'הצגה בתצוגת משתמש'}
-                >
-                    <Icon name={item.visible ? 'eye' : 'close'} className="h-3.5 w-3.5" />
-                </button>}
-                {!isDefaultInquiryDetailField(field) && !field.locked && (
-                    <button
+                <div className="tamar-layout-field-actions">
+                    {field.visibilityLocked && field.ownerIntegration !== 'ITZI' && (
+                        <button type="button" disabled className="tamar-config-card-square tamar-config-card-visibility" aria-label="תמיד מוצג בתצוגת משתמש">
+                            <Icon name="eye" />
+                        </button>
+                    )}
+                    {!field.visibilityLocked && field.ownerIntegration !== 'ITZI' && <button
                         type="button"
-                        onClick={() => onRemove(section.id, item.id)}
-                        className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--color-text-muted)] transition hover:bg-red-500/10 hover:text-red-400 focus:outline-none focus:ring-2 focus:ring-red-400/40"
-                        title="הסרה מהתצוגה בלבד"
+                        onClick={() => onToggleVisible(section.id, item.id)}
+                        className="tamar-config-card-square tamar-config-card-visibility"
+                        aria-pressed={item.visible}
+                        title={item.visible ? 'הסתרה בתצוגת משתמש' : 'הצגה בתצוגת משתמש'}
                     >
-                        <Icon name="trash" className="h-3.5 w-3.5" />
-                    </button>
-                )}
+                        <Icon name={item.visible ?  'close':'eye' } />
+                    </button>}
+                    {!field.isDefault && !field.locked && field.ownerIntegration !== 'ITZI' && (
+                        <button
+                            type="button"
+                            onClick={() => onRemove(section.id, item.id)}
+                            className="tamar-config-card-square tamar-config-card-remove"
+                            title="הסרה מהתצוגה בלבד"
+                        >
+                            <Icon name="trash" />
+                        </button>
+                    )}
+                </div>
             </div>
         </div>
-        <InquiryFormField field={field} value={sampleValue(field)} preview hideLabel />
+        <div hidden>
+            <InquiryFormField field={field} value={sampleValue(field)} preview hideLabel />
+        </div>
     </div>
 );
 
-const TableLayoutEditor = ({ fields, tableFields, setSettings, canEditManagedFields = false }) => {
-    const normalized = sanitizeIds(tableFields, fields).slice(0, 6);
-    const byId = new Map(fields.map((field) => [field.id, field]));
+const TableLayoutEditor = ({ catalog, tableFields, tableColumnSettings, setSettings, canEditManagedFields = false }) => {
+    const normalized = normalizeTableFieldIds(tableFields, catalog);
+    const columnSettings = normalizeTableColumnSettings(tableColumnSettings);
+    const byId = new Map(catalog.map((field) => [field.id, field]));
     const managedReadOnly = id => byId.get(id)?.ownerIntegration === 'ITZI' && !canEditManagedFields;
-    const available = fields.filter((field) => !normalized.includes(field.id) && !managedReadOnly(field.id));
+    const available = availableInquiryTableColumns(catalog, normalized, canEditManagedFields);
     const [draggedIndex, setDraggedIndex] = useState(null);
     const controlRefs = useRef(new Map());
     const addColumnRef = useRef(null);
@@ -185,7 +202,10 @@ const TableLayoutEditor = ({ fields, tableFields, setSettings, canEditManagedFie
         update(remaining);
     };
 
-    const update = (next) => setSettings((current) => ({ ...current, tableFields: sanitizeIds(next, fields).slice(0, 6) }));
+    const update = (next) => setSettings((current) => ({ ...current, tableFields: normalizeTableFieldIds(next, catalog) }));
+    const editColumn = (id, patch) => !managedReadOnly(id) && setSettings(current => ({ ...current,
+        tableColumnSettings: { ...current.tableColumnSettings, [id]: { ...columnSettings[id], ...patch } }
+    }));
 
     const move = (index, delta) => {
         if (managedReadOnly(normalized[index]) || managedReadOnly(normalized[index + delta])) return;
@@ -209,20 +229,19 @@ const TableLayoutEditor = ({ fields, tableFields, setSettings, canEditManagedFie
     };
 
     return (
-        <section className="tamar-table-layout-panel">
+        <section className="tamar-table-layout-panel" data-inquiry-table-version="3">
             <header className="tamar-table-layout-header">
                 <div>
                     <h3 className="text-[16px] font-black text-[var(--color-text-primary)]">שדות בשורת פנייה</h3>
                     <p className="mt-0.5 text-[11px] font-semibold leading-4 text-[var(--color-text-muted)]">שנו את סדר העמודות באמצעות כפתורי ההזזה או גרירת הכרטיסים.</p>
                 </div>
                 <div className="tamar-table-layout-toolbar">
-                    <span className="tamar-table-layout-count">{normalized.length} מתוך 6 עמודות</span>
+                    <span className="tamar-table-layout-count">{normalized.length} עמודות להתאמה · מספר הפנייה קבוע</span>
                     <TableColumnMenu
                         anchorRef={addColumnRef}
                         fields={available}
-                        atLimit={normalized.length === 6}
                         onAdd={(id) => {
-                            pendingFocus.current = normalized.length === 5 ? id + ':remove' : 'add';
+                            pendingFocus.current = 'add';
                             update([...normalized, id]);
                         }}
                     />
@@ -231,14 +250,20 @@ const TableLayoutEditor = ({ fields, tableFields, setSettings, canEditManagedFie
 
             {/* Horizontal Cards Editor */}
             <div className="tamar-table-layout-cards">
+                <div className="tamar-table-layout-card tamar-table-number-card" data-column-id="ticketNumber" draggable={false}>
+                    <strong>{inquiryNumberColumn.name}</strong><span>קבועה בצד ימין · תמיד מוצגת</span>
+                </div>
                 {normalized.map((id, index) => {
                     const field = byId.get(id);
+                    const config = columnSettings[id] || {};
                     if (!field) return null;
                     return (
                         <div
                             key={id}
+                            data-column-id={id}
                             draggable={!managedReadOnly(id)}
-                            onDragStart={() => setDraggedIndex(index)}
+                            onDragStart={(event) => { event.dataTransfer.setData('text/plain', id); setDraggedIndex(index); }}
+                            onDragEnd={() => setDraggedIndex(null)}
                             onDragOver={(e) => e.preventDefault()}
                             onDrop={(e) => handleDrop(e, index)}
                             className="tamar-table-layout-card"
@@ -249,9 +274,19 @@ const TableLayoutEditor = ({ fields, tableFields, setSettings, canEditManagedFie
                             <div className="tamar-table-layout-grip">
                                 <Icon name="grip" className="h-5 w-5" />
                             </div>
-                            <span className="w-full truncate text-center text-[13px] font-black text-[var(--color-text-primary)]" title={field.name}>
+                            <span className="tamar-table-column-name w-full truncate text-center text-[13px] font-black text-[var(--color-text-primary)]" title={field.name}>
                                 {field.name}
                             </span>
+                            <label className="tamar-table-column-setting">כותרת תצוגה
+                                <input aria-label={`כותרת העמודה ${field.name}`} maxLength={120} value={config.title ?? ''} placeholder={field.name} disabled={managedReadOnly(id)} onChange={event => editColumn(id, { title: event.target.value })} />
+                            </label>
+                            <label className="tamar-table-column-setting">רוחב
+                                <select aria-label={`רוחב העמודה ${field.name}`} value={config.width || 'auto'} disabled={managedReadOnly(id)} onChange={event => editColumn(id, { width: event.target.value })}>
+                                    {Object.entries(tableWidthOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                </select>
+                            </label>
+                            <label className="tamar-table-column-check"><input type="checkbox" checked={config.visible !== false} disabled={managedReadOnly(id)} onChange={event => editColumn(id, { visible: event.target.checked })} />הצג עמודה</label>
+                            <label className="tamar-table-column-check"><input type="checkbox" checked={config.wrap === true} disabled={managedReadOnly(id)} onChange={event => editColumn(id, { wrap: event.target.checked })} />גלישת טקסט</label>
                             <div className="tamar-table-layout-actions" dir="rtl">
                                 <button ref={controlRef(id, 'previous')} type="button" aria-label={`העבר את העמודה ${field.name} למיקום הקודם`} title="הזז ימינה — למיקום הקודם" disabled={index === 0 || managedReadOnly(id) || managedReadOnly(normalized[index - 1])} onClick={() => move(index, -1)} className="tamar-table-layout-control p-1 text-[var(--color-primary)] hover:bg-[var(--color-primary-soft)] rounded"><Icon name="arrowRight" className="h-4 w-4" /></button>
                                 <button ref={controlRef(id, 'remove')} type="button" aria-label={`הסר את העמודה ${field.name} מהטבלה`} disabled={managedReadOnly(id)} onClick={() => remove(id, index)} className="tamar-table-layout-control p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger-text)] rounded transition"><Icon name="trash" className="h-4 w-4" /></button>
@@ -279,31 +314,49 @@ const InquiryLayoutBuilder = ({
     const [collapsedSections, setCollapsedSections] = useState(() => new Set());
     const [draggedField, setDraggedField] = useState(null);
     const [draggedSectionId, setDraggedSectionId] = useState('');
-    const detailLayout = useMemo(() => inquiryDetailLayout({ ...settings, fields, sections }), [settings, fields, sections]);
+    const detailLayout = useMemo(() => inquiryDetailReadLayout({ ...settings, fields, sections }), [settings, fields, sections]);
     const displayFields = detailLayout.fields;
-    const rowFields = useMemo(() => fields.filter(field => isDisplayField(field) && field.showInRow !== false), [fields]);
+    const tableCatalog = useMemo(() => inquiryTableFields({ fields, general: settings.general }), [fields, settings.general]);
     const byId = useMemo(() => new Map(displayFields.map((field) => [field.id, field])), [displayFields]);
     const normalizedSections = detailLayout.sections;
     const assignedIds = useMemo(() => new Set(normalizedSections.flatMap((section) => section.fields.map((item) => item.id))), [normalizedSections]);
     const previewValues = useMemo(() => Object.fromEntries(displayFields.map((field) => [field.id, sampleValue(field)])), [displayFields]);
+    const previewFields = useMemo(() => applyDetailLabels(displayFields, normalizedSections), [displayFields, normalizedSections]);
+    const tablePreviewValues = useMemo(() => Object.fromEntries(
+        tableCatalog.map(field => [field.id, sampleValue(field)])
+    ), [tableCatalog]);
 
     const updateSections = (updater) => setSettings((current) => {
-        const { fields: currentFields, sections: base } = inquiryDetailLayout(current);
+        const { fields: currentFields, sections: base } = inquiryDetailReadLayout(current);
         const next = typeof updater === 'function' ? updater(base, currentFields) : updater;
-        return { ...current, sections: inquiryDetailLayout({ ...current, sections: next }).sections };
+        return { ...current, inquiryDetailSections: next };
     });
 
-    const updateWidth = (_sectionId, fieldId, width) => (byId.get(fieldId)?.ownerIntegration !== 'ITZI' || canEditManagedFields) && setSettings((current) => (
-        applyInquiryFieldWidth({ ...current, sections: inquiryDetailLayout(current).sections }, fieldId,
-            isCanonicalIncidentDescriptionField(byId.get(fieldId)) ? 'רוחב מלא' : normalizeWidth(width))
+    const updateReference = (sectionId, fieldId, update) => updateSections(current => current.map(section =>
+        section.id === sectionId
+            ? { ...section, fields: section.fields.map(item => item.id === fieldId ? update(item) : item) }
+            : section
     ));
 
-    const toggleVisible = (sectionId, fieldId) => updateSections((current) => current.map((section) => section.id === sectionId
-        ? { ...section, fields: section.fields.map((item) => item.id === fieldId && !isDefaultInquiryDetailField(fieldId) && byId.get(fieldId)?.ownerIntegration !== 'ITZI' ? { ...item, visible: !item.visible } : item) }
-        : section));
+    const updateWidth = (sectionId, fieldId, width) => {
+        const field = byId.get(fieldId);
+        if (field.ownerIntegration === 'ITZI' && !canEditManagedFields) return;
+        updateReference(sectionId, fieldId, item => ({
+            ...item, width: isCanonicalIncidentDescriptionField(field) ? 'רוחב מלא' : normalizeWidth(width)
+        }));
+    };
+
+    const toggleVisible = (sectionId, fieldId) => {
+        const field = byId.get(fieldId);
+        if (!field.visibilityLocked && field.ownerIntegration !== 'ITZI') {
+            updateReference(sectionId, fieldId, item => ({ ...item, visible: !item.visible }));
+        }
+    };
+    const updateLabel = (sectionId, fieldId, label) => updateReference(sectionId, fieldId, item => ({ ...item, label }));
+    const protectedReference = ({ id }) => byId.get(id)?.isDefault || byId.get(id)?.ownerIntegration === 'ITZI';
 
     const removeField = (sectionId, fieldId) => updateSections((current) => current.map((section) => section.id === sectionId
-        ? { ...section, fields: section.fields.filter((item) => item.id !== fieldId || isDefaultInquiryDetailField(fieldId) || byId.get(fieldId)?.ownerIntegration === 'ITZI') }
+        ? { ...section, fields: section.fields.filter(item => item.id !== fieldId || protectedReference(item) || byId.get(fieldId)?.locked) }
         : section));
 
     const moveField = (source, targetSectionId, targetIndex) => updateSections((current) => {
@@ -394,10 +447,10 @@ const InquiryLayoutBuilder = ({
                 </div>
             </section>
 
-            <LiveDisplayPreview key={surface} surface={surface} fields={surface === 'table' ? rowFields : displayFields} sections={normalizedSections} tableFields={tableFields} values={previewValues} general={settings.general} layout={detailLayout} />
+            <LiveDisplayPreview key={surface} surface={surface} fields={fields} sections={normalizedSections} tableFields={tableFields} tableColumnSettings={settings.tableColumnSettings} values={surface === 'table' ? tablePreviewValues : previewValues} general={settings.general} layout={{ ...detailLayout, fields: previewFields }} />
             <div className="tamar-inquiry-layout-compact-v4 tamar-display-editor">
             {surface === 'table' ? (
-                <TableLayoutEditor fields={rowFields} tableFields={tableFields} setSettings={setSettings} canEditManagedFields={canEditManagedFields} />
+                <TableLayoutEditor catalog={tableCatalog} tableFields={tableFields} tableColumnSettings={settings.tableColumnSettings} setSettings={setSettings} canEditManagedFields={canEditManagedFields} />
             ) : (
                 <>
                 {!assignedIds.size && <div className="tamar-display-empty" role="status">
@@ -411,7 +464,7 @@ const InquiryLayoutBuilder = ({
                     className={viewMode === 'edit'
                         ? '[&>div]:space-y-2 [&_[data-inquiry-grid]]:p-2 [&_[data-inquiry-grid]]:gap-2 [&_section]:rounded-xl'
                         : ''}
-                    fields={displayFields}
+                    fields={viewMode === 'edit' ? displayFields : previewFields}
                     sections={normalizedSections}
                     values={previewValues}
                     preview
@@ -425,6 +478,7 @@ const InquiryLayoutBuilder = ({
                             onWidth={updateWidth}
                             onToggleVisible={toggleVisible}
                             onRemove={removeField}
+                            onLabel={updateLabel}
                             onKeyboardMove={moveFieldByKeyboard}
                             onDragStart={(event, sectionId, itemIndex, fieldId) => {
                                 const source = { sectionId, itemIndex, fieldId };
@@ -488,7 +542,7 @@ const InquiryLayoutBuilder = ({
                             </div>
                             <div className="flex items-center gap-1">
                                 <button type="button" onClick={() => setCollapsedSections((current) => { const next = new Set(current); if (next.has(section.id)) next.delete(section.id); else next.add(section.id); return next; })} className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-primary)]" title="כיווץ או הרחבה"><Icon name="chevronDown" className={join('h-3.5 w-3.5 transition', collapsedSections.has(section.id) && 'rotate-180')} /></button>
-                                <button type="button" disabled={section.fields.some(item => isDefaultInquiryDetailField(item) || byId.get(item.id)?.ownerIntegration === 'ITZI')} onClick={() => updateSections((current) => current.filter((item) => item.id !== section.id || item.fields.some(field => isDefaultInquiryDetailField(field) || byId.get(field.id)?.ownerIntegration === 'ITZI')))} className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40" aria-label="מחיקת קבוצת שדות" title={section.fields.some(item => isDefaultInquiryDetailField(item) || byId.get(item.id)?.ownerIntegration === 'ITZI') ? 'יש להעביר את שדות ברירת המחדל לקבוצה אחרת לפני מחיקת הקבוצה' : 'מחיקת קבוצת שדות'}><Icon name="trash" className="h-3.5 w-3.5" /></button>
+                                <button type="button" disabled={section.fields.some(protectedReference)} onClick={() => updateSections(current => current.filter(item => item.id !== section.id || item.fields.some(protectedReference)))} className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--color-text-muted)] hover:bg-red-500/10 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40" aria-label="מחיקת קבוצת שדות" title={section.fields.some(protectedReference) ? 'יש להעביר את השדות המוגנים לקבוצה אחרת' : 'מחיקת קבוצת שדות'}><Icon name="trash" className="h-3.5 w-3.5" /></button>
                             </div>
                         </header>
                     ) : undefined}

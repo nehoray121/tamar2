@@ -1,7 +1,6 @@
 import { priorityLabels, prioritySelectOptions } from '../../tickets/domain/ticketListAdapter.js';
 import CheckboxGroup from '../components/CheckboxGroup.jsx';
 import React from 'react';
-import CustomerEmailField from '../components/CustomerEmailField.jsx';
 import Icon from '../../../components/common/Icon.jsx';
 
 const controlClass = 'inquiry-input-surface h-9 w-full rounded-lg px-3 text-right text-[12px] font-bold outline-none';
@@ -35,8 +34,9 @@ const InquiryFormField = ({
         </label>
     );
 
-    if (field.id === 'customerEmail') return <CustomerEmailField value={displayValue} onChange={update} readOnly={!editable} hideLabel={hideLabel} preview={preview} />;
-    if (field.type === 'checkboxes') return <CheckboxGroup field={field} value={value} onChange={update} readOnly={!editable} preview={preview} />;
+    if (field.id === 'customerEmail') return null;
+    if (field.historical) return <div data-inquiry-field-content={field.id}>{label}<p dir="auto">{typeof value === 'object' && value !== null ? JSON.stringify(value) : displayValue}</p></div>;
+    if (field.type === 'checkboxes' || (field.type === 'multiselect' && editable)) return <CheckboxGroup field={field} value={value} onChange={update} readOnly={!editable} preview={preview} />;
     if (field.type === 'longtext') {
         return (
             <div className="min-w-0" data-inquiry-field-content={field.id}>
@@ -68,6 +68,7 @@ const InquiryFormField = ({
                         className={`${controlClass} appearance-none`}
                     >
                         <option value="">{placeholder}</option>
+                        {selectedValue && !options.some(option => option.value === selectedValue) && <option value={selectedValue} disabled>{displayValue} (ערך היסטורי)</option>}
                         {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                     </select>
                 </div>

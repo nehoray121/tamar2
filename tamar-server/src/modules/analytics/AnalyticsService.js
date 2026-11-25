@@ -5,6 +5,7 @@ const slaAnalytics = require('../sla/slaAnalytics.js');
 const AppError = require('../../shared/errors/AppError.js');
 const Ticket = require('../tickets/models/Ticket.js');
 const TicketHistory = require('../tickets/models/TicketHistory.js');
+const TicketTransfer = require('../tickets/transfers/models/TicketTransfer.js');
 const User = require('../users/models/User.js');
 const OrganizationMembership = require('../memberships/models/OrganizationMembership.js');
 const System = require('../organization/models/System.js');
@@ -23,6 +24,7 @@ const OVERDUE_HOURS = 48;
 const RECENTLY_HANDLED_DAYS = 7;
 const oid = (value) => new mongoose.Types.ObjectId(String(value));
 const sameId = (left, right) => String(left ?? '') === String(right ?? '');
+const periodDate = (query) => ({ $type: 'date', ...(query.dateFrom ? { $gte: query.dateFrom } : {}), ...(query.dateTo ? { $lte: query.dateTo } : {}) });
 const formatAuditActor = (event = {}) => {
     const availableText = (value) => {
         if (typeof value !== 'string') return null;
@@ -30,8 +32,9 @@ const formatAuditActor = (event = {}) => {
         return text && !['undefined', 'null', '[object Object]'].includes(text) ? text : null;
     };
     const actor = event?.actorUserId;
-    const name = availableText(actor?.displayName);
+    const name = availableText(event?.actorDisplayName) || availableText(actor?.displayName);
     if (name) return name;
+    if (event?.ticketId) return 'פרטי המבצע לא נשמרו';
     const id = actor?._id ?? actor;
     if (id instanceof mongoose.Types.ObjectId) return String(id);
     const identifier = availableText(id);
@@ -111,11 +114,11 @@ const dashboardCategoryPipeline = (groupField, summaryShape) => {
 };
 
 class AnalyticsService {
-    constructor({ organization, scopeResolver, userManagementService }) {
-        Object.assign(this, { organization, scopeResolver, userManagementService });
+    constructor({ organization, scopeResolver, userManagementService, historyRepository }) {
+        Object.assign(this, { organization, scopeResolver, userManagementService, historyRepository });
     }
 
-    async resolveMatch(userId, query) {
+    async resolveMatch(userId, query, { includePending = false } = {}) {
         const access = await this.scopeResolver.resolveEffectiveAccess(userId);
         if (!access.isActive) throw new AppError({ statusCode: 403, code: 'ANALYTICS_FORBIDDEN', message: 'Analytics require an active organizational membership' });
         let lineage = null;
@@ -151,7 +154,8 @@ class AnalyticsService {
         if (roomIds.length) visibility.push({ currentRoomId: { $in: roomIds } });
         const conditions = [{ $or: visibility.length ? visibility : [{ _id: null }] }];
         for (const field of ['systemId', 'environmentId', 'subEnvironmentId']) if (query[field]) conditions.push({ [field]: oid(query[field]) });
-        if (query.roomId) conditions.push({ currentRoomId: oid(query.roomId) });
+        // Incoming work belongs to this room's transfer queue until explicit receipt.
+        if (query.roomId) conditions.push({ currentRoomId: oid(query.roomId), ...(includePending ? {} : { activeTransferId: null }) });
         if (query.assigneeId) conditions.push({ activeAssigneeIds: oid(query.assigneeId) });
         if (query.dateFrom || query.dateTo) conditions.push({ createdAt: {
             ...(query.dateFrom ? { $gte: query.dateFrom } : {}), ...(query.dateTo ? { $lte: query.dateTo } : {})
@@ -161,9 +165,10 @@ class AnalyticsService {
             source: capability.eligible ? (query.source || 'all') : 'all' };
     }
 
-    async aggregate(userId, query = {}, { administrativeSystemIds } = {}) {
+    async aggregate(userId, query = {}, { administrativeSystemIds, summaryOnly = false } = {}) {
         const now = new Date();
-        const resolved = await this.resolveMatch(userId, query);
+        const resolved = await this.resolveMatch(userId, summaryOnly ? { ...query, dateFrom: undefined, dateTo: undefined } : query,
+            { includePending: summaryOnly });
         query = { ...query, source: resolved.source };
         const { access } = resolved;
         const baseMatch = administrativeSystemIds
@@ -173,35 +178,50 @@ class AnalyticsService {
         const grouping = query.grouping || 'monthly';
         const summaryProjection = {
             _id: 1, ticketNumber: 1, subject: 1, description: 1, priority: 1, status: 1,
-            currentRoomId: 1, originalRoomId: 1, createdBy: 1, activeAssigneeIds: 1, createdAt: 1, updatedAt: 1, closedAt: 1, sla: 1,
+            currentRoomId: 1, originalRoomId: 1, createdBy: 1, closedBy: 1, closedByExternal: 1, version: 1, activeAssigneeIds: 1, createdAt: 1, updatedAt: 1, closedAt: 1, sla: 1,
             ...(query.includeExportDetails ? { fieldValues: 1 } : {})
         };
         const summaryShape = Object.fromEntries(
             Object.keys(summaryProjection).map((field) => [field, `$${field}`])
         );
         const categoryTrendPipeline = dashboardCategoryPipeline(query.groupField, summaryShape);
+        const openedInPeriod = summaryOnly ? [{ $match: { createdAt: periodDate(query) } }] : [];
+        const closedInPeriod = [{ $match: { status: 'CLOSED', closedAt: summaryOnly ? periodDate(query) : { $ne: null } } }];
+        const detailFacets = summaryOnly ? {} : {
+            trend: [
+                { $group: { _id: periodExpression(grouping), total: { $sum: 1 }, items: { $push: summaryShape } } },
+                { $sort: { _id: 1 } }
+            ],
+            categoryTrend: categoryTrendPipeline,
+            inquiries: [{ $sort: { createdAt: -1 } }, { $limit: 250 }, { $project: summaryProjection }]
+        };
+        const metricDefinition = metricsGroup(now);
+        if (summaryOnly) delete metricDefinition.averageHandlingMs;
         const [facet = {}] = await Ticket.aggregate([
             { $match: match },
             ...sourceStages(query.source, { classify: true }),
             { $facet: {
-                metrics: [{ $group: metricsGroup(now) }],
-                trend: [
-                    { $group: { _id: periodExpression(grouping), total: { $sum: 1 }, items: { $push: summaryShape } } },
-                    { $sort: { _id: 1 } }
-                ],
-                categoryTrend: categoryTrendPipeline,
+                metrics: [{ $group: metricDefinition }],
+                ...detailFacets,
+                ...(summaryOnly ? {
+                    pending: [{ $match: { status: 'OPEN', activeTransferId: { $ne: null } } }, { $count: 'count' }],
+                    handling: [...closedInPeriod, { $match: { createdAt: { $type: 'date' }, $expr: { $gte: ['$closedAt', '$createdAt'] } } }, {
+                        $group: { _id: null, count: { $sum: 1 }, elapsed: { $sum: { $subtract: ['$closedAt', '$createdAt'] } } }
+                    }]
+                } : {}),
                 openedTrend: [
+                    ...openedInPeriod,
                     { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'Asia/Jerusalem' } }, value: { $sum: 1 } } },
                     { $sort: { _id: 1 } }
                 ],
                 closedTrend: [
-                    { $match: { status: 'CLOSED', closedAt: { $ne: null } } },
+                    ...closedInPeriod,
                     { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$closedAt', timezone: 'Asia/Jerusalem' } }, value: { $sum: 1 } } },
                     { $sort: { _id: 1 } }
                 ],
-                priorities: [{ $group: { _id: '$priority', value: { $sum: 1 } } }, { $sort: { value: -1, _id: 1 } }],
+                priorities: [...openedInPeriod, { $group: { _id: '$priority', value: { $sum: 1 } } }, { $sort: { value: -1, _id: 1 } }],
                 workload: [
-                    { $match: { status: 'OPEN' } },
+                    { $match: { status: 'OPEN', activeTransferId: null } },
                     { $set: { activeAssigneeIds: { $setUnion: [{ $ifNull: ['$activeAssigneeIds', []] }, []] } } },
                     { $unwind: '$activeAssigneeIds' },
                     { $group: {
@@ -215,39 +235,44 @@ class AnalyticsService {
                     } },
                     { $project: { _id: 0, userId: { $toString: '$_id' }, total: 1, urgent: 1, slaBreached: 1 } }
                 ],
-                inquiries: [{ $sort: { createdAt: -1 } }, { $limit: 250 }, { $project: summaryProjection }],
-                environmentLoad: [{ $match: { status: 'OPEN' } }, { $group: { _id: '$environmentId', value: { $sum: 1 } } }, { $sort: { value: -1 } }],
-                subEnvironmentLoad: [{ $match: { status: 'OPEN' } }, { $group: { _id: '$subEnvironmentId', value: { $sum: 1 } } }, { $sort: { value: -1 } }],
-                roomLoad: [{ $match: { status: 'OPEN' } }, { $group: { _id: '$currentRoomId', value: { $sum: 1 } } }, { $sort: { value: -1 } }]
+                environmentLoad: [{ $match: { status: 'OPEN', activeTransferId: null } }, { $group: { _id: '$environmentId', value: { $sum: 1 } } }, { $sort: { value: -1 } }],
+                subEnvironmentLoad: [{ $match: { status: 'OPEN', activeTransferId: null } }, { $group: { _id: '$subEnvironmentId', value: { $sum: 1 } } }, { $sort: { value: -1 } }],
+                roomLoad: [{ $match: { status: 'OPEN', activeTransferId: null } }, { $group: { _id: '$currentRoomId', value: { $sum: 1 } } }, { $sort: { value: -1 } }]
             } }
         ]).exec();
         const metricsRow = facet.metrics?.[0] || {};
+        const handling = facet.handling?.[0];
+        const averageMs = summaryOnly ? (handling?.count ? handling.elapsed / handling.count : null) : metricsRow.averageHandlingMs;
         const metrics = {
             total: metricsRow.total || 0, open: metricsRow.open || 0, closed: metricsRow.closed || 0,
             overdue: metricsRow.overdue || 0, urgentOpen: metricsRow.urgentOpen || 0,
             unassigned: metricsRow.unassigned || 0, recentlyHandled: metricsRow.recentlyHandled || 0,
             openedToday: metricsRow.openedToday || 0,
             appInquiries: metricsRow.appInquiries || 0,
-            averageHandlingHours: metricsRow.averageHandlingMs ? Number((metricsRow.averageHandlingMs / 3600000).toFixed(1)) : 0
+            ...(summaryOnly ? { pending: facet.pending?.[0]?.count || 0 } : {}),
+            averageHandlingHours: averageMs == null && summaryOnly ? null : Number(((averageMs || 0) / 3600000).toFixed(1))
         };
         const slaScope = await this.resolveMatch(userId, { ...query, dateFrom: undefined, dateTo: undefined, slaStatus: undefined });
         const slaScopeMatch = administrativeSystemIds
             ? { $and: [slaScope.match, { systemId: { $in: administrativeSystemIds.map(oid) } }] }
             : slaScope.match;
-        const [attentionFacet = {}] = await Ticket.aggregate(slaAnalytics.attentionPipeline(slaScopeMatch, query, now, summaryProjection, 1, 100)).option({ maxTimeMS: 10000 }).exec();
+        const [attentionFacet = {}] = summaryOnly ? [] : await Ticket.aggregate(slaAnalytics.attentionPipeline(slaScopeMatch, query, now, summaryProjection, 1, 100)).option({ maxTimeMS: 10000 }).exec();
         facet.attention = attentionFacet.items || [];
         facet.attentionCount = attentionFacet.count || [];
         const allSummaries = [...(facet.inquiries || []), ...(facet.attention || []), ...(facet.trend || []).flatMap((entry) => entry.items || [])];
-        const userIds = [...new Set(allSummaries.flatMap((item) => [item.createdBy, ...(item.activeAssigneeIds || [])]).filter(Boolean).map(String))].map(oid);
+        const actors = summaryOnly ? [] : await this.historyRepository.withTicketActors([...new Map(allSummaries.map(item => [String(item._id), item])).values()]);
+        const actorsById = new Map(actors.map(ticket => [String(ticket._id), ticket]));
+        const userIds = [...new Set(allSummaries.flatMap(item => item.activeAssigneeIds || []).filter(Boolean).map(String))].map(oid);
         const users = userIds.length ? await User.find({ _id: { $in: userIds } }).select('_id displayName').lean().exec() : [];
         const names = new Map(users.map((user) => [String(user._id), user.displayName]));
-        const exportSchema = query.includeExportDetails ? await loadExportSchema([
+        const exportSchema = !summaryOnly && query.includeExportDetails ? await loadExportSchema([
             query.roomId, ...(facet.trend || []).flatMap(entry => (entry.items || []).map(ticket => ticket.currentRoomId))
         ], access) : undefined;
         const exportRooms = new Map((exportSchema?.rooms || []).map(room => [room.id, room]));
         const toInquiry = (ticket) => ({
             id: ticket.ticketNumber || String(ticket._id), ticketId: String(ticket._id),
-            requester: names.get(String(ticket.createdBy)) || 'משתמש מערכת',
+            requester: actorsById.get(String(ticket._id))?.creator.displayName || 'פרטי המבצע לא נשמרו',
+            closedByName: actorsById.get(String(ticket._id))?.closureActor?.displayName || null,
             assignee: names.get(String(ticket.activeAssigneeIds?.[0])) || 'לא משויך',
             priority: uiPriorityLabels[ticket.priority] || ticket.priority,
             priorityLabel: priorityLabels[ticket.priority] || ticket.priority,
@@ -304,17 +329,19 @@ class AnalyticsService {
         const [result = {}] = await Ticket.aggregate([
             { $match: scopeMatch }, ...sourceStages(source, { classify: true }),
             { $match: { $and: conditions } }, { $sort: { createdAt: -1, _id: 1 } },
-            { $facet: { items: [{ $skip: (page - 1) * limit }, { $limit: limit }, { $project: { ticketNumber: 1, subject: 1, description: 1, status: 1, priority: 1, currentRoomId: 1, createdAt: 1, closedAt: 1, sla: 1, createdBy: 1, activeAssigneeIds: 1 } }], count: [{ $count: 'count' }] } }
+            { $facet: { items: [{ $skip: (page - 1) * limit }, { $limit: limit }, { $project: { ticketNumber: 1, subject: 1, description: 1, status: 1, priority: 1, currentRoomId: 1, createdAt: 1, closedAt: 1, sla: 1, createdBy: 1, closedBy: 1, closedByExternal: 1, version: 1, activeAssigneeIds: 1 } }], count: [{ $count: 'count' }] } }
         ]).option({ maxTimeMS: 10000 }).exec();
         const totalItems = result.count?.[0]?.count || 0;
-        const userIds = [...new Set((result.items || []).flatMap(ticket => [ticket.createdBy, ...(ticket.activeAssigneeIds || [])]).filter(Boolean).map(String))];
+        const items = await this.historyRepository.withTicketActors(result.items || []);
+        const userIds = [...new Set(items.flatMap(ticket => ticket.activeAssigneeIds || []).filter(Boolean).map(String))];
         const users = userIds.length ? await User.find({ _id: { $in: userIds.map(oid) } }).select('_id displayName').lean().exec() : [];
         const names = new Map(users.map(user => [String(user._id), user.displayName]));
-        return { items: (result.items || []).map(ticket => ({
+        return { items: items.map(ticket => ({
             id: ticket.ticketNumber || String(ticket._id), ticketId: String(ticket._id), subject: ticket.subject,
             description: ticket.description, priority: uiPriorityLabels[ticket.priority] || ticket.priority,
             status: String(ticket.status).toLowerCase(), currentRoomId: String(ticket.currentRoomId),
-            date: dateLabel(ticket.createdAt), requester: names.get(String(ticket.createdBy)) || 'משתמש מערכת',
+            date: dateLabel(ticket.createdAt), requester: ticket.creator.displayName || 'פרטי המבצע לא נשמרו',
+            closedByName: ticket.closureActor?.displayName || null,
             assignee: ticket.activeAssigneeIds?.length ? ticket.activeAssigneeIds.map(id => names.get(String(id)) || 'מטפל').join(', ') : 'לא משויך',
             createdAt: ticket.createdAt, closedAt: ticket.closedAt, sla: slaCore.toSlaDto(ticket, now)
         })), totalItems, page, totalPages: Math.ceil(totalItems / limit), evaluatedAt: now.toISOString() };
@@ -325,17 +352,19 @@ class AnalyticsService {
         const { match: scopeMatch, source } = await this.resolveMatch(userId, { ...query, dateFrom: undefined, dateTo: undefined, slaStatus: undefined });
         query = { ...query, source };
         const match = slaAnalytics.drilldownMatch(scopeMatch, query, selection, now);
-        const projection = { ticketNumber: 1, subject: 1, description: 1, status: 1, priority: 1, currentRoomId: 1, originalRoomId: 1, createdAt: 1, closedAt: 1, sla: 1 };
+        const projection = { ticketNumber: 1, subject: 1, description: 1, status: 1, priority: 1, currentRoomId: 1, originalRoomId: 1, createdAt: 1, closedAt: 1, sla: 1, createdBy: 1, closedBy: 1, closedByExternal: 1, version: 1 };
         const pipeline = selection === 'attention' ? slaAnalytics.attentionPipeline(scopeMatch, query, now, projection, page, limit) : [
             { $match: match }, ...sourceStages(source), { $sort: { 'sla.dueAt': 1, _id: 1 } },
             { $facet: { items: [ { $skip: (page - 1) * limit }, { $limit: limit }, { $project: projection } ], count: [{ $count: 'count' }] } }
         ];
         const [result = {}] = await Ticket.aggregate(pipeline).option({ maxTimeMS: 10000 }).exec();
         const totalItems = result.count?.[0]?.count || 0;
-        return { items: (result.items || []).map(ticket => ({
+        const items = await this.historyRepository.withTicketActors(result.items || []);
+        return { items: items.map(ticket => ({
             id: ticket.ticketNumber || String(ticket._id), ticketId: String(ticket._id), subject: ticket.subject,
             description: ticket.description, priority: uiPriorityLabels[ticket.priority] || ticket.priority,
             priorityKey: ticket.priority, status: String(ticket.status).toLowerCase(),
+            requester: ticket.creator.displayName, closedByName: ticket.closureActor?.displayName || null,
             currentRoomId: String(ticket.currentRoomId), createdAt: ticket.createdAt, closedAt: ticket.closedAt,
             sla: slaCore.toSlaDto(ticket, now)
         })), totalItems, page, totalPages: Math.ceil(totalItems / limit), evaluatedAt: now.toISOString() };
@@ -382,7 +411,15 @@ class AnalyticsService {
         if (!access.global && (!superAdminSystemIds(access).length
             || (lineage?.system?._id && !hasSystemAuthority(access, lineage.system._id)))) throw new AppError({ statusCode: 403, code: 'CONTROL_CENTER_FORBIDDEN', message: 'System Control Center requires SUPER_ADMIN authority' });
         const administrativeSystems = access.global ? access.systemIds : superAdminSystemIds(access);
-        const analytics = await this.aggregate(userId, { ...query, grouping: 'daily' }, { administrativeSystemIds: administrativeSystems });
+        const transferScope = { systemId: { $in: administrativeSystems.map(oid) }, status: 'ACCEPTED', acceptedAt: periodDate(query) };
+        for (const [field, destination] of Object.entries({ environmentId: 'destinationEnvironmentId',
+            subEnvironmentId: 'destinationSubEnvironmentId', roomId: 'destinationRoomId' })) {
+            if (query[field]) transferScope[destination] = oid(query[field]);
+        }
+        const [analytics, transferredTickets] = await Promise.all([
+            this.aggregate(userId, { ...query, grouping: 'daily' }, { administrativeSystemIds: administrativeSystems, summaryOnly: true }),
+            TicketTransfer.distinct('ticketId', transferScope).maxTimeMS(10000).exec()
+        ]);
         const organization = await this.organizationData({ ...analytics.access, systemIds: administrativeSystems }, query, analytics.loads);
         const userData = await this.userManagementService.list(userId, {
             environmentId: query.environmentId, subEnvironmentId: query.subEnvironmentId, roomId: query.roomId,
@@ -391,7 +428,7 @@ class AnalyticsService {
         const scopeConditions = [];
         for (const field of ['systemId', 'environmentId', 'subEnvironmentId']) if (query[field]) scopeConditions.push({ [field]: oid(query[field]) });
         if (query.roomId) scopeConditions.push({ roomId: oid(query.roomId) });
-        const historyFilter = { $and: [{ systemId: { $in: administrativeSystems.map(oid) } }, ...scopeConditions] };
+        const historyFilter = { $and: [{ systemId: { $in: administrativeSystems.map(oid) }, createdAt: periodDate(query) }, ...scopeConditions] };
         const ticketAuditEvents = await TicketHistory.find(historyFilter)
     .sort({ createdAt: -1 })
     .limit(100)
@@ -404,6 +441,10 @@ class AnalyticsService {
         if (analytics.metrics.overdue) checks.push({ id: 'overdue', severity: 'warning', category: 'תפעול', title: 'פניות באיחור', entity: 'היקף נבחר', explanation: `${analytics.metrics.overdue} פניות פתוחות מעל ${OVERDUE_HOURS} שעות`, detectedAt: 'כעת', action: 'פתח פניות' });
         const activeUsers = userData.summary.active;
         const managerCount = userData.summary.managers;
+        const namesById = new Map([organization.systems, organization.environments, organization.subEnvironments, organization.rooms]
+            .flat().map(item => [item.id, item.name]));
+        const visibleIds = new Set(organization.visibleItems.map(item => item.id));
+        const roomLoads = organization.roomLoad.filter(item => visibleIds.has(item.id));
         const scopeLabel = [
             organization.environments.find((item) => item.id === query.environmentId)?.name,
             organization.subEnvironments.find((item) => item.id === query.subEnvironmentId)?.name,
@@ -414,10 +455,12 @@ class AnalyticsService {
             overview: {
                 kpis: [
                     { id: 'open', title: 'פניות פתוחות כעת', value: analytics.metrics.open, trend: '', status: analytics.metrics.open ? 'לטיפול' : 'תקין', icon: 'layers' },
+                    { id: 'pending', title: 'פניות ממתינות לקבלה', value: analytics.metrics.pending, trend: '', status: analytics.metrics.pending ? 'לטיפול' : 'תקין', icon: 'clock' },
+                    { id: 'transferred', title: 'פניות שהתקבלו בהעברה בטווח', value: transferredTickets.length, trend: '', status: 'תקין', icon: 'layers' },
                     { id: 'overdue', title: 'פניות באיחור', value: analytics.metrics.overdue, trend: '', status: analytics.metrics.overdue ? 'חריג' : 'תקין', icon: 'clock' },
                     { id: 'unassigned', title: 'פניות ללא מטפל', value: analytics.metrics.unassigned, trend: '', status: analytics.metrics.unassigned ? 'לטיפול' : 'תקין', icon: 'users' },
-                    { id: 'avg', title: 'זמן טיפול ממוצע', value: `${analytics.metrics.averageHandlingHours} ש׳`, trend: '', status: 'תקין', icon: 'activity' },
-                    { id: 'rooms', title: 'חדרים עם פניות פתוחות', value: organization.roomLoad.filter((item) => item.value > 0).length, trend: '', status: 'תקין', icon: 'alertTriangle' },
+                    { id: 'avg', title: 'זמן טיפול ממוצע', value: analytics.metrics.averageHandlingHours == null ? 'אין נתונים' : `${analytics.metrics.averageHandlingHours} ש׳`, trend: '', status: 'תקין', icon: 'activity' },
+                    { id: 'rooms', title: 'חדרים עם פניות פתוחות', value: roomLoads.filter((item) => item.value > 0).length, trend: '', status: 'תקין', icon: 'alertTriangle' },
                     { id: 'users', title: 'משתמשים פעילים', value: activeUsers, trend: '', status: 'תקין', icon: 'users' }
                 ],
                 trend: analytics.activityTrend, trendSubtitle: 'פניות שנפתחו מול נסגרו בטווח שנבחר',
@@ -426,17 +469,19 @@ class AnalyticsService {
             },
             performance: {
                 workload: analytics.workload,
-                environmentLoad: organization.environmentLoad,
-                subEnvironmentLoad: organization.subEnvironmentLoad,
-                roomLoad: organization.roomLoad,
-                categories: analytics.priorityData.map((item) => ({ label: item.label, value: item.value })),
-                assignment: [], assignmentFailures: 0,
+                environmentLoad: organization.environmentLoad.filter(item => visibleIds.has(item.id)),
+                subEnvironmentLoad: organization.subEnvironmentLoad.filter(item => visibleIds.has(item.id)),
+                roomLoad: roomLoads,
+                categories: analytics.priorityData.map((item) => ({ label: item.label || 'ללא דחיפות', value: item.value })),
+                assignment: [], assignmentFailures: null,
                 response: [
                     { id: 'averageHandlingHours', type: 'duration', unit: 'hours', label: 'זמן טיפול ממוצע', value: analytics.metrics.averageHandlingHours },
                     { id: 'overdue', type: 'count', unit: 'count', label: 'פניות באיחור', value: analytics.metrics.overdue },
-                    { id: 'recentlyHandled', type: 'count', unit: 'count', label: 'טופלו לאחרונה', value: analytics.metrics.recentlyHandled }
+                    { id: 'recentlyHandled', type: 'count', unit: 'count', label: 'נסגרו ב־7 הימים האחרונים', value: analytics.metrics.recentlyHandled },
+                    { id: 'slaBreached', type: 'count', unit: 'count', label: 'פתוחות בחריגת SLA', value: analytics.sla.breached },
+                    { id: 'slaCompliance', type: 'percent', unit: 'percent', label: 'עמידה ב־SLA בסגירה', value: analytics.sla.percent }
                 ],
-                openVsClosed: [{ label: 'נפתחו', value: analytics.metrics.open }, { label: 'נסגרו', value: analytics.metrics.closed }]
+                openVsClosed: [{ label: 'פתוחות', value: analytics.metrics.open }, { label: 'סגורות', value: analytics.metrics.closed }]
             },
             organization,
             users: {
@@ -446,25 +491,28 @@ class AnalyticsService {
                     { title: 'משתמשים פעילים', value: activeUsers, tone: 'success' },
                     { title: 'ללא שיוך פעיל', value: userData.summary.unassigned, tone: 'warning' },
                     { title: 'מנהלים', value: managerCount, tone: 'primary' },
-                    { title: 'הרשאות חריגות', value: 0, tone: 'danger' }
+                    { title: 'הרשאות חריגות', value: 'אין נתונים', tone: 'neutral' }
                 ]
             },
             checks,
-            auditEvents: auditEvents.map((event) => ({
-    id: event._auditSource === 'CENTRAL' ? `central:${String(event._id)}` : String(event._id),
-    type: event.eventType,
-    action: event.eventType,
-    actor: formatAuditActor(event),
-    timestamp: event.createdAt,
-    date: new Intl.DateTimeFormat('he-IL', {
-        dateStyle: 'short',
-        timeStyle: 'short'
-    }).format(event.createdAt),
-    result: event.result || 'הושלם',
-    entity: event.ticketNumber,
-    scope: String(event.roomId),
-    details: event.changedFields.join(', ')
-}))
+            auditEvents: auditEvents.map((event) => {
+                const actor = formatAuditActor(event);
+                return {
+                    id: event._auditSource === 'CENTRAL' ? `central:${String(event._id)}` : String(event._id),
+                    type: event.eventType,
+                    action: event.eventType,
+                    actor: /^[a-f0-9]{24}$/i.test(actor) ? 'פרטי המבצע לא נשמרו' : actor,
+                    timestamp: event.createdAt,
+                    date: new Intl.DateTimeFormat('he-IL', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Jerusalem' }).format(event.createdAt),
+                    result: event.result || 'הושלם',
+                    entity: event.ticketNumber,
+                    scope: namesById.get(String(event.roomId || event.subEnvironmentId || event.environmentId || event.systemId)) || 'תחום לא זמין',
+                    roomName: namesById.get(String(event.roomId)),
+                    sourceRoomName: namesById.get(String(event.metadata?.sourceRoomId)),
+                    targetRoomName: namesById.get(String(event.metadata?.destinationRoomId)),
+                    details: Array.isArray(event.changedFields) ? event.changedFields.join(', ') : ''
+                };
+            })
         };
     }
 }

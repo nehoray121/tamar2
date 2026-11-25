@@ -11,6 +11,8 @@ const itziHttpRoutes = new Set([
     'src/modules/itzi/http/itziOperations.routes.js'
 ]);
 const itziHttpController = 'src/modules/itzi/http/ItziOperationsController.js';
+const emailIntegrationFile = 'src/modules/customerNotifications/integrations/emailIntegration.js';
+const emailWorkerFile = 'src/modules/customerNotifications/CustomerNotificationWorker.js';
 const migrationValidatorAlias = 'src/modules/itzi/operationsActivityValidators.js';
 const allowedDynamicJoseImports = new Set([
     'src/shared/auth/AccessTokenVerifier.js',
@@ -31,9 +33,11 @@ const modelCatalog = [
     'modules/users/models/User.js',
     'modules/memberships/models/OrganizationMembership.js',
     'modules/accessRequests/models/AccessRequest.js',
+    'modules/learning/LearningProgress.js',
     'modules/users/models/UserLifecycleLock.js',
     'modules/users/models/UserDeletionReceipt.js',
     'modules/users/models/DeletedUserIdentity.js',
+    'modules/users/models/RevokedAccessSession.js',
     'modules/organization/models/System.js',
     'modules/organization/models/Environment.js',
     'modules/organization/models/SubEnvironment.js',
@@ -160,7 +164,7 @@ function inspectSourceLayout(root = projectRoot) {
     const catalogEntries = catalogMatch ? [...catalogMatch[1].matchAll(/['"]([^'"]+)['"]/g)].map((match) => match[1]) : [];
     const actualCatalog = catalogEntries.map((entry) => rel(path.resolve(root, path.dirname(topologyPath), entry)));
     if (!catalogMatch || JSON.stringify(actualCatalog) !== JSON.stringify(modelCatalog)) {
-        fail(errors, 'Deferred model catalog must retain the complete canonical 25-entry registration order');
+        fail(errors, `Deferred model catalog must retain the complete canonical ${modelCatalog.length}-entry registration order`);
     }
 
     let relativeImports = 0;
@@ -258,16 +262,19 @@ function verify() {
     const dynamicImport = new RegExp('\\b' + 'im' + 'port' + '\\s*\\(');
     for (const file of jsFiles) {
         const source = fs.readFileSync(file, 'utf8');
-        if (staticImport.test(source)) fail(errors, `${relative(file)} uses ESM import syntax`);
-        if (esmExport.test(source)) fail(errors, `${relative(file)} uses ESM export syntax`);
-        if (importMeta.test(source)) fail(errors, relative(file) + ' uses im' + 'port.meta');
+        const rel = relative(file);
+        if (rel === emailIntegrationFile) continue;
+        if (staticImport.test(source)) fail(errors, `${rel} uses ESM import syntax`);
+        if (esmExport.test(source)) fail(errors, `${rel} uses ESM export syntax`);
+        if (importMeta.test(source)) fail(errors, rel + ' uses im' + 'port.meta');
         if (dynamicImport.test(source)) {
-            const rel = relative(file);
             const literalImports = [...source.matchAll(/\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g)];
             const dynamicCount = (source.match(/\bimport\s*\(/g) || []).length;
-            if (!allowedDynamicJoseImports.has(rel)
+            const allowedSpecifier = rel === emailWorkerFile ? './integrations/emailIntegration.js'
+                : allowedDynamicJoseImports.has(rel) ? 'jose' : null;
+            if (!allowedSpecifier
                 || literalImports.length !== dynamicCount
-                || literalImports.some((match) => match[1] !== 'jose')) {
+                || literalImports.some((match) => match[1] !== allowedSpecifier)) {
                 fail(errors, `${rel} uses unapproved dynamic import`);
             }
         }

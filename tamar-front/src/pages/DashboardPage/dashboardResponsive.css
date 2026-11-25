@@ -234,3 +234,27 @@
 .tamar-kpi-open:hover {box-shadow:inset 0 0 0 2px var(--color-primary);}
 .tamar-kpi-open:focus-visible {outline:3px solid var(--color-primary); outline-offset:-3px;}
 .tamar-claude-kpi[data-clickable="true"] .tamar-claude-kpi__action {z-index:2;}
+
+/* Empty distribution occupies the full content area, without legend, summary
+   or drilldown tracks. The period chart deliberately retains its axes. */
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-card > .tamar-claude-urgency-body[data-distribution-empty="true"] {
+  display: flex !important;
+  align-items: stretch !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  container-type: normal;
+}
+.dashboard-pie-empty { flex: 1 1 0; width: 100%; min-width: 0; text-align: center; }
+.dashboard-distribution-empty-body { display: flex; flex: 1 1 0; min-height: 120px; min-width: 0; }
+.dashboard-page-v4b.dashboard-responsive:has(.dashboard-distribution-empty-body) > .dashboard-primary-expanded-v4j-header {
+  display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; min-width: 0;
+}
+.dashboard-page-v4b.dashboard-responsive .dashboard-primary-expanded-v4f:has(.dashboard-distribution-empty-body) {
+  display: flex !important; flex: 1 1 0 !important; min-height: 240px !important; overflow: auto !important;
+}
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-dashboard-card--expanded:has(.dashboard-distribution-empty-body) {
+  display: flex !important; flex-direction: column; flex: 1 1 0; min-height: 240px !important; height: 100% !important;
+}
+.dashboard-page-v4b.dashboard-responsive .tamar-claude-dashboard-card--expanded:has(.dashboard-distribution-empty-body) > .tamar-claude-card-header {
+  flex: 0 0 auto !important; flex-wrap: wrap;
+}

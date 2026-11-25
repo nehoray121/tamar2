@@ -40,7 +40,7 @@ async function captureServer(mode = 'accept') {
     return { port: server.address().port, messages, commands, async close() { for (const socket of sockets) socket.destroy(); await new Promise(resolve => server.close(resolve)); } };
 }
 function adapter(port) {
-    return new SmtpTransport({ config: readCustomerEmailConfig({ NODE_ENV: 'test', CUSTOMER_EMAIL_MODE: 'capture', SMTP_HOST: '127.0.0.1', SMTP_PORT: port,
+    return new SmtpTransport({ config: readCustomerEmailConfig({ NODE_ENV: 'test', TAMAR_EMAIL_DOMAIN: '@example.test', CUSTOMER_EMAIL_MODE: 'capture', SMTP_HOST: '127.0.0.1', SMTP_PORT: port,
         SMTP_TLS_MODE: 'plain', SMTP_FROM: 'relay@example.test', SMTP_CONNECTION_TIMEOUT_MS: 500, SMTP_GREETING_TIMEOUT_MS: 500,
         SMTP_SOCKET_TIMEOUT_MS: 500, SMTP_DELIVERY_TIMEOUT_MS: 1000, CUSTOMER_EMAIL_LEASE_MS: 3000 }) });
 }

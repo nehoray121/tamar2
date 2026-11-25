@@ -39,6 +39,13 @@ const http = async (token, headers = {}) => {
     }, signal: AbortSignal.timeout(5000) });
     return { response, body: await response.json() };
 };
+const establish = async (token, body) => {
+    const response = await fetch(`${url}/api/auth/me`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(5000)
+    });
+    return { response, body: await response.json() };
+};
 const connect = options => new Promise(resolve => {
     const socket = socketClient(url, { transports: ['websocket'], reconnection: false, timeout: 2000,
         extraHeaders: { Origin: browserOrigin }, ...options });
@@ -92,6 +99,7 @@ before(async () => {
     };
     services = { auth, scopeResolver };
     const app = express();
+    app.use(express.json());
     app.use('/api/auth', createAuthRoutes({ authenticateAccessToken: createAuthenticateAccessToken({ ...auth, logger }),
         authenticatedIdentityService: auth.authenticatedIdentityService }));
     app.use((error, request, response, next) => response.status(error.statusCode || 500).json({ code: error.code || 'ERROR' }));
@@ -109,6 +117,47 @@ test('SSO HTTP uses remote JWKS and authoritative existing Tamar identity withou
     assert.equal(result.body.data.user.displayName, 'First existing Tamar user');
     assert.equal(result.body.data.capabilities.globalAdministration, false);
     assert.equal(result.body.data.memberships[0].role, 'ROOM_USER'); assert.ok(jwksRequests > 0);
+});
+test('SharePoint USER_ID assertion preserves leading zeroes and display-name changes cannot select another account', async () => {
+    const token = await issue();
+    for (const displayName of ['First name', 'Second user name']) {
+        const result = await establish(token, { personalNumber: '0012345', displayName, UserName: '0012346', email: '0012346' });
+        assert.equal(result.response.status, 200);
+        assert.equal(result.body.data.status, 'AUTHORIZED');
+        assert.equal(result.body.data.user.id, userId);
+        assert.equal(result.body.data.user.personalNumberMasked, '***2345');
+    }
+});
+test('SharePoint profile alone cannot establish an API session', async () => {
+    const result = await establish(null, { personalNumber: '0012345', USER_ID: '0012345', UserName: '0012345' });
+    assert.equal(result.response.status, 401); assert.equal(lookups, 0);
+});
+for (const [label, body] of [
+    ['missing', {}], ['name-only', { UserName: '0012345' }], ['empty', { personalNumber: '' }],
+    ['numeric', { personalNumber: 12345 }], ['array', { personalNumber: ['0012345'] }]
+]) {
+    test(`SharePoint assertion rejects ${label} before user lookup or binding`, async () => {
+        const result = await establish(await issue(), body);
+        assert.equal(result.response.status, 401); assert.equal(result.body.code, 'PERSONAL_NUMBER_INVALID');
+        assert.equal(lookups, 0);
+    });
+}
+test('replacing the personal number in the request cannot select the other account or drop leading zeroes', async () => {
+    for (const personalNumber of ['0012346', '12345', ' 0012345 ', '0012345\n', '00123456789', '00123-45', '００１２３４５']) {
+        const result = await establish(await issue(), { personalNumber });
+        assert.equal(result.response.status, 403); assert.equal(result.body.code, 'IDENTITY_PERSONAL_NUMBER_MISMATCH');
+        assert.equal(lookups, 0);
+    }
+});
+test('signed mixed personal numbers retain exact case; changing assertion case is rejected', async () => {
+    users[0].personalNumber = 'A1b2';
+    const token = await issue({ personalNumber: 'A1b2' });
+    assert.equal((await establish(token, { personalNumber: 'A1b2' })).body.data.user.id, userId);
+    assert.equal((await establish(token, { personalNumber: 'a1b2' })).body.code, 'IDENTITY_PERSONAL_NUMBER_MISMATCH');
+});
+test('SharePoint assertion still enforces the signed subject-to-Tamar binding', async () => {
+    const result = await establish(await issue({ subject: 'subject-two' }), { personalNumber: '0012345' });
+    assert.equal(result.response.status, 403); assert.equal(result.body.code, 'IDENTITY_BINDING_CONFLICT');
 });
 test('SSO HTTP rejects profile headers and SharePoint cookies without a Bearer proof', async () => {
     const result = await http(null, { 'X-Remote-User': 'subject-one', 'X-Personal-Number': '0012345',

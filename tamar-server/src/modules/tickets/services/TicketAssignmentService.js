@@ -166,7 +166,8 @@ class TicketAssignmentService {
         });
         this.publishChanges([result]);
         const summaries = await this.assigneeSummaryService.forTicket(result.ticket);
-        return toTicketDto(result.ticket, this.capabilityService.forTicket(result.access, result.ticket), summaries);
+        const [ticket] = await this.historyRepository.withTicketActors([result.ticket]);
+        return toTicketDto(ticket, this.capabilityService.forTicket(result.access, result.ticket), summaries);
     }
 
     async assignableUsers(userId, ticketId, query) {

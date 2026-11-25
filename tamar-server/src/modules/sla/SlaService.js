@@ -94,7 +94,7 @@ class SlaService {
         return this.buildPreview(roomId, candidate, context, previous, new Date());
     }
     async activate(userId, roomId, input) {
-        await this.settingsService.authorize(userId, roomId, { write: true });
+        const { system, environment, subEnvironment } = await this.settingsService.authorize(userId, roomId, { write: true });
         if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0
             || !Number.isSafeInteger(input.settingsVersion) || input.settingsVersion < 0
             || typeof input.previewToken !== 'string' || !/^[a-f0-9]{64}$/.test(input.previewToken)) {
@@ -141,7 +141,9 @@ class SlaService {
             return { policy: next, affectedOpen: applied, appliedAt: now.toISOString() };
         });
         // One invalidation after commit, never one socket event per ticket.
-        this.realtimePublisher?.publish('settings:updated', { _id: roomId, roomId }, { entityType: 'SLA_POLICY', slaVersion: result.policy.version });
+        this.realtimePublisher?.publish('settings:updated', {
+            _id: roomId, roomId, systemId: system._id, environmentId: environment._id, subEnvironmentId: subEnvironment._id
+        }, { entityType: 'SLA_POLICY', slaVersion: result.policy.version });
         return result;
     }
     eventFor(ticket, kind, actorId, now, details = {}, options = {}) {

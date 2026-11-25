@@ -104,7 +104,9 @@ function series(count) {
     }));
 }
 
-// The measured baseline ISO dates were about 51.2 CSSpx at 11px font.
+const dateLabel = value => value.split('-').reverse().join('/');
+
+// The date labels use 11px type.
 // This conservative 60px advance checks tick geometry, not browser font rendering.
 function tickBounds(text, advance = 60) {
     const { x, textAnchor } = text.props;
@@ -145,8 +147,8 @@ test('7/14/30-day ticks resize without overlap while preserving every point and 
                 const tree = chart.resize(width);
                 const svg = descendants(tree, 'svg')[0];
                 const ticks = descendants(svg, 'text');
-                assert.equal(ticks[0].props.children, data[0].label);
-                assert.equal(ticks.at(-1).props.children, data.at(-1).label);
+                assert.equal(ticks[0].props.children, dateLabel(data[0].label));
+                assert.equal(ticks.at(-1).props.children, dateLabel(data.at(-1).label));
                 assert.equal(new Set(ticks.map((tick) => tick.props.children)).size, ticks.length);
                 if (width === 318) {
                     if (narrowCount === undefined) narrowCount = ticks.length;
@@ -160,7 +162,7 @@ test('7/14/30-day ticks resize without overlap while preserving every point and 
                 }
                 assert.equal(descendants(svg, 'circle').length, count * 2);
                 assert.deepEqual(descendants(svg, 'title').map((title) => title.props.children),
-                    data.map((point) => `${point.label}: נסגרו ${point.closed}, נפתחו ${point.opened}`));
+                    data.map((point) => `\u2066${dateLabel(point.label)}\u2069: נסגרו ${point.closed}, נפתחו ${point.opened}`));
             }
         } finally { chart.close(); }
     }
@@ -232,7 +234,7 @@ test('active decorative guide cannot steal pointer input from the marker or its 
             assert.equal(guide[0].props.pointerEvents, 'none', 'the guide paints over the marker and must not participate in hit testing');
             const tooltip = descendants(active, 'div').find((div) => String(div.props.className).includes('right-4 top-4'));
             assert.ok(tooltip);
-            assert.equal(tooltip.props.children[0].props.children, data[index].label);
+            assert.equal(tooltip.props.children[0].props.children.props.value, data[index].label);
             assert.equal(tooltip.props.children[1].props.children[1].props.children, data[index].closed);
             assert.equal(tooltip.props.children[2].props.children[1].props.children, data[index].opened);
             marker.props.onMouseLeave();
@@ -258,7 +260,7 @@ test('coincident opened decoration cannot intercept the interactive date marker'
         interactive.props.onMouseEnter();
         const tooltip = descendants(chart.render(), 'div').find((div) => String(div.props.className).includes('right-4 top-4'));
         assert.ok(tooltip);
-        assert.equal(tooltip.props.children[0].props.children, data.at(-1).label);
+        assert.equal(tooltip.props.children[0].props.children.props.value, data.at(-1).label);
         assert.equal(tooltip.props.children[1].props.children[1].props.children, 2);
         assert.equal(tooltip.props.children[2].props.children[1].props.children, 30);
         assert.equal(circles.length, 60);

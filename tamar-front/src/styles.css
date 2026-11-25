@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&family=Assistant:wght@400;500;600;700;800&display=swap');
+@import './assets/fonts/fonts.css';
 
 @tailwind base;
 @tailwind components;
@@ -930,15 +930,6 @@ select option {
 }
 
 /* tamar-sidebar-typography-system:v1 */
-:root {
-  --font-ui: 'Assistant', Arial, sans-serif;
-  --font-weight-ui: 500;
-  --font-weight-emphasis: 600;
-  --font-weight-strong: 700;
-  --tracking-ui: -0.01em;
-  --tracking-heading: -0.018em;
-}
-
 html,
 body,
 #root {
@@ -1123,7 +1114,7 @@ html.dark .tamar-v22-app-viewport--dashboard .tamar-v22-app-main--dashboard {
   font-family: 'Rubik', var(--font-ui) !important;
   font-size: 18px;
   font-weight: 700;
-  letter-spacing: -.02em;
+  letter-spacing: normal;
 }
 
 .tamar-v22-sidebar-nav {
@@ -1253,7 +1244,7 @@ html.dark .tamar-v22-app-viewport--dashboard .tamar-v22-app-main--dashboard {
   font-size: 28px;
   font-weight: 700;
   line-height: 1.06;
-  letter-spacing: -.03em;
+  letter-spacing: normal;
 }
 
 .tamar-v22-dashboard-heading p {
@@ -1355,7 +1346,7 @@ html.dark .tamar-v22-app-viewport--dashboard .tamar-v22-app-main--dashboard {
   font-size: 23px;
   font-weight: 700;
   line-height: 1;
-  letter-spacing: -.03em;
+  letter-spacing: normal;
 }
 
 .tamar-v22-kpi-helper {
@@ -1418,7 +1409,7 @@ html.dark .tamar-v22-app-viewport--dashboard .tamar-v22-app-main--dashboard {
   font-size: 15px;
   font-weight: 700;
   line-height: 1.25;
-  letter-spacing: -.018em;
+  letter-spacing: normal;
 }
 
 .tamar-v22-card-subtitle {
@@ -2240,37 +2231,6 @@ html.dark .tamar-v22-attention-time {
   padding: 6px !important;
 }
 
-.tamar-inquiry-layout-compact-v4 [data-testid^="layout-field-"] {
-  border-radius: 10px !important;
-}
-
-/* Keep labels and wrapped actions above the field instead of overlapping it. */
-.tamar-inquiry-layout-compact-v4 [data-testid^="layout-field-"]>div:first-child {
-  min-height: 27px !important;
-  height: auto !important;
-
-  padding-top: 4px !important;
-  padding-bottom: 4px !important;
-}
-
-/* Field labels */
-.tamar-inquiry-layout-compact-v4 .tamar-layout-field-name {
-  font-size: 11px !important;
-}
-
-/* Preview fields */
-.tamar-inquiry-layout-compact-v4 [data-testid^="layout-field-"] input:not([type="checkbox"]):not([type="radio"]),
-.tamar-inquiry-layout-compact-v4 [data-testid^="layout-field-"] select {
-  height: 28px !important;
-  min-height: 28px !important;
-}
-
-.tamar-inquiry-layout-compact-v4 [data-testid^="layout-field-"] textarea {
-  min-height: 42px !important;
-  padding-top: 3px !important;
-  padding-bottom: 3px !important;
-}
-
 /* -------------------------------------------
    ADD FIELD TO CURRENT GROUP
 -------------------------------------------- */
@@ -2887,7 +2847,7 @@ html.dark .tamar-v22-attention-time {
   font-weight: 800;
   line-height: 1;
 
-  letter-spacing: -.02em;
+  letter-spacing: normal;
 
   text-shadow:
     0 2px 8px rgba(0, 0, 0, .16);
@@ -5189,7 +5149,7 @@ html.dark .tamar-workload-person-v4 [class*="rounded-full"]:has(> [style*="width
 .tamar-hierarchy-header-v3 h1 {
   font-size: 23px !important;
   line-height: 1.15 !important;
-  letter-spacing: -.02em !important;
+  letter-spacing: normal !important;
 }
 
 .tamar-hierarchy-header-v3 p {
@@ -6017,17 +5977,6 @@ html.dark .tamar-workload-person-v4 [class*="rounded-full"]:has(> [style*="width
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--color-primary) 14%, transparent);
 
   /* typography */
-  --font-ui: 'Assistant', Arial, sans-serif;
-  --font-display: 'Rubik', var(--font-ui);
-  --text-page-title: 26px;
-  --text-section-title: 16px;
-  --text-card-title: 15px;
-  --text-body: 13px;
-  --text-label: 11.5px;
-  --text-meta: 10.5px;
-  --tracking-ui: -.01em;
-  --tracking-heading: -.02em;
-  --tracking-display: -.03em;
 
   /* layout */
   --sidebar-width: 200px;
@@ -6400,21 +6349,22 @@ a:hover {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  color: var(--color-danger);
-  font-size: var(--text-meta);
+  color: var(--color-danger-text, var(--color-danger));
+  font-size: var(--type-body);
   font-weight: 500;
 }
 
 .tamar-ui-control {
   width: 100%;
   min-width: 0;
-  height: var(--control-h-md);
+  min-height: max(var(--control-h-md), 2.5em);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-control);
   padding-inline: var(--space-4);
   background: var(--color-surface);
   color: var(--color-text-primary);
-  font-size: 12px;
+  font-size: var(--type-body);
+  line-height: var(--leading-control);
   outline: none;
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
@@ -6506,37 +6456,39 @@ textarea.tamar-ui-control {
 }
 
 .tamar-ui-switch {
-  position: relative;
-  width: 36px;
-  height: 20px;
-  flex: 0 0 auto;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-muted);
-  cursor: pointer;
+  position: relative; display: inline-block; box-sizing: border-box;
+  width: 36px; height: 20px; flex: 0 0 auto;
+  border: 1px solid var(--color-text-muted); border-radius: var(--radius-pill);
+  background: var(--color-surface-muted); cursor: pointer;
   transition: background-color 160ms ease, border-color 160ms ease;
 }
-
-.tamar-ui-switch[aria-checked="true"] {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
+.tamar-ui-switch:is([aria-checked="true"], [data-checked="true"]) {
+  border-color: var(--color-primary); background: var(--color-primary);
 }
-
 .tamar-ui-switch__knob {
-  position: absolute;
-  top: 2px;
-  inset-inline-start: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: var(--shadow-sm);
-  transition: inset-inline-start 160ms cubic-bezier(.22, 1, .36, 1);
+  position: absolute; top: 2px; inset-inline-start: 2px;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--color-text-secondary); box-shadow: var(--shadow-sm);
+  transition: inset-inline-start 160ms cubic-bezier(.22, 1, .36, 1), background-color 160ms ease;
 }
-
-.tamar-ui-switch[aria-checked="true"] .tamar-ui-switch__knob {
-  inset-inline-start: 18px;
+.tamar-ui-switch:is([aria-checked="true"], [data-checked="true"]) .tamar-ui-switch__knob {
+  inset-inline-start: 18px; background: var(--color-surface);
 }
+button.tamar-ui-switch:not(:disabled):hover,
+.tamar-settings-toggle:not(.tamar-settings-toggle--disabled):hover .tamar-ui-switch { border-color: var(--color-primary-hover); }
+.tamar-ui-switch:focus-visible,
+.tamar-settings-toggle input:focus-visible + .tamar-ui-switch { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.tamar-ui-switch:disabled { cursor: not-allowed; opacity: .5; }
+.tamar-settings-toggle {
+  display: flex; align-items: flex-start; gap: 12px; padding: 8px;
+  border: 1px solid var(--color-border); border-radius: 16px;
+  background: var(--color-surface-muted); cursor: pointer;
+}
+.tamar-settings-toggle__control { position: relative; display: flex; flex: 0 0 auto; margin-top: 3px; }
+.tamar-settings-toggle__text { min-width: 0; flex: 1; color: var(--color-text-primary); font-size: 13px; font-weight: 900; }
+.tamar-settings-toggle__text > small { display: block; margin-top: 4px; font-size: 11px; font-weight: 600; line-height: 1.8; color: var(--color-text-muted); }
+.tamar-settings-toggle--disabled { cursor: not-allowed; opacity: .5; }
+.tamar-settings-toggle--disabled .tamar-ui-switch { cursor: not-allowed; }
 
 /* Card / panel / shared header */
 .tamar-ui-card {
@@ -6846,7 +6798,7 @@ textarea.tamar-ui-control {
   background: var(--color-surface-muted);
   padding-block: var(--space-3);
   color: var(--color-text-muted);
-  font-size: var(--text-meta);
+  font-size: var(--type-label);
   font-weight: 600;
 }
 
@@ -6861,7 +6813,7 @@ textarea.tamar-ui-control {
   border-block-end: 1px solid var(--color-border);
   padding-block: var(--space-3);
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--type-table);
   transition: background-color 120ms ease;
 }
 
@@ -6998,7 +6950,9 @@ textarea.tamar-ui-control {
 
 .tamar-ui-modal__title {
   font-family: var(--font-display);
-  font-size: 14px;
+  font-size: var(--type-card);
+  line-height: var(--leading-heading);
+  overflow-wrap: anywhere;
   font-weight: 700;
 }
 
@@ -7152,7 +7106,8 @@ textarea.tamar-ui-control {
 .tamar-ui-empty__text {
   max-width: 38ch;
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: var(--type-body);
+  overflow-wrap: anywhere;
   font-weight: 500;
   line-height: 1.6;
 }
@@ -12165,7 +12120,7 @@ textarea.tamar-ui-control {
   font-size: 26px;
   font-weight: 700;
   line-height: 1.1;
-  letter-spacing: -.03em;
+  letter-spacing: normal;
   color: var(--color-text-primary);
 }
 
@@ -12303,7 +12258,7 @@ textarea.tamar-ui-control {
   font-size: 23px;
   font-weight: 700;
   line-height: 1;
-  letter-spacing: -.03em;
+  letter-spacing: normal;
   font-variant-numeric: tabular-nums;
 }
 
@@ -12417,7 +12372,7 @@ textarea.tamar-ui-control {
   font-family: var(--font-display);
   font-size: 15px;
   font-weight: 700;
-  letter-spacing: -.02em;
+  letter-spacing: normal;
   color: var(--color-text-primary);
 }
 
@@ -13655,7 +13610,7 @@ top: auto !important;
   font-family: var(--font-display);
   font-size: 20px;
   font-weight: 700;
-  letter-spacing: -.02em;
+  letter-spacing: normal;
 }
 
 .tamar-kpi-editor__header p {
@@ -14926,7 +14881,7 @@ top: auto !important;
   font-family: 'Rubik', var(--font-ui) !important;
   font-size: 13px !important;
   font-weight: 600 !important;
-  letter-spacing: -0.01em !important;
+  letter-spacing: normal !important;
 }
 
 .tamar-v22-sidebar-item>span>span {
@@ -15063,7 +15018,7 @@ top: auto !important;
   font-family: var(--font-display);
   font-size: 20px;
   font-weight: 700;
-  letter-spacing: -.02em;
+  letter-spacing: normal;
 }
 
 .dashboard-workload-modal__header p {

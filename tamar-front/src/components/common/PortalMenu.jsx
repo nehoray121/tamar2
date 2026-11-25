@@ -1,11 +1,13 @@
-﻿import React, { useEffect, useState, useRef } from 'react';
+﻿import React, { useLayoutEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
+
+const initialStyle = { position: 'fixed', top: 0, left: 0, zIndex: 9999 };
 
 const PortalMenu = ({ anchorRef, open, onClose, children }) => {
     const menuRef = useRef(null);
-    const [style, setStyle] = useState({});
+    const [style, setStyle] = useState(initialStyle);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!open || !anchorRef.current) return undefined;
 
         const closeAndRestoreFocus = () => {
@@ -25,27 +27,18 @@ const PortalMenu = ({ anchorRef, open, onClose, children }) => {
                 top = anchorRect.top - menuRect.height - 8;
             }
 
-            if (left < 16) {
-                left = 16;
-            }
-
-            if (left + menuRect.width > window.innerWidth - 16) {
-                left = window.innerWidth - menuRect.width - 16;
-            }
-
             // If neither side fits, keep the menu inside the viewport gutter.
+            left = Math.max(16, Math.min(left, window.innerWidth - menuRect.width - 16));
             top = Math.max(16, Math.min(top, window.innerHeight - menuRect.height - 16));
 
             setStyle({
-                position: 'fixed',
+                ...initialStyle,
                 top: `${top}px`,
-                left: `${left}px`,
-                zIndex: 9999
+                left: `${left}px`
             });
         };
 
         updatePosition();
-        setTimeout(updatePosition, 0);
 
         const handleEscape = (event) => {
             if (event.key === 'Escape') {

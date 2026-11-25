@@ -1,3 +1,4 @@
+const { selectTransferDestination } = require('../inquiry-ui/transfer-destination.cjs');
 const { readDashboardDownload } = require('./dashboard-export-assertions.cjs');
 const { assertAuditHistory } = require('./assert-audit-history.cjs');
 const fs = require('node:fs');
@@ -52,8 +53,7 @@ test('[JOURNEY-02] configuration FORM-02 FORM-07 TICKET-02 BOARD-02 CHAT-01 XFER
         const messages = await dbRead('ticketmessages', { ticketId: new ObjectId(ticket.id), content: text }, { ticketId: 1, content: 1, version: 1 }); expect(messages).toHaveLength(1);
         await shot(assignee, `JOURNEY-02-${ticket.id}-assigned-chat`); evidence.steps.push({ scenarioIds: ['BOARD-02', 'CHAT-01'], action: 'other user tasks/reload and realtime message', messages });
         await source.getByTestId('ticket-chat-close').click(); await source.getByTestId('ticket-details-close').click(); const sendModal = await openTicket(source, ticket);
-        await sendModal.getByRole('button', { name: 'שליחת פנייה', exact: true }).click();
-        await sendModal.getByRole('combobox', { name: 'חדר יעד *', exact: true }).selectOption(destination.id);
+        await selectTransferDestination(sendModal, destination.id);
         await sendModal.getByPlaceholder('הסיבה להעברת הפנייה').fill(`Connected transfer ${ticket.ticketNumber}`);
         const transfer = responseFor(source, `/api/tickets/${ticket.id}/transfers`); await sendModal.getByRole('button', { name: 'שליחת הפנייה', exact: true }).click(); expect((await transfer).ok()).toBe(true);
         const pending = await persisted(source, ticket); expect(pending.fresh.activeTransferId).toBeTruthy(); expect(pending.fresh.capabilities.canEdit).toBe(false); expect(pending.fresh.activeAssigneeIds).toEqual([]);

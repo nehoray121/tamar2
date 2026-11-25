@@ -20,7 +20,7 @@ const mapper = (overrides = {}) => {
 const signed = ({ typ = 'at+jwt', payload = {}, audience = fixture.AUDIENCE } = {}) => new SignJWT(claims(payload))
     .setProtectedHeader({ alg: 'RS256', kid: 'primary-test-key', ...(typ ? { typ } : {}) })
     .setAudience(audience).sign(fixture.getAuthKeys().primary.privateKey);
-const env = overrides => ({ NODE_ENV: 'production', PORT: '4000', CLIENT_ORIGINS: 'https://frontend.example.test',
+const env = overrides => ({ NODE_ENV: 'production', TAMAR_EMAIL_DOMAIN: '@example.test', PORT: '4000', CLIENT_ORIGINS: 'https://frontend.example.test',
     MONGODB_URI: 'mongodb://unreachable.example.test/?replicaSet=fixture', MONGODB_DATABASE: 'tamar_management',
     LOG_LEVEL: 'error', AUTH_MODE: 'access_token', TAMAR_AUTH_MODE: 'organizational-sso',
     SSO_ISSUER: fixture.ISSUER, SSO_AUDIENCE: fixture.AUDIENCE, SSO_JWKS_URI: 'https://sso.test.example/jwks',

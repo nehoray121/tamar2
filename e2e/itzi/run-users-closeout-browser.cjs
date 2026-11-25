@@ -87,6 +87,16 @@ async function main() {
         await page.reload(); await openUsers(); await openTarget(); await expect(drawer().getByRole('textbox', { name: 'דואר אלקטרוני', exact: true })).toHaveValue('edited@example.invalid');
         save('profile-edit-proof', { oldVersion: before.version, current: await target(), staleStatus: stale.status, staleCode: stale.body.error.code }); await shot('profile-edited-reloaded');
     });
+    await step('USR03b dirty profile navigation requires explicit styled confirmation', async () => {
+        const before = await target();
+        await drawer().getByRole('textbox', { name: 'דואר אלקטרוני', exact: true }).fill('discarded@example.invalid');
+        await navigate(page, 'dashboard'); await expect(page.getByTestId('app-dialog')).toContainText('שינויים שלא נשמרו');
+        await page.getByTestId('app-dialog').getByRole('button', { name: 'חזרה', exact: true }).click();
+        await expect(drawer().getByRole('textbox', { name: 'דואר אלקטרוני', exact: true })).toHaveValue('discarded@example.invalid');
+        await navigate(page, 'dashboard'); await page.getByTestId('app-dialog').getByRole('button', { name: 'יציאה ללא שמירה', exact: true }).click();
+        await expect(page.locator('.dashboard-page-v4b')).toBeVisible(); expect((await target()).version).toBe(before.version);
+        await openUsers(); await openTarget(); await expect(drawer().getByRole('textbox', { name: 'דואר אלקטרוני', exact: true })).toHaveValue(before.email);
+    });
     await step('USR04 add second room membership preserves initial primary; removal persists and restores one membership', async () => {
         await drawer().getByRole('combobox', { name: /^חדר/ }).selectOption(id(fixture.rooms[1]));
         const add = responseFor(`/api/users/${created.id}/memberships`, 'POST'); await drawer().getByRole('button', { name: 'הוסף שיוך משתמש', exact: true }).click(); expect((await add).status()).toBe(200);
@@ -95,8 +105,8 @@ async function main() {
         expect(await Membership.countDocuments({ userId: created.id, isActive: true })).toBe(2);
         await page.reload(); await openUsers(); await openTarget(); await expect(drawer()).toContainText('2 שיוכים פעילים'); await shot('two-memberships-reloaded');
         const card = drawer().locator('article').filter({ hasText: fixture.rooms[1].name }); await expect(card).toHaveCount(1);
-        page.once('dialog', dialog => dialog.accept()); const remove = responseFor(`/api/users/${created.id}/memberships/${second.id}`, 'DELETE');
-        await card.getByRole('button', { name: 'הסר שיוך', exact: true }).click(); expect((await remove).status()).toBe(200);
+        const remove = responseFor(`/api/users/${created.id}/memberships/${second.id}`, 'DELETE');
+        await card.getByRole('button', { name: 'הסר שיוך', exact: true }).click(); await page.getByTestId('app-dialog').getByRole('button', { name: 'חזרה', exact: true }).click(); expect((await target()).memberships).toHaveLength(2); await card.getByRole('button', { name: 'הסר שיוך', exact: true }).click(); await page.getByTestId('app-dialog').getByRole('button', { name: 'הסרת השיוך', exact: true }).click(); expect((await remove).status()).toBe(200);
         await page.reload(); await openUsers(); await openTarget(); await expect(drawer()).toContainText('1 שיוכים פעילים');
         const final = await target(); expect(final.memberships).toHaveLength(1); expect(final.primaryScope.roomId).toBe(id(fixture.rooms[0])); expect(await Membership.countDocuments({ userId: created.id, isActive: true })).toBe(1);
         save('membership-proof', { added: added.memberships, removedMembershipId: second.id, final: final.memberships, primary: final.primaryScope, primaryIsDerivedNoSeparateUiSetter: true });

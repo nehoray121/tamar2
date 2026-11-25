@@ -145,7 +145,7 @@ const TicketChatMessage = ({
                         </div>
                     </form>
                 ) : !message.isDeleted && (
-                    <p className="whitespace-pre-wrap break-words text-xs font-semibold leading-5 inquiry-primary-text" dir="auto">{message.content}</p>
+                    <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm font-medium leading-relaxed inquiry-primary-text" dir="auto">{message.content}</p>
                 )}
 
                 {!message.isDeleted && !editing && (
@@ -390,7 +390,7 @@ const TicketChatDrawer = ({ open, ticketId, title = 'צ׳אט הפנייה', cur
                     </div>
                     <div className="flex items-center gap-2">
                         {chat.status === 'ready' && (
-                            <span data-testid="ticket-chat-realtime-status" data-connected={chat.realtimeConnected ? 'true' : 'false'} className={`h-2 w-2 rounded-full ${chat.realtimeConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} title={chat.realtimeConnected ? 'עדכונים בזמן אמת מחוברים' : 'רענון REST פעיל'} aria-label={chat.realtimeConnected ? 'עדכונים בזמן אמת מחוברים' : 'עדכונים ללא חיבור זמן אמת'} />
+                            <span role="img" data-testid="ticket-chat-realtime-status" data-connected={chat.realtimeConnected ? 'true' : 'false'} className={`h-2 w-2 rounded-full ${chat.realtimeConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} title={chat.realtimeConnected ? 'עדכונים בזמן אמת מחוברים' : 'רענון REST פעיל'} aria-label={chat.realtimeConnected ? 'עדכונים בזמן אמת מחוברים' : 'עדכונים ללא חיבור זמן אמת'} />
                         )}
                         <button ref={closeButtonRef} data-testid="ticket-chat-close" type="button" onClick={requestClose} aria-label="סגירת הצ׳אט" className="inquiry-control flex h-8 w-8 items-center justify-center rounded-lg p-0 inquiry-muted-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/40">
                             <Icon name="close" className="h-4 w-4" />
@@ -463,7 +463,7 @@ const TicketChatDrawer = ({ open, ticketId, title = 'צ׳אט הפנייה', cur
                                     <div role="alert" className="rounded-xl border border-amber-400/35 bg-amber-500/10 p-3 text-[11px] font-bold leading-5 text-amber-700 dark:text-amber-200">
                                         <p>{chat.conflict?.message || chat.boundedRefreshNotice}</p>
                                         {chat.conflict?.serverContent && (
-                                            <p className="mt-1 whitespace-pre-wrap" dir="auto">גרסת השרת: {chat.conflict.serverContent}</p>
+                                            <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]" dir="auto">גרסת השרת: {chat.conflict.serverContent}</p>
                                         )}
                                         {editConflict && !editUnavailable && (
                                             <>

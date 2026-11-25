@@ -27,15 +27,6 @@ const parseMembership = (body) => {
     assertExactKeys(body, ['role', 'scope']);
     return { role: requireEnum(body.role, 'role', ROLE_VALUES), scope: parseScope(body.scope) };
 };
-const optionalEmail = (value) => {
-    const email = optionalString(value, 'email', { maxLength: 320 });
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) {
-        throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR',
-            message: 'כתובת הדואר האלקטרוני אינה תקינה.',
-            fieldErrors: { email: 'יש להזין כתובת דואר אלקטרוני תקינה או להשאיר את השדה ריק.' } });
-    }
-    return email;
-};
 
 function createUsersController({ userManagementService }) {
     return {
@@ -46,10 +37,13 @@ function createUsersController({ userManagementService }) {
 
         list: async (request, response) => {
             assertExactKeys(request.query, ['search', 'status', 'role', 'primaryRole', 'page', 'limit', 'environmentId', 'subEnvironmentId', 'roomId'], 'query');
+            if (request.query.search !== undefined && typeof request.query.search !== 'string') {
+                throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'search must be a string' });
+            }
             const status = request.query.status || 'ALL';
             if (!['ALL', 'ACTIVE', 'INACTIVE'].includes(status)) throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'status is invalid' });
             response.json({ success: true, data: await userManagementService.list(request.user._id, {
-                search: optionalString(request.query.search, 'search', { maxLength: 120 }) || '',
+                search: request.query.search || '',
                 status,
                 role: request.query.role ? requireEnum(request.query.role, 'role', ROLE_VALUES) : undefined,
                 primaryRole: request.query.primaryRole ? requireEnum(request.query.primaryRole, 'primaryRole', ROLE_VALUES) : undefined,
@@ -66,7 +60,6 @@ function createUsersController({ userManagementService }) {
             const input = {
                 personalNumber: request.body.personalNumber,
                 displayName: requireString(request.body.displayName, 'displayName', { maxLength: 200 }),
-                email: optionalEmail(request.body.email),
                 role: requireEnum(request.body.role, 'role', ROLE_VALUES),
                 scope: parseScope(request.body.scope)
             };
@@ -103,7 +96,6 @@ function createUsersController({ userManagementService }) {
             assertExactKeys(request.body, ['displayName', 'email', 'isActive']);
             const updates = {};
             if (request.body.displayName !== undefined) updates.displayName = requireString(request.body.displayName, 'displayName', { maxLength: 200 });
-            if (request.body.email !== undefined) updates.email = optionalEmail(request.body.email);
             if (request.body.isActive !== undefined) {
                 if (typeof request.body.isActive !== 'boolean') throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'isActive must be a boolean' });
                 updates.isActive = request.body.isActive;

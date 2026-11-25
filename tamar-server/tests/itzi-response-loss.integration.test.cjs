@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { test, before, after, beforeEach } = require('node:test');
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
-const { application, createFixture, body, request, ingest, configure, detail, approval } = require('../../e2e/itzi/fixture.cjs');
+const { application, createFixture, body, request, ingest, configure, detail, approval } = require('../../e2e/itzi/windows-fixture.cjs');
 const { Intake, Directory, Link } = require('../src/modules/itzi/models.js');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
 let runtime;
@@ -23,7 +23,7 @@ async function loseCommittedResponse(action) {
     }).listen(0, '127.0.0.1');
     await new Promise(resolve => relay.once('listening', resolve));
     try {
-        await assert.rejects(action({ baseUrl: `http://127.0.0.1:${relay.address().port}` }), /fetch failed|socket|network/i);
+        await assert.rejects(action({ ...runtime, baseUrl: `http://127.0.0.1:${relay.address().port}` }), /fetch failed|socket|network/i);
         assert.equal(forwarded, 1, 'The broken HTTP exchange forwarded one real request');
         return { status: upstreamStatus, body: upstreamBody };
     } finally { relay.closeAllConnections(); await new Promise(resolve => relay.close(resolve)); }

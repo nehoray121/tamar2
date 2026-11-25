@@ -1,5 +1,5 @@
 'use strict';
-const test = require('node:test');
+const test = require('./helpers/activeItziContract.cjs').forFile(__filename).test;
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { OperationsProfessionalClient, SupportReportClient } = require('../../e2e/itzi/operations-professional-client.cjs');

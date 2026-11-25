@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { isPersonalNumberSearch, normalizePersonalNumberSearch } from '../../utils/personalNumberSearch.js';
+import { normalizeContactNumber } from '../../features/inquiries/services/customerContactService.js';
 
 export default function PersonalNumberSearchInput({ value, onValueChange, mixed = false, style, onCompositionStart, onCompositionEnd, onKeyDown, ...props }) {
     const input = useRef(null);
@@ -24,7 +25,7 @@ export default function PersonalNumberSearchInput({ value, onValueChange, mixed 
     const change = (node, nativeComposing = false) => {
         const raw = node.value;
         if (composing.current || nativeComposing) { onValueChange(raw); return; }
-        const next = normalizePersonalNumberSearch(raw, { mixed });
+        const next = mixed ? normalizePersonalNumberSearch(raw, { mixed }) : normalizeContactNumber(raw);
         const current = history.current;
         if (next !== current.value) {
             current.past.push({ value: current.value, range: current.range });

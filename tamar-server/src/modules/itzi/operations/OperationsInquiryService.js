@@ -88,7 +88,7 @@ class OperationsInquiryService {
                 const externalActor = { source: 'ITZI', actorKind: 'PROFESSIONAL', integrationClientId: resource.integrationClient._id,
                     identityKey: resource.professionalIdentity.key, linkId: resource.link._id };
                 const closed = await this.itzi.ticketService.closeAuthorizedWithinTransaction({ ticket, expectedVersion, closureSummary, treatmentReport,
-                    actorUserId: null, actorRoleContext: EXTERNAL_PROFESSIONAL_ROLE, externalActor,
+                    actorUserId: null, actorRoleContext: EXTERNAL_PROFESSIONAL_ROLE, externalActor, externalDisplayName: resource.professionalIdentity.displayName,
                     professionalClose: { expectedVersion, payloadFingerprint } }, session);
                 return { ticket: closed.ticket, changed: true };
             });

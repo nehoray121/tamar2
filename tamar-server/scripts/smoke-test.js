@@ -1,12 +1,11 @@
-const { spawn } = require('node:child_process');
 const { createServer: createHttpServer } = require('node:http');
 const { createServer: createNetServer } = require('node:net');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { MongoClient } = require('mongoose').mongo;
+const { readReplicaStatus } = require('../src/infrastructure/database/readReplicaStatus.js');
 const { io: createSocketClient } = require('socket.io-client');
 
-const projectRoot = path.resolve(__dirname, '..');
 const approvedOrigin = 'http://localhost:5173';
 const deniedOrigin = 'https://denied.example.invalid';
 const mongodbUri = process.env.TEST_MONGODB_URI;
@@ -40,7 +39,7 @@ const verifyOwnedSmokeReplica = async (owner) => {
     try {
         await client.connect();
         const admin = client.db('admin');
-        const hello = await admin.command({ hello: 1 });
+        const hello = await readReplicaStatus(admin);
         assert(hello.setName === owner.replicaSet && hello.isWritablePrimary,
             'Owned smoke replica identity mismatch');
         const options = await admin.command({ getCmdLineOpts: 1 });
@@ -224,7 +223,6 @@ const main = async () => {
     const port = await getAvailablePort();
     const baseUrl = 'http://127.0.0.1:' + port;
     const smokeEnvironment = {
-        ...process.env,
         NODE_ENV: 'test',
         PORT: String(port),
         CLIENT_ORIGINS: approvedOrigin,
@@ -254,12 +252,9 @@ const main = async () => {
     const logger = createLogger('error');
     await verifyDisconnectedReadiness(config, logger);
 
-    const child = spawn(process.execPath, ['src/server.js'], {
-        cwd: projectRoot,
-        env: smokeEnvironment,
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe', 'ipc']
-    });
+    // The application loads its own .env. Start the smoke server in a copy
+    // with the verified test replica settings, including on deployed machines.
+    const child = require('../tests/helpers/isolatedServer.cjs').startIsolatedServer(smokeEnvironment);
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => { stdout += chunk.toString(); });

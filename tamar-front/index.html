@@ -3,30 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2716%27 fill=%27%232563eb%27/%3E%3Cpath d=%27M18 18h28v8H36v24h-8V26H18z%27 fill=%27white%27/%3E%3C/svg%3E" />
-    <script>
-      (() => {
-        const storageKey = 'tamar-theme-preference';
-        const allowed = new Set(['light', 'dark', 'system']);
-        let preference = 'system';
-
-        try {
-          const saved = localStorage.getItem(storageKey);
-          if (allowed.has(saved)) preference = saved;
-        } catch {
-          preference = 'system';
-        }
-
-        const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-        const theme = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference;
-
-        document.documentElement.dataset.themePreference = preference;
-        document.documentElement.dataset.theme = theme;
-        document.documentElement.style.colorScheme = theme;
-      })();
-    </script>
-    <title>תמ״ר - מערכת תפעול רשתית</title>
+    <meta name="theme-color" content="#2563eb" />
+    <title>תמר</title>
   </head>
   <body>
     <div id="root"></div>

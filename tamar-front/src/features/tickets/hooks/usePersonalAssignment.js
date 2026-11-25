@@ -20,6 +20,7 @@ export const usePersonalAssignment = ({
     const [draftUserIds, setDraftUserIds] = useState([]);
     const [query, setQuery] = useState('');
     const [loading, setLoading] = useState(false);
+    const [loadedInquiryId, setLoadedInquiryId] = useState(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [reloadRevision, setReloadRevision] = useState(0);
@@ -43,6 +44,7 @@ export const usePersonalAssignment = ({
             if (!alive) return;
 
             const mergedUsers = [...eligibleUsers];
+            setLoadedInquiryId(inquiryId);
 
             (
                 currentAssignment?.assignedUsers || []
@@ -183,6 +185,7 @@ export const usePersonalAssignment = ({
         selectedUsers,
         draftUserIds,
         loading,
+        loaded: open && loadedInquiryId === inquiryId && !loading && !error,
         saving,
         error,
         query,

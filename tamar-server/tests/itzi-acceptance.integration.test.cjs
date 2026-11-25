@@ -1,11 +1,11 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { before, after, beforeEach, test } = require('node:test');
+const { before, after, beforeEach, test } = require('./helpers/activeItziContract.cjs').forFile(__filename);
 const fs = require('node:fs');
 const path = require('node:path');
 const execFile = require('node:util').promisify(require('node:child_process').execFile);
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
-const { application, createFixture, body, person, request, ingest, configure, configPath, configInput, detail, approval, id } = require('../../e2e/itzi/fixture.cjs');
+const { application, createFixture, body, person, request, ingest, configure, configPath, configInput, detail, approval, id } = require('../../e2e/itzi/windows-fixture.cjs');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
 const Setting = require('../src/modules/settings/models/OrganizationSetting.js');
 const { Client, Directory, Intake, Link } = require('../src/modules/itzi/models.js');
@@ -65,7 +65,7 @@ test('B02 C01-C04: no implicit destination; ingest persists PENDING LOW without 
     assert.equal(availability.data.enabled, false);
 });
 
-test('B01 B03 B10: explicit save provisions fields before first POST, retains similar ordinary fields and has CAS/idempotent bindings', async () => {
+test('B01 B03 B10: explicit save reuses historical fields before first POST, retains similar ordinary fields and has CAS/idempotent bindings', async () => {
     const fixture = await createFixture(runtime);
     const current = await settings(fixture);
     const collision = { id: 'ordinary-similar', name: 'מחשב התקלה — IT‑Zi', type: 'longtext', required: false, active: true,
@@ -164,7 +164,8 @@ test('C07 C11 C12: concurrent/replayed ingest resolves one immutable receipt; al
     const receiptPath = '/api/integrations/itzi/v2/intake-requests/' + results[0].body.intakeRequestId;
     ok(await request(runtime, receiptPath, { credential: fixture.credential }));
     const other = await runtime.services.itziService.registerClient(fixture.users.super.id, { name: 'אחר', environmentIds: [id(fixture.environment)], scopes: ['intake:read', 'intake:write'] });
-    assert.equal((await request(runtime, receiptPath, { credential: other.credential })).status, 404);
+    runtime.windows.clientId = other.client.id;
+    assert.equal((await request(runtime, receiptPath)).status, 404);
 });
 
 test('C08: rotating credentials and renaming an environment keep the same global external idempotency record', async () => {
@@ -193,7 +194,7 @@ test('C10: a persisted legacy receipt lacking priority can replay without silent
     const replay = await ingest(runtime, fixture, payload); ok(replay); assert.equal(replay.body.intakeRequestId, id(legacy));
     const changed = { ...payload, externalRequestId: require('node:crypto').randomUUID() };
     const rejected = await ingest(runtime, fixture, changed); assert.equal(rejected.status, 422);
-    assert.equal(rejected.body.error.code, 'FIELD_SET_2_REQUIRED');
+    assert.equal((rejected.body.error || rejected.body).code, 'FIELD_SET_2_REQUIRED');
 });
 
 test('D01 D02 D05 D06 D07 D09 B12: route save moves all PENDING, preserves raw/drafts and clears room board state; final records stay', async () => {
@@ -258,17 +259,17 @@ test('D03 D04: ingestion and approval racing a destination change respect the co
     } else { assert.equal(stored.status, 'PENDING'); assert.equal(String(stored.roomId), id(fixture.rooms[1])); }
 });
 
-test('B11 D08: injected failure after provisioning rolls back fields/config and retry completes the entire route change', async () => {
+test('B11 D08: injected failure after mapping leaves fields intact and rolls back config and retry completes the entire route change', async () => {
     const fixture = await createFixture(runtime);
     const pending = await accepted(fixture);
     const provisioner = require('../src/modules/itzi/managedFields.js');
     const original = provisioner.ensureManagedFields;
     let invoked = false;
-    provisioner.ensureManagedFields = async (...args) => { await original(...args); invoked = true; throw Error('QA failure after field persistence'); };
+    provisioner.ensureManagedFields = async (...args) => { await original(...args); invoked = true; throw Error('QA failure after field mapping'); };
     try { assert.equal((await configure(runtime, fixture)).status, 500); }
     finally { provisioner.ensureManagedFields = original; }
     assert.equal(invoked, true);
-    assert.equal(managed((await settings(fixture)).value).length, 0);
+    assert.equal(managed((await settings(fixture)).value).length, 4);
     assert.equal((await Intake.findById(pending.id).lean()).roomId, null);
     const retry = await configure(runtime, fixture); ok(retry);
     assert.equal(managed((await settings(fixture)).value).length, 4);
@@ -285,12 +286,12 @@ test('E01 E02: incomplete customer fields and required dynamic values block appr
     const intake = await accepted(fixture, { requester: {} });
     assert.ok([400, 422].includes((await approval(runtime, fixture, intake)).status));
     assert.equal(await Ticket.countDocuments({}), 0);
-    const fieldValues = { customerId: '000123', customerName: 'לקוח', phone: '+972-3-1234567', 'required-choice': 'לא חוקי' };
+    const fieldValues = { customerId: '000123', customerName: 'לקוח', phone: '031234567', 'required-choice': 'לא חוקי' };
     assert.ok([400, 422].includes((await approval(runtime, fixture, intake, { reviewDraft: { description: 'תיאור מלא', fieldValues } })).status));
     fieldValues['required-choice'] = 'א';
     const approved = await approval(runtime, fixture, intake, { reviewDraft: { description: 'תיאור מלא', fieldValues } }); ok(approved);
     const ticket = await Ticket.findById(approved.data.linkedInquiryId).lean();
-    assert.equal(ticket.fieldValues.customerId, '000123'); assert.equal(ticket.fieldValues.phone, '+972-3-1234567');
+    assert.equal(ticket.fieldValues.customerId, '000123'); assert.equal(ticket.fieldValues.phone, '031234567');
 });
 
 test('E03 E04 E05 E07 E10: parallel/replayed approval creates one LOW ticket under human actor; retry preserves later HIGH', async () => {

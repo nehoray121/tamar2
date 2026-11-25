@@ -40,10 +40,10 @@ const ToastCard = ({ toast, onDismiss }) => {
                     />
                 </span>
 
-                <div className="min-w-0 flex-1 text-right">
-                    <div className="text-[13px] font-black leading-5">{toast.title}</div>
+                <div className="min-w-0 flex-1 text-right [overflow-wrap:anywhere]">
+                    <div className="text-sm font-bold leading-snug">{toast.title}</div>
                     {toast.message && (
-                        <div className="mt-1 text-[12px] font-semibold leading-5 opacity-85">
+                        <div className="mt-1 text-sm font-medium leading-relaxed">
                             {toast.message}
                         </div>
                     )}
@@ -92,6 +92,7 @@ const GlobalToastViewport = () => {
             `}</style>
             <div
                 className="pointer-events-none fixed bottom-5 right-5 z-[10000] flex w-[min(380px,calc(100vw-32px))] flex-col gap-2.5"
+                role="region"
                 aria-label="התראות מערכת"
             >
                 {toasts.map((toast) => (

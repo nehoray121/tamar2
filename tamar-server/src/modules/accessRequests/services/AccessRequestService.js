@@ -4,22 +4,30 @@ const { assertRequestRoleScopeCompatibility, normalizeExternalIdentity } = requi
 const { withUserLifecycleTransaction } = require('../../users/services/UserLifecycleService.js');
 const { identityKey } = require('../../../shared/contracts/identity.js');
 const { withDatabaseContext } = require('../../../infrastructure/database/modelFactory.js');
+const { isPersonalNumberSnapshot, isPersonalNumberIdentity } = require('../../../shared/auth/PersonalNumberIdentityService.js');
 
 const requesterKeyFor = ({ requesterIdentitySnapshot }) => identityKey(requesterIdentitySnapshot);
 const sameId = (left, right) => String(left ?? '') === String(right ?? '');
-const identityTarget = (snapshot, userId) => ({ identity: { provider: snapshot.provider, subject: snapshot.subject }, userId: userId ? String(userId) : undefined });
-const bindingMatches = (user, snapshot) => user.externalIdentity?.provider === snapshot.provider
+const identityTarget = (snapshot, userId, authenticationMode) => {
+    const numberIdentity = { provider: 'personal-number', subject: snapshot.personalNumber, identityAssurance: 'client-asserted' };
+    const identity = authenticationMode === 'personal_number' && isPersonalNumberSnapshot(numberIdentity)
+        ? numberIdentity : { provider: snapshot.provider, subject: snapshot.subject };
+    return { identity, userId: userId ? String(userId) : undefined };
+};
+const bindingMatches = (user, snapshot) => isPersonalNumberSnapshot(snapshot)
+    ? user.personalNumber === snapshot.subject
+    : user.externalIdentity?.provider === snapshot.provider
     && user.externalIdentity?.subject === snapshot.subject
     && (snapshot.personalNumber === undefined || user.personalNumber === snapshot.personalNumber);
 
 class AccessRequestService {
-    constructor({ userRepository, membershipRepository, accessRequestRepository, hierarchyIntegrityService, approvalPolicy, scopeResolver, realtimePublisher, centralAudit }) {
-        Object.assign(this, { userRepository, membershipRepository, accessRequestRepository, hierarchyIntegrityService, approvalPolicy, scopeResolver, realtimePublisher, centralAudit });
+    constructor({ userRepository, membershipRepository, accessRequestRepository, hierarchyIntegrityService, approvalPolicy, scopeResolver, realtimePublisher, centralAudit, authenticationMode }) {
+        Object.assign(this, { userRepository, membershipRepository, accessRequestRepository, hierarchyIntegrityService, approvalPolicy, scopeResolver, realtimePublisher, centralAudit, authenticationMode });
     }
 
     async createAccessRequest(payload) {
         const request = await withUserLifecycleTransaction((session) => this.createAccessRequestInTransaction(payload, { session }));
-        this.realtimePublisher?.requestCreated(request, identityTarget(payload.requesterIdentitySnapshot, payload.requesterUserId));
+        this.realtimePublisher?.requestCreated(request, identityTarget(payload.requesterIdentitySnapshot, payload.requesterUserId, this.authenticationMode));
         return request;
     }
 
@@ -27,7 +35,7 @@ class AccessRequestService {
         assertRequestRoleScopeCompatibility(payload.requestedRole, payload.requestedScopeType);
         normalizeExternalIdentity(payload.requesterIdentitySnapshot);
         if (typeof payload.requesterIdentitySnapshot.personalNumber !== 'string' || !payload.requesterIdentitySnapshot.personalNumber) {
-            throw new AppError({ statusCode: 400, code: 'IDENTITY_CLAIMS_INVALID', message: 'Verified requester identity is missing' });
+            throw new AppError({ statusCode: 400, code: 'IDENTITY_CLAIMS_INVALID', message: 'Requester personal number is missing' });
         }
         if (payload.requesterUserId) {
             const requester = await this.userRepository.findActiveById(payload.requesterUserId, options);
@@ -61,6 +69,10 @@ class AccessRequestService {
         const equivalent = await this.accessRequestRepository.findPendingEquivalent({
             provider: payload.requesterIdentitySnapshot.provider,
             subject: payload.requesterIdentitySnapshot.subject,
+            ...(isPersonalNumberSnapshot(payload.requesterIdentitySnapshot) ? {
+                identityAssurance: 'client-asserted', personalNumber: payload.requesterIdentitySnapshot.personalNumber,
+                requesterUserId: payload.requesterUserId
+            } : {}),
             requestedRole: payload.requestedRole,
             requestedScopeType: canonicalScope.scopeType,
             requestedScopeId: canonicalScope.scopeId
@@ -85,7 +97,8 @@ class AccessRequestService {
     }
 
     async listMyRequests(auth, requesterUserId) {
-        return this.accessRequestRepository.listForIdentity({ provider: auth.provider, subject: auth.subject, requesterUserId });
+        return this.accessRequestRepository.listForIdentity({ provider: auth.provider, subject: auth.subject, requesterUserId,
+            ...(isPersonalNumberIdentity(auth) ? { identityAssurance: auth.identityAssurance, personalNumber: auth.personalNumber } : {}) });
     }
 
     async listReviewableRequests(reviewerUserId, filters) {
@@ -104,13 +117,15 @@ class AccessRequestService {
                 if (!request || request.status !== ACCESS_REQUEST_STATUSES.PENDING) throw new AppError({ statusCode: 409, code: 'ACCESS_REQUEST_NOT_PENDING', message: 'Access Request is not pending' });
                 const canonicalScope = await this.approvalPolicy.assertCanReview({ reviewerUserId, accessRequest: request, approvedRole, approvedScope }, { session });
                 if (!request.requesterUserId && !request.requesterIdentitySnapshot.personalNumber) {
-                    throw new AppError({ statusCode: 409, code: 'REQUEST_IDENTITY_INVALID', message: 'The request has no verified personal number' });
+                    throw new AppError({ statusCode: 409, code: 'REQUEST_IDENTITY_INVALID', message: 'The request has no personal number' });
                 }
                 let requester = request.requesterUserId
                     ? await this.userRepository.findById(request.requesterUserId, { session, includeIdentityProtection: true })
-                    : await this.userRepository.findOrCreateFromIdentitySnapshot(request.requesterIdentitySnapshot, { session });
+                    : isPersonalNumberSnapshot(request.requesterIdentitySnapshot)
+                        ? await this.userRepository.findOrCreateFromPersonalNumberSnapshot(request.requesterIdentitySnapshot, { session })
+                        : await this.userRepository.findOrCreateFromIdentitySnapshot(request.requesterIdentitySnapshot, { session });
                 if (!requester || !requester.isActive) throw new AppError({ statusCode: 409, code: 'USER_DISABLED', message: 'Requester is disabled' });
-                if (!bindingMatches(requester, request.requesterIdentitySnapshot)) throw new AppError({ statusCode: 403, code: 'IDENTITY_BINDING_CONFLICT', message: 'Requester identity binding conflicts with the verified request identity' });
+                if (!bindingMatches(requester, request.requesterIdentitySnapshot)) throw new AppError({ statusCode: 403, code: 'IDENTITY_BINDING_CONFLICT', message: 'Requester identity conflicts with the saved request identity' });
                 const changed = approvedRole !== request.requestedRole || canonicalScope.scopeType !== request.requestedScopeType || !sameId(canonicalScope.scopeId, request.requestedScopeId);
                 const membership = await this.membershipRepository.create({
                     userId: requester._id,
@@ -132,7 +147,7 @@ class AccessRequestService {
                 }, { session });
                 await this.centralAudit?.({ ...canonicalScope, action: 'ACCESS_REQUEST_APPROVED', actorUserId: reviewerUserId,
                     targetType: 'ACCESS_REQUEST', targetId: request._id }, { session });
-                target = identityTarget(request.requesterIdentitySnapshot, requester._id);
+                target = identityTarget(request.requesterIdentitySnapshot, requester._id, this.authenticationMode);
         });
         this.realtimePublisher?.requestUpdated(result, target);
         await this.realtimePublisher?.permissionsUpdated(result, target);
@@ -151,7 +166,7 @@ class AccessRequestService {
                 environmentId: request.environmentId, subEnvironmentId: request.subEnvironmentId, roomId: request.roomId
             } }, { session });
             const reviewed = await this.accessRequestRepository.savePendingDecision(request, { status: ACCESS_REQUEST_STATUSES.REJECTED, reviewedBy: reviewerUserId, reviewedAt: new Date(), reviewComment }, { session });
-            target = identityTarget(request.requesterIdentitySnapshot, request.requesterUserId);
+            target = identityTarget(request.requesterIdentitySnapshot, request.requesterUserId, this.authenticationMode);
             return reviewed;
         });
         this.realtimePublisher?.requestUpdated(result, target);
@@ -162,13 +177,15 @@ class AccessRequestService {
         const request = await this.accessRequestRepository.findById(requestId, { includeIdentityProtection: true });
         if (!request) throw new AppError({ statusCode: 404, code: 'ACCESS_REQUEST_NOT_FOUND', message: 'Access Request was not found' });
         if (request.status !== ACCESS_REQUEST_STATUSES.PENDING) throw new AppError({ statusCode: 409, code: 'ACCESS_REQUEST_NOT_PENDING', message: 'Access Request is not pending' });
-        if (request.requesterIdentitySnapshot.provider !== auth.provider
-            || request.requesterIdentitySnapshot.subject !== auth.subject
+        const sameIdentity = request.requesterIdentitySnapshot.provider === auth.provider && request.requesterIdentitySnapshot.subject === auth.subject;
+        const sameAssertedAccount = isPersonalNumberIdentity(auth) && (request.requesterIdentitySnapshot.personalNumber === auth.personalNumber
+            || (request.requesterUserId && requesterUserId && sameId(request.requesterUserId, requesterUserId)));
+        if ((!sameIdentity && !sameAssertedAccount)
             || (request.requesterUserId && requesterUserId && !sameId(request.requesterUserId, requesterUserId))) {
             throw new AppError({ statusCode: 403, code: 'ACCESS_REQUEST_FORBIDDEN', message: 'Only the requester may cancel this Access Request' });
         }
         const result = await this.accessRequestRepository.savePendingDecision(request, { status: ACCESS_REQUEST_STATUSES.CANCELLED });
-        this.realtimePublisher?.requestUpdated(result, identityTarget(request.requesterIdentitySnapshot, request.requesterUserId));
+        this.realtimePublisher?.requestUpdated(result, identityTarget(request.requesterIdentitySnapshot, request.requesterUserId, this.authenticationMode));
         return result;
     }
 }

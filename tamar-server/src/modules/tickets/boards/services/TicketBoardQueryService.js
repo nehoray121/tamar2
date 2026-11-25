@@ -51,7 +51,7 @@ class TicketBoardQueryService {
     stateStages(roomId, boardType, localField, stateField, query) {
         const stages = [
             this.stateLookup(roomId, boardType, localField, stateField),
-            { $set: { _boardState: { $first: '$_boardStates' } } }
+            { $set: { _boardState: { $arrayElemAt: ['$_boardStates', 0] } } }
         ];
         const stateMatch = [];
         if (query.categoryId) stateMatch.push({ '_boardState.categoryId': objectId(query.categoryId) });
@@ -67,7 +67,7 @@ class TicketBoardQueryService {
         stages.push(
             this.categoryLookup(),
             { $set: {
-                _boardCategory: { $first: '$_boardCategories' },
+                _boardCategory: { $arrayElemAt: ['$_boardCategories', 0] },
                 _isPinned: { $cond: ['$_boardState.isPinned', 1, 0] },
                 _pinnedAt: { $ifNull: ['$_boardState.pinnedAt', new Date(0)] }
             } }
@@ -136,7 +136,7 @@ class TicketBoardQueryService {
         return [
             { $match: match },
             { $lookup: { from: 'tickets', localField: 'ticketId', foreignField: '_id', as: '_tickets' } },
-            { $set: { _ticket: { $first: '$_tickets' } } },
+            { $set: { _ticket: { $arrayElemAt: ['$_tickets', 0] } } },
             { $match: { _ticket: { $ne: null } } },
             { $set: { _externalState: { $switch: {
                 branches: [
@@ -185,16 +185,10 @@ class TicketBoardQueryService {
         );
 
         const sourceItems = result?.items || [];
-        const openTicketIds = [...new Set(sourceItems.map((item) => ticketBoard ? item : item._ticket)
-            .filter((ticket) => ticket?.status === 'OPEN').map((ticket) => String(ticket._id)))];
-        // One read for the entire authorized page, not one query per transfer/room.
-        const reopenHistory = openTicketIds.length && this.historyRepository
-            ? await this.historyRepository.latestReopenByTicketIds(openTicketIds) : new Map();
-        const items = sourceItems.map((item) => {
-            const sourceTicket = ticketBoard ? item : item._ticket;
-            const reopened = reopenHistory.get(String(sourceTicket._id));
-            const ticket = { ...sourceTicket, reopenedAt: sourceTicket.status === 'OPEN'
-                && reopened && reopened.versionAfter <= sourceTicket.version ? reopened.reopenedAt : null };
+        const tickets = await this.historyRepository.withTicketActors(sourceItems.map(item => ticketBoard ? item : item._ticket));
+        const rows = ticketBoard ? sourceItems : await this.historyRepository.withTransferActors(sourceItems);
+        const items = rows.map((item, index) => {
+            const ticket = tickets[index];
             const activeTransfer = ticketBoard ? null : item;
             const lifecycleCapabilities = this.ticketCapabilityService
                 ? this.ticketCapabilityService.forTicket(

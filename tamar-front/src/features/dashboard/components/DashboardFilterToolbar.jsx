@@ -22,7 +22,7 @@ const SelectControl = ({ label, value, onChange, options }) => (
 
 const DashboardFilterToolbar = ({ isExpanded, filters, setFilters, categoryOptions, sortOptions, onExport, exportDisabled, exportBusy }) => (
     <div className="dashboard-filter-toolbar-v4a tamar-period-toolbar-v1" data-expanded={isExpanded ? 'true' : 'false'} dir="rtl">
-        <div className="tamar-period-toolbar-v1__heading"><Icon name="filter" className="h-3.5 w-3.5" /><span>מסננים</span></div>
+        <div className="tamar-period-toolbar-v1__heading"><Icon name="filter" className="h-3.5 w-3.5" /><span data-learning-anchor="dashboard-filters">מסננים</span></div>
         <div className="tamar-period-toolbar-v1__row">
             {filters.category === 'period' ? (
                 <div className="tamar-period-toolbar-v1__grouping" role="group" aria-label="קיבוץ לפי תקופה">
@@ -37,7 +37,7 @@ const DashboardFilterToolbar = ({ isExpanded, filters, setFilters, categoryOptio
             <SelectControl label="קטגוריה" value={filters.category} options={categoryOptions} onChange={(value) => setFilters((current) => ({ ...current, category: value }))} />
             <SlaFilter label="SLA" value={filters.slaStatus} onChange={(value) => setFilters((current) => ({ ...current, slaStatus: value }))} />
             <SelectControl label="מיון" value={filters.sortOrder} options={sortOptions} onChange={(value) => setFilters((current) => ({ ...current, sortOrder: value }))} />
-            <ExcelButton onClick={onExport} disabled={exportDisabled} busy={exportBusy} title="ייצוא כל העמודים ל־Excel" />
+            <ExcelButton data-learning-anchor="dashboard-export" onClick={onExport} disabled={exportDisabled} busy={exportBusy} title="ייצוא כל העמודים ל־Excel" />
         </div>
     </div>
 );

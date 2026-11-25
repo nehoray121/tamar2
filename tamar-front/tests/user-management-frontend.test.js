@@ -15,34 +15,34 @@ const adapt = (status, code, fieldErrors) => toUserManagementApiError({
     body: { error: { code, fieldErrors } }
 });
 
-test('creation validates the runtime contract and preserves supported identifiers including leading zeros', () => {
-    for (const value of ['0012345', '001234567']) {
+test('creation accepts opaque identifiers independently of legacy runtime patterns', () => {
+    for (const value of ['0012345', '001234567', '0012345678', 'מזהה/ארוך + %', 'x'.repeat(512)]) {
         const input = { ...draft, personalNumber: value };
         assert.deepEqual(validateUserCreation(input, identity), {});
         assert.equal(input.personalNumber, value);
     }
-    assert.equal(validateUserCreation({ ...draft, personalNumber: '0012345678' }, identity).personalNumber, identity.personalNumberHint);
+    assert.deepEqual(validateUserCreation({ ...draft, personalNumber: '0012345678' }, identity), {});
     const differentRuntime = { ...identity, personalNumberPattern: '^[0-9]{8}$' };
     assert.deepEqual(validateUserCreation({ ...draft, personalNumber: '00123456' }, differentRuntime), {});
-    assert.ok(validateUserCreation(draft, differentRuntime).personalNumber);
+    assert.deepEqual(validateUserCreation(draft, differentRuntime), {});
 });
 
-test('empty, malformed, numeric and unsupported input is rejected without altering the draft', () => {
-    for (const value of ['', '  ', '00123', '0012345678', '001234a', '００１２３４５', 1234567, '0012345\n', ' 0012345']) {
+test('empty and non-string input is rejected without altering the draft', () => {
+    for (const value of ['', '  ', 1234567, null, {}, ['identifier']]) {
         const input = { ...draft, personalNumber: value };
         assert.ok(validateUserCreation(input, identity).personalNumber, `expected rejection for ${JSON.stringify(value)}`);
         assert.equal(input.personalNumber, value);
     }
-    assert.ok(validateUserCreation(draft, {}).personalNumber);
-    assert.ok(validateUserCreation(draft, { personalNumberPattern: '[' }).personalNumber);
+    assert.deepEqual(validateUserCreation(draft, {}), {});
+    assert.deepEqual(validateUserCreation(draft, { personalNumberPattern: '[' }), {});
 });
 
-test('optional email, full name and canonical role/scope receive separate field errors', () => {
+test('only full name and canonical role/scope receive field errors', () => {
     assert.deepEqual(validateUserCreation(draft, identity), {});
     assert.deepEqual(validateUserCreation({ ...draft, email: 'synthetic@example.invalid' }, identity), {});
     const errors = validateUserCreation({ ...draft, displayName: '', email: 'bad@', scope: null }, identity);
     assert.ok(errors.displayName);
-    assert.ok(errors.email);
+    assert.equal(errors.email, undefined);
     assert.ok(errors.scope);
     assert.equal(errors.personalNumber, undefined);
 });

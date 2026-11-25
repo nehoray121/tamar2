@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const mongoose = require('mongoose');
+const { readReplicaStatus } = require('../../src/infrastructure/database/readReplicaStatus.js');
 const { DATABASES, COLLECTIONS, isEnvironmentDatabaseName, loadModelCatalog } = require('../../src/infrastructure/database/topology.js');
 const factory = require('../../src/infrastructure/database/modelFactory.js');
 loadModelCatalog();
@@ -24,7 +25,7 @@ function assertTestIsolation() {
 async function verifyConnection() {
     const owner = assertTestIsolation();
     if (mongoose.connection.name !== TEST_DATABASE_NAME) throw new Error('Unexpected test database');
-    const hello = await mongoose.connection.db.admin().command({ hello: 1 });
+    const hello = await readReplicaStatus(mongoose.connection.db.admin());
     if (hello.setName !== owner.replicaSet || !hello.isWritablePrimary) throw new Error('Owned test replica identity mismatch');
 }
 async function connectTestDatabase() {

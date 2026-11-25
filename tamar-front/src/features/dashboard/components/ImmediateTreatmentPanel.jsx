@@ -80,6 +80,7 @@ const ImmediateTreatmentPanel = ({
                                         {item.id} · {subject}
                                     </strong>
                                     <SlaBadge sla={item.sla} compact />
+                                    <small>נפתחה על ידי: {item.requester || 'פרטי המבצע לא נשמרו'}</small>
                                     <small>{assignee} · {item.durationLabel || '—'}</small>
                                 </span>
 

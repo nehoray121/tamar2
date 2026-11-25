@@ -15,7 +15,7 @@ const stubs={
  '/features/sla/useSlaRefresh.js':'export function useSlaRefresh() {}',
  '/store/session.store.js':'export const useSessionStore = selector => selector({currentUser:{id:"synthetic-reviewer"}});',
  '/features/settings/hooks/useRoomSettings.js':'export const useRoomSettings = () => ({settings:{fields:[],sections:[]}});',
- '/features/tickets/boards/realtime/boardSocket.js':'export const subscribeBoardRealtime = () => () => {}; export const subscribeOperationsRealtime = () => () => {};',
+ '/features/tickets/boards/realtime/boardSocket.js':'export const subscribeBoardRealtime = () => () => {}; export const subscribeOperationsRealtime = () => () => {}; export const subscribeAssignmentRealtime = () => () => {};',
  '/features/tickets/notifications/CustomerNotifications.jsx':'export default function CustomerNotifications(){return null}',
  '/features/sla/SlaDetails.jsx':'export default function SlaDetails(){return null}',
  '/features/tickets/chat/components/TicketChatDrawer.jsx':'export default function TicketChatDrawer(){return null}'

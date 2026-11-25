@@ -38,21 +38,19 @@ test('Intake presentation has its own identity and effective LOW while preservin
     assert.throws(() => adaptBoardItem({ ...boardItem(intake), ticket: { id: intake.id } }), /separate Intake identity/);
 });
 
-test('Default room rows retain shared priority/phone/date fallback before and after hidden IT-Zi fields are installed', () => {
+test('Explicit empty layouts stay empty after IT-Zi provisioning; only absent layouts use fallback', () => {
     const defaults = createDefaultSettings();
     const hiddenFields = [...legacyInquiryFields, ...fixture().fields].map(field => ({ ...field, showInRow: false }));
-    for (const settings of [defaults, { ...defaults, fields: hiddenFields },
-        { ...defaults, fields: hiddenFields, tableFields: hiddenFields.map(field => field.id) }]) {
+    for (const settings of [defaults, { ...defaults, fields: hiddenFields }]) {
         const snapshot = structuredClone(settings);
         const presentation = intakeRowFields(settings.tableFields, settings.fields);
-        assert.deepEqual(presentation.tableFields, ['priority', 'phone', 'openDate']);
-        for (const id of presentation.tableFields) {
-            const field = presentation.fields.find(item => item.id === id);
-            assert.equal(field.active, true); assert.equal(field.visible, true); assert.equal(field.showInRow, true);
-        }
-        assert.equal(presentation.fields.find(field => field.id === 'openDate').name, 'זמן קבלה');
+        assert.deepEqual(presentation.tableFields, []);
         assert.deepEqual(settings, snapshot);
     }
+    assert.deepEqual(intakeRowFields(undefined, hiddenFields).tableFields, ['priority', 'phone', 'openDate']);
+    const configured = intakeRowFields(['phone', 'openDate', 'closingDate'], hiddenFields);
+    assert.deepEqual(configured.tableFields, ['phone', 'openDate']);
+    assert.equal(configured.fields.find(field => field.id === 'openDate').name, 'זמן קבלה');
     const row = adaptBoardItem(boardItem(fixture()));
     assert.equal(row.phone, '0501234567');
     assert.equal(row.priority, 'נמוכה-3');

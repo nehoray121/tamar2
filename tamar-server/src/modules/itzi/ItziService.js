@@ -1,5 +1,5 @@
-const { randomBytes, createHash, timingSafeEqual } = require('node:crypto');
 const mongoose = require('mongoose');
+const { createHash } = require('node:crypto');
 const { Client, Directory, Routing, Intake, Link, Category } = require('./models.js');
 const v = require('./validation.js');
 const { SELF_READ_SCOPE, SELF_CLOSE_SCOPE, validateClientScopes } = require('./scopes.js');
@@ -11,13 +11,13 @@ const Setting = require('../settings/models/OrganizationSetting.js');
 const Environment = require('../organization/models/Environment.js');
 const Ticket = require('../tickets/models/Ticket.js');
 const User = require('../users/models/User.js');
+const { actorNames, snapshotName, actionActor } = require('../tickets/services/actionActors.js');
 const { sanitizeFieldValues } = require('../tickets/domain/fieldValues.js');
 const { createDefaultRoomSettings } = require('../settings/services/defaultRoomSettings.js');
 const { toCategoryDto, toStateDto } = require('../tickets/boards/domain/board.dto.js');
 const id = value => value ? String(value) : null;
 const same = (a, b) => id(a) === id(b);
 const capabilities = Object.freeze({ canView: true, canReview: true, canApprove: true, canReject: true, canChangePin: true, canChangeCategory: true, canManageCategories: true, canCreateCategory: true, canEditCategory: true, canArchiveCategory: true });
-const hashCredential = value => createHash('sha256').update(value).digest('hex');
 const receipt = row => ({ intakeRequestId: id(row._id), externalRequestId: row.externalRequestId, status: row.status, routeStatus: row.routeStatus, receivedAt: row.receivedAt, linkedInquiryId: id(row.linkedInquiryId), linkedInquiryNumber: row.linkedInquiryNumber || null });
 const blankState = () => ({ categoryId: null, isPinned: false, pinnedAt: null, version: 0 });
 const effectiveBinding = row => row.requesterBinding || row.identityBinding;
@@ -26,7 +26,7 @@ const safeIdentity = identity => identity ? { displayName: identity.displayName 
 const intakeSearchPaths = ['externalRequestId', 'rawPayload.subject', 'rawPayload.description', 'rawPayload.requester.claimedPersonalNumber', 'rawPayload.requester.displayName', 'rawPayload.requester.phone', 'rawPayload.device.hostname', 'reviewDraft.subject', 'reviewDraft.description', 'reviewDraft.fieldValues.customerId', 'reviewDraft.fieldValues.customerName', 'reviewDraft.fieldValues.phone'];
 const diagSummary = diagnostics => `${diagnostics.length} בדיקות; פירוט מלא בנתוני המקור\n${diagnostics.map(item => `${item.code}: ${item.result}`).join('\n')}`;
 function sourceValues(payload, bindings = {}) {
-    const values = { customerId: payload.requester?.claimedPersonalNumber || '', customerName: payload.requester?.displayName || '', phone: payload.requester?.phone || '' };
+    const values = { customerId: payload.requester?.claimedPersonalNumber?.trim() || '', customerName: payload.requester?.displayName || '', phone: payload.requester?.phone || '' };
     const sources = { 'itzi.device.hostname': payload.device?.hostname || '', 'itzi.device.os': payload.device?.os || '', 'itzi.device.appVersion': payload.device?.appVersion || '', 'itzi.diagnostics.summary': diagSummary(payload.diagnostics || []) };
     for (const [key, fieldId] of Object.entries(bindings)) if (Object.hasOwn(sources, key)) values[fieldId] = sources[key];
     return values;
@@ -34,7 +34,7 @@ function sourceValues(payload, bindings = {}) {
 function remapDraft(row, bindings) {
     const old = row.reviewDraft || {}, oldValues = old.fieldValues || {};
     const fields = sourceValues(row.rawPayload, bindings);
-    for (const key of ['customerId', 'customerName', 'phone', 'customerEmail']) if (Object.hasOwn(oldValues, key)) fields[key] = oldValues[key];
+    for (const key of ['customerId', 'customerName', 'phone']) if (Object.hasOwn(oldValues, key)) fields[key] = oldValues[key];
     for (const [sourceKey, nextId] of Object.entries(bindings)) {
         const oldId = row.managedBindings?.[sourceKey];
         if (oldId && Object.hasOwn(oldValues, oldId)) fields[nextId] = oldValues[oldId];
@@ -96,26 +96,28 @@ class ItziService {
         if (!route?.roomId || route.readiness !== 'READY') return false;
         try { await this.organization.integrityService.resolveRoom(route.roomId, { environmentId: route.environmentId, subEnvironmentId: route.subEnvironmentId, requireOperational: true, session }); }
         catch (error) { if (['ORGANIZATION_SCOPE_INACTIVE', 'ROOM_NOT_FOUND', 'SUB_ENVIRONMENT_NOT_FOUND', 'ENVIRONMENT_NOT_FOUND', 'SYSTEM_NOT_FOUND', 'INCONSISTENT_ORGANIZATION_LINEAGE'].includes(error.code)) return false; throw error; }
-        const setting = await this.settings(route.roomId, session), { TEMPLATE, TEMPLATE_VERSION, TEMPLATE_HASH } = require('./managedFields.js');
-        if (route.fieldTemplateVersion !== TEMPLATE_VERSION || setting?.itziManagedFields?.templateHash !== TEMPLATE_HASH) return false;
-        return TEMPLATE.every(template => {
-            const fieldId = route.bindings?.[template.sourceKey];
-            const fields = setting.fields?.filter(field => field.id === fieldId) || [];
-            const field = fields[0];
-            return fields.length === 1 && setting.itziManagedFields.bindings?.[template.sourceKey] === fieldId && field.ownerIntegration === 'ITZI' && field.protectedSourceKey === template.sourceKey && field.cannotDelete === true && field.type === template.type && field.active !== false && field.visible !== false && field.showInDetails !== false;
-        });
+        const setting = await this.settings(route.roomId, session), { mappingState, TEMPLATE_VERSION } = require('./managedFields.js');
+        return route.fieldTemplateVersion === TEMPLATE_VERSION && mappingState(setting, route.bindings || {}).ready;
     }
     async configDto(environment, route) {
         const settings = await this.settings(route?.roomId);
         const pendingCount = await Intake.countDocuments({ environmentId: environment._id, status: 'PENDING' });
         const unresolvedCount = await Intake.countDocuments({ environmentId: environment._id, status: 'PENDING', routeStatus: 'NEEDS_CONFIGURATION' });
         const readiness = route?.roomId ? await this.routeReady(route) ? 'READY' : 'NEEDS_REPAIR' : 'NOT_CONFIGURED';
-        return { environmentId: id(environment._id), environmentName: environment.name, subEnvironmentId: id(route?.subEnvironmentId), roomId: id(route?.roomId), version: route?.version || 0, routingVersion: route?.version || 0, readiness, fieldTemplateVersion: route?.fieldTemplateVersion || 0, fields: require('./managedFields.js').fieldSummary(settings), pendingCount, unresolvedCount, changedAt: route?.changedAt || null, changedBy: id(route?.changedBy) };
+        const mapping = require('./managedFields.js').mappingState(settings || {}, route?.bindings || {});
+        return { environmentId: id(environment._id), environmentName: environment.name, subEnvironmentId: id(route?.subEnvironmentId), roomId: id(route?.roomId), version: route?.version || 0, routingVersion: route?.version || 0, readiness, fieldTemplateVersion: route?.fieldTemplateVersion || 0, fields: mapping.fields, bindings: route?.bindings || {}, mappingIssues: mapping.issues, pendingCount, unresolvedCount, changedAt: route?.changedAt || null, changedBy: id(route?.changedBy) };
     }
     async getConfig(actorId, environmentId) {
         const lineage = await this.superEnvironment(actorId, environmentId);
         const route = await Routing.findOne({ environmentId }).lean();
         return this.configDto(lineage.environment, route);
+    }
+    async getFieldMappings(actorId, environmentId, roomId) {
+        await this.superEnvironment(actorId, environmentId);
+        await this.organization.integrityService.resolveRoom(roomId, { environmentId, requireOperational: true });
+        const route = await Routing.findOne({ environmentId }).lean();
+        const mapping = require('./managedFields.js').mappingState(await this.settings(roomId), same(route?.roomId, roomId) ? route.bindings : undefined);
+        return { roomId: id(roomId), ...mapping };
     }
     async repairManagedFieldDisplay(actorId, environmentId, roomId, input = {}) {
         v.keys(input, ['dryRun', 'expectedVersion']);
@@ -133,7 +135,7 @@ class ItziService {
         return result;
     }
     async saveConfig(actorId, environmentId, input) {
-        v.keys(input, ['subEnvironmentId', 'roomId', 'expectedVersion']); v.version(input.expectedVersion);
+        v.keys(input, ['subEnvironmentId', 'roomId', 'expectedVersion', 'bindings']); v.version(input.expectedVersion);
         const clearDestination = input.roomId === null && input.subEnvironmentId === null;
         const explicitDestination = [input.roomId, input.subEnvironmentId].every(value => typeof value === 'string' && /^[a-fA-F0-9]{24}$/.test(value));
         if (!clearDestination && !explicitDestination) v.fail(400, 'INVALID_ITZI_DESTINATION', 'Choose an explicit room and sub-environment, or clear both with null');
@@ -141,50 +143,54 @@ class ItziService {
             const lineage = await this.superEnvironment(actorId, environmentId, session);
             const route = await this.fence(lineage.environment._id, lineage.system._id, session);
             if (route.version !== input.expectedVersion) v.fail(409, 'ITZI_VERSION_CONFLICT', 'The destination changed; refresh before saving');
-            let prepared = { templateVersion: 0, bindings: {}, fields: [] };
+            let prepared = { templateVersion: 0, bindings: {}, fields: [], ready: false };
             if (input.roomId) {
                 v.objectId(input.roomId, 'roomId'); v.objectId(input.subEnvironmentId, 'subEnvironmentId');
-                const destination = await this.organization.integrityService.resolveRoom(input.roomId, { environmentId, subEnvironmentId: input.subEnvironmentId, requireOperational: true, session });
-                prepared = await require('./managedFields.js').ensureManagedFields({ roomId: input.roomId, lineage: destination, userId: actorId, session });
+                await this.organization.integrityService.resolveRoom(input.roomId, { environmentId, subEnvironmentId: input.subEnvironmentId, requireOperational: true, session });
+                prepared = await require('./managedFields.js').ensureManagedFields({ roomId: input.roomId, session,
+                    bindings: input.bindings === undefined && same(route.roomId, input.roomId) ? route.bindings : input.bindings });
             }
             const oldRoomId = route.roomId, oldSubEnvironmentId = route.subEnvironmentId, oldVersion = route.version;
             route.roomId = input.roomId || null; route.subEnvironmentId = input.subEnvironmentId || null; route.version += 1;
-            route.readiness = route.roomId ? 'READY' : 'NOT_CONFIGURED'; route.bindings = prepared.bindings; route.fieldTemplateVersion = prepared.templateVersion;
+            route.readiness = prepared.ready ? 'READY' : 'NOT_CONFIGURED'; route.bindings = prepared.bindings; route.fieldTemplateVersion = prepared.templateVersion;
             route.changedBy = actorId; route.changedAt = new Date();
             await route.save({ session });
             // The shared fence serializes ingestion, approval and this all-or-none
             // move. Process interruption rolls back the whole destination change.
             const pending = await Intake.find({ environmentId, status: 'PENDING' }).session(session);
+            const actorDisplayName = pending.length ? await snapshotName(actorId, session) : null;
             for (const row of pending) {
-                if (!same(row.roomId, route.roomId)) {
+                const nextRoomId = prepared.ready ? route.roomId : null;
+                if (!same(row.roomId, nextRoomId) || v.fingerprint(row.managedBindings || {}) !== v.fingerprint(prepared.bindings)) {
                     row.preservedDrafts.push({ roomId: id(row.roomId), routingVersion: row.routingVersion, savedAt: new Date(), reviewDraft: structuredClone(row.reviewDraft || {}), boardState: row.boardState.toObject() });
                     row.reviewDraft = remapDraft(row, prepared.bindings); row.boardState = { ...blankState(), version: row.boardState.version + 1 };
                 }
-                row.routeHistory.push({ fromRoomId: id(row.roomId), toRoomId: id(route.roomId), routingVersion: route.version, at: new Date(), changedBy: id(actorId), previousRoutingVersion: oldVersion });
-                row.managedBindings = prepared.bindings; row.roomId = route.roomId; row.subEnvironmentId = route.subEnvironmentId;
-                row.routingVersion = route.version; row.routeStatus = route.roomId ? 'RESOLVED' : 'NEEDS_CONFIGURATION'; row.version += 1;
+                row.routeHistory.push({ fromRoomId: id(row.roomId), toRoomId: id(nextRoomId), routingVersion: route.version, at: new Date(), changedBy: id(actorId), actorDisplayName, previousRoutingVersion: oldVersion });
+                row.managedBindings = prepared.bindings; row.roomId = nextRoomId; row.subEnvironmentId = prepared.ready ? route.subEnvironmentId : null;
+                row.routingVersion = route.version; row.routeStatus = prepared.ready ? 'RESOLVED' : 'NEEDS_CONFIGURATION'; row.version += 1;
                 await row.save({ session });
             }
             await this.audit('ITZI_DESTINATION_CHANGED', actorId, environmentId, environmentId, session);
             return { route: route.toObject(), oldRoomId, oldSubEnvironmentId, environment: lineage.environment, settingsVersion: prepared.settingsVersion };
         });
         this.publish(result.route);
-        if (result.route.roomId) this.realtimePublisher?.settingsUpdated({ _id: result.route.roomId, systemId: result.route.systemId, environmentId: result.route.environmentId, subEnvironmentId: result.route.subEnvironmentId, roomId: result.route.roomId, version: result.settingsVersion });
         if (result.oldRoomId && !same(result.oldRoomId, result.route.roomId)) this.publish({ ...result.route, roomId: result.oldRoomId, subEnvironmentId: result.oldSubEnvironmentId });
         return this.configDto(result.environment, result.route);
     }
-    clientDto(client) { return { id: id(client._id), name: client.name, active: client.active, scopes: client.scopes, environmentIds: client.environmentIds.map(id), version: client.version, updatedAt: client.updatedAt }; }
+    clientDto(client) { return { id: id(client._id), name: client.name, active: client.active, scopes: client.scopes, environmentIds: client.environmentIds.map(id), version: client.version, updatedAt: client.updatedAt, authenticationMode: 'WINDOWS_NEGOTIATE' }; }
     async registerClient(actorId, input) {
         v.keys(input, ['name', 'environmentIds', 'scopes']); v.text(input.name, 200, 'name');
         if (!Array.isArray(input.environmentIds) || !input.environmentIds.length || input.environmentIds.length > 100 || new Set(input.environmentIds).size !== input.environmentIds.length) v.fail(400, 'INVALID_ITZI_CLIENT', 'Choose distinct authorized environments');
         validateClientScopes(input.scopes);
-        const credential = `itzi_${randomBytes(32).toString('base64url')}`;
+        const connectionId = new mongoose.Types.ObjectId();
         const client = await this.transaction(async session => {
             for (const environmentId of input.environmentIds) await this.superEnvironment(actorId, v.objectId(environmentId), session);
-            const [row] = await Client.create([{ name: input.name.trim(), environmentIds: input.environmentIds, scopes: input.scopes, credentialHash: hashCredential(credential), changedBy: actorId }], { session });
+            // Preserve the existing unique legacy index without a migration.
+            // This public marker is not a credential and never authenticates.
+            const [row] = await Client.create([{ _id: connectionId, name: input.name.trim(), environmentIds: input.environmentIds, scopes: input.scopes, credentialHash: createHash('sha256').update('windows-connection:' + connectionId).digest('hex'), changedBy: actorId }], { session });
             await this.audit('ITZI_CLIENT_CREATED', actorId, input.environmentIds[0], row._id, session); return row;
         });
-        return { client: this.clientDto(client), credential };
+        return { client: this.clientDto(client) };
     }
     async listClients(actorId, environmentId) {
         await this.superEnvironment(actorId, environmentId);
@@ -192,10 +198,10 @@ class ItziService {
         return { items: clients.map(client => this.clientDto(client)) };
     }
     async changeClient(actorId, clientId, input, action) {
-        v.keys(input, action === 'revoke-identity' ? ['expectedVersion', 'identityKey'] : action === 'scopes' ? ['expectedVersion', 'scopes'] : ['expectedVersion']); v.version(input.expectedVersion);
+        if (['rotate', 'expiry'].includes(action)) v.fail(410, 'ITZI_CREDENTIALS_RETIRED', 'Windows integration does not issue or renew credentials');
+        v.keys(input, action === 'revoke-identity' ? ['expectedVersion', 'identityKey'] : action === 'scopes' ? ['expectedVersion', 'scopes'] : ['rotate', 'expiry'].includes(action) ? ['expectedVersion', 'expiresAt'] : ['expectedVersion']); v.version(input.expectedVersion);
         if (action === 'scopes') validateClientScopes(input.scopes);
         if (action === 'revoke-identity' && (typeof input.identityKey !== 'string' || !/^[a-f0-9]{64}$/.test(input.identityKey))) v.fail(400, 'INVALID_ITZI_IDENTITY_KEY', 'A verified identity key is required');
-        const credential = action === 'rotate' ? `itzi_${randomBytes(32).toString('base64url')}` : null;
         const changed = await this.transaction(async session => {
             const client = await Client.findById(clientId).session(session);
             if (!client) v.fail(404, 'ITZI_CLIENT_NOT_FOUND', 'Integration client was not found');
@@ -206,12 +212,11 @@ class ItziService {
                 if (!client.active) v.fail(409, 'ITZI_CLIENT_REVOKED', 'A revoked client cannot have its scopes changed');
                 client.scopes = [...input.scopes];
             }
-            if (action === 'rotate') { if (!client.active) v.fail(409, 'ITZI_CLIENT_REVOKED', 'A revoked client cannot be rotated'); client.credentialHash = hashCredential(credential); }
             if (action === 'revoke-identity') client.revokedIdentityKeys = [...new Set([...client.revokedIdentityKeys, input.identityKey])];
             client.version += 1; client.changedBy = actorId; await client.save({ session });
             await this.audit(`ITZI_CLIENT_${action.toUpperCase().replaceAll('-', '_')}`, actorId, client.environmentIds[0], client._id, session); return client;
         });
-        return { client: this.clientDto(changed), ...(credential ? { credential } : {}) };
+        return { client: this.clientDto(changed) };
     }
     async manualBinding(actorId, clientId, inquiryId, input, personToken, { revoke = false } = {}) {
         v.keys(input, revoke ? ['expectedVersion', 'expectedTicketVersion'] : ['expectedVersion', 'expectedTicketVersion', 'publicSubject', 'publicDescription']);
@@ -255,32 +260,31 @@ class ItziService {
         this.ticketService.realtimePublisher?.publish('ticket:updated', result.ticket);
         return result.binding;
     }
-    async authenticateClient(token, scope, personToken) {
+    async authenticateClient() {
+        v.fail(401, 'ITZI_WINDOWS_REQUIRED', 'Integration credentials are no longer accepted');
+    }
+    async authenticateWindowsConnection(clientId, scope) {
         assertEnabled(this.config);
-        if (typeof token !== 'string' || !/^itzi_[A-Za-z0-9_-]{43}$/.test(token)) v.fail(401, 'INVALID_ITZI_CREDENTIAL', 'A valid integration credential is required');
-        const digest = hashCredential(token), client = await Client.findOne({ credentialHash: digest, active: true }).select('+credentialHash').lean();
-        if (!client || !timingSafeEqual(Buffer.from(client.credentialHash, 'hex'), Buffer.from(digest, 'hex'))) v.fail(401, 'INVALID_ITZI_CREDENTIAL', 'A valid integration credential is required');
-        if (!client.scopes.includes(scope)) v.fail(403, 'ITZI_SCOPE_FORBIDDEN', 'The integration credential does not authorize this operation');
+        const extension = ['catalog:read', 'inquiries:read', 'inquiries:close'].includes(scope);
+        if ((!['intake:read', 'intake:write'].includes(scope) && !extension) || (extension && !this.config.supportV22Enabled)) v.fail(403, 'ITZI_SCOPE_FORBIDDEN', 'This operation is not enabled');
+        const client = await Client.findOne({ _id: v.objectId(clientId), active: true }).lean();
+        if (!client) v.fail(403, 'ITZI_CONNECTION_FORBIDDEN', 'The integration connection is not active');
+        if (!client.scopes.includes(scope)) v.fail(403, 'ITZI_SCOPE_FORBIDDEN', 'The integration connection does not authorize this operation');
         const key = id(client._id), now = Date.now(), old = this.rateCounters.get(key);
         const counter = old && old.expires > now ? old : { count: 0, expires: now + 60000 }; counter.count += 1;
         this.rateCounters.set(key, counter);
         if (this.rateCounters.size > 5000) for (const [k, item] of this.rateCounters) if (item.expires <= now) this.rateCounters.delete(k);
         if (counter.count > (this.config.rateLimitPerMinute || 120)) v.fail(429, 'ITZI_RATE_LIMITED', 'Too many integration requests; retry after one minute');
-        if (this.identityVerifier.config !== this.config.identity) this.identityVerifier = new ExternalUserIdentityVerifier(this.config.identity);
-        const identityBinding = personToken ? await this.identityVerifier.verify(personToken, client) : null;
-        if ([SELF_READ_SCOPE, SELF_CLOSE_SCOPE].includes(scope) && !identityBinding) v.fail(401, 'ITZI_USER_IDENTITY_REQUIRED', 'A verified person access token is required');
-        if (identityBinding && !client.scopes.includes('inquiries:self') && !(['intake:write', 'intake:read'].includes(scope) && client.scopes.includes('intake:on-behalf'))) v.fail(403, 'ITZI_SCOPE_FORBIDDEN', 'This client is not authorized to use a person identity');
-        // The signed token is retained only in the in-memory request context so
-        // requester mutations can revalidate it under the user lifecycle lock.
-        return { client, identityBinding, personToken };
+        return { client, authenticationType: 'WINDOWS_NEGOTIATE', identityBinding: null };
     }
     externalContext(context, callback) {
-        // Only IDs from the authenticated persistent credential enter this scope.
+        // Only scopes from the authorized persistent connection enter this scope.
         return withDatabaseContext({ environmentIds: context.client.environmentIds.map(id) }, callback);
     }
     async assertClientCurrent(context, environmentId, session) {
         const client = await Client.findOne({ _id: context.client._id, active: true, version: context.client.version, environmentIds: environmentId }).session(session || null).lean();
         if (!client) v.fail(403, 'ITZI_CLIENT_ACCESS_CHANGED', 'The integration access changed');
+        if (context.authenticationType !== 'WINDOWS_NEGOTIATE') v.fail(401, 'ITZI_WINDOWS_REQUIRED', 'A verified IIS connection is required');
         if (context.identityBinding && client.revokedIdentityKeys.includes(context.identityBinding.key)) v.fail(403, 'ITZI_IDENTITY_REVOKED', 'The person no longer has access');
         await this.organization.integrityService.resolveEnvironment(environmentId, { requireOperational: true, session });
         return client;
@@ -293,18 +297,16 @@ class ItziService {
                 let submittedIdentity = context.identityBinding;
                 if (onBehalf) {
                     if (!context.client.scopes.includes('intake:on-behalf')) v.fail(403, 'ITZI_ON_BEHALF_FORBIDDEN', 'intake:on-behalf is required');
-                    if (!context.identityBinding) v.fail(401, 'ITZI_USER_IDENTITY_REQUIRED', 'ON_BEHALF requires a verified submitter');
-                    await require('../users/services/UserLifecycleService.js').lockUserLifecycle(session);
-                    const identity = await this.identityVerifier.verify(context.personToken, context.client, { session, includeDisplayName: true });
-                    submittedIdentity = identity;
-                    if (identity.key !== context.identityBinding.key) v.fail(403, 'ITZI_IDENTITY_REVOKED', 'The submitter identity changed');
-                    const fenced = await Client.updateOne({ _id: context.client._id, active: true, version: context.client.version, scopes: { $all: ['intake:write', 'intake:on-behalf'] }, revokedIdentityKeys: { $ne: identity.key } }, { $inc: { operationFence: 1 } }, { session });
+                    // Even the legacy on-behalf body extension does not bind a
+                    // Windows account or require a local requester/submitter.
+                    const fenced = await Client.updateOne({ _id: context.client._id, active: true, version: context.client.version, scopes: { $all: ['intake:write', 'intake:on-behalf'] } }, { $inc: { operationFence: 1 } }, { session });
                     if (fenced.modifiedCount !== 1) v.fail(403, 'ITZI_CLIENT_ACCESS_CHANGED', 'Integration access changed');
                 } else if (context.identityBinding && !context.client.scopes.includes('inquiries:self')) v.fail(403, 'ITZI_SCOPE_FORBIDDEN', 'Self identity binding requires inquiries:self');
                 const existing = await Directory.findOne({ integrationClientId: context.client._id, externalRequestId: payload.externalRequestId }).session(session).lean();
                 if (existing) {
                     await this.assertClientCurrent(context, existing.environmentId, session);
-                    v.validatePayload(payload, idempotencyKey, { legacyReplay: true });
+                    // An accepted immutable body is compared before applying new-input
+                    // validation. Authentication and current scope are still mandatory.
                     if (existing.payloadFingerprint !== v.fingerprint(payload)) v.fail(409, 'IDEMPOTENCY_CONFLICT', 'The request identifier is already bound to different content');
                     const row = await Intake.findOne({ _id: existing.intakeRequestId, environmentId: existing.environmentId }).session(session).lean();
                     if (!row) v.fail(503, 'ITZI_INTAKE_UNAVAILABLE', 'The receipt is temporarily unavailable');
@@ -357,8 +359,20 @@ class ItziService {
         catch (error) { if ([403, 404].includes(error.statusCode)) v.fail(404, 'ITZI_INTAKE_NOT_FOUND', 'The request was not found'); throw error; }
         return row;
     }
+    async intakeActors(row) {
+        const decision = { APPROVED: 'APPROVE', REJECTED: 'REJECT' }[row.status];
+        const entries = row.audit || [];
+        const review = decision && entries.find(entry => entry.action === decision);
+        const submitted = row.submittedBy || row.identityBinding;
+        const names = await actorNames([!submitted?.displayName && submitted?.userId,
+            !review?.actorDisplayName && row.reviewedBy, ...entries.filter(entry => !entry.actorDisplayName).map(entry => entry.actorId)]);
+        const reviewer = decision ? actionActor(row.reviewedBy, review && { ...review, actorUserId: review.actorId }, names) : null;
+        return { submittedByName: submitted?.displayName || names.get(id(submitted?.userId)) || null, reviewer,
+            audit: entries.map(entry => ({ ...entry, actorDisplayName: entry.actorDisplayName || names.get(id(entry.actorId)) || null })) };
+    }
     async intakeDto(row, { details = true } = {}) {
         const data = row.toObject ? row.toObject() : row;
+        const actors = await this.intakeActors(data);
         const fields = details ? (await this.settings(data.roomId))?.fields || [] : [];
         let canOpenLinkedInquiry = false;
         if (data.linkedInquiryId && this.ticketService?.authorizationService && getDatabaseContext()?.actorId) {
@@ -368,14 +382,16 @@ class ItziService {
         return {
             id: id(data._id), externalRequestId: data.externalRequestId, environmentId: id(data.environmentId), roomId: id(data.roomId), subEnvironmentId: id(data.subEnvironmentId), status: data.status, routeStatus: data.routeStatus, routingVersion: data.routingVersion, version: data.version,
             receivedAt: data.receivedAt, reportedAt: data.reportedAt || null, effectivePriority: 'LOW', rawPayload: data.rawPayload, reviewDraft: data.reviewDraft, identityLinked: Boolean(effectiveBinding(data)) && data.requesterBindingActive !== false,
-            ...(details ? { requestContext: await this.requestContextDto(data, getDatabaseContext()?.actorId) } : {}),
+            ...(details ? { requestContext: await this.requestContextDto(data, getDatabaseContext()?.actorId, undefined, actors) } : {}),
             linkedInquiryId: id(data.linkedInquiryId), linkedInquiryNumber: data.linkedInquiryNumber || null, fields, preservedDrafts: data.preservedDrafts, routeHistory: data.routeHistory,
-            ...(details ? { audit: data.audit, rejectionReason: data.rejectionReason || null, reviewedAt: data.reviewedAt || null, reviewedBy: id(data.reviewedBy) } : {}),
+            source: data.source, submittedByName: actors.submittedByName, reviewer: actors.reviewer,
+            ...(details ? { audit: actors.audit, rejectionReason: data.rejectionReason || null, reviewedAt: data.reviewedAt || null, reviewedBy: id(data.reviewedBy) } : {}),
             capabilities: { ...capabilities, canReview: data.status === 'PENDING', canApprove: data.status === 'PENDING' && data.routeStatus === 'RESOLVED', canReject: data.status === 'PENDING', canOpenLinkedInquiry }
         };
     }
     async getIntake(actorId, intakeId) { return this.intakeDto(await this.locate(actorId, intakeId)); }
-    async requestContextDto(row, actorId, knownTicket) {
+    async requestContextDto(row, actorId, knownTicket, actors) {
+        actors ||= await this.intakeActors(row);
         const ticket = knownTicket || (row.linkedInquiryId ? await Ticket.findById(row.linkedInquiryId).lean() : null);
         let canManageRequesterBinding = false;
         if (actorId && row.rawPayload.submission?.mode === 'ON_BEHALF' && row.status !== 'REJECTED') {
@@ -385,7 +401,9 @@ class ItziService {
                 canManageRequesterBinding = true;
             } catch (error) { if (![403, 404, 409].includes(error.statusCode)) throw error; }
         }
-        return { mode: row.rawPayload.submission?.mode || 'SELF', submittedBy: safeIdentity(row.submittedBy || row.identityBinding),
+        const submittedBy = safeIdentity(row.submittedBy || row.identityBinding);
+        return { mode: row.rawPayload.submission?.mode || 'SELF', submittedBy: submittedBy && { ...submittedBy, displayName: actors.submittedByName },
+            status: row.status, reviewer: actors.reviewer, reviewedAt: row.reviewedAt,
             requester: row.rawPayload.requester || {}, device: row.rawPayload.device || {}, submission: row.rawPayload.submission || null,
             requesterVerification: { status: row.requesterBindingActive === false ? 'REVOKED' : effectiveBinding(row) ? 'VERIFIED' : 'UNVERIFIED', identity: safeIdentity(effectiveBinding(row)) },
             intakeId: id(row._id), intakeVersion: row.version, ticketVersion: ticket?.version ?? null,
@@ -426,7 +444,7 @@ class ItziService {
             const previousIdentityKey = row.requesterBinding?.key || null;
             if (!revoke) row.requesterBinding = binding;
             row.requesterBindingActive = !revoke; row.version += 1;
-            row.audit.push({ action: revoke ? 'REQUESTER_BINDING_REVOKED' : 'REQUESTER_BINDING_VERIFIED', actorId: id(actorId), at: new Date(), previousIdentityKey, identityKey: binding.key, version: row.version });
+            row.audit.push({ action: revoke ? 'REQUESTER_BINDING_REVOKED' : 'REQUESTER_BINDING_VERIFIED', actorId: id(actorId), actorDisplayName: await snapshotName(actorId, session), at: new Date(), previousIdentityKey, identityKey: binding.key, version: row.version });
             await row.save({ session });
             if (ticket) {
                 const changed = await Ticket.findOneAndUpdate({ _id: ticket._id, version: input.expectedTicketVersion }, { $inc: { version: 1 } }, { session, returnDocument: 'after' }).lean();
@@ -484,7 +502,7 @@ class ItziService {
                 row.status = 'APPROVED'; row.linkedInquiryId = ticket._id; row.linkedInquiryNumber = ticket.ticketNumber;
             } else if (action === 'reject') { row.status = 'REJECTED'; row.rejectionReason = input.reason.trim(); }
             if (action !== 'draft') { row.reviewedBy = actorId; row.reviewedAt = new Date(); }
-            row.version += 1; row.audit.push({ action: action.toUpperCase(), at: new Date(), actorId: id(actorId), version: row.version });
+            row.version += 1; row.audit.push({ action: action.toUpperCase(), at: new Date(), actorId: id(actorId), actorDisplayName: await snapshotName(actorId, session), version: row.version });
             await row.save({ session }); return row.toObject();
         });
         if (ticketResult) this.ticketService.publishCreated(ticketResult);
@@ -638,7 +656,7 @@ class ItziService {
         return this.externalContext(context, async () => {
             const result = await this.transaction(async session => {
                 await require('../users/services/UserLifecycleService.js').lockUserLifecycle(session);
-                const currentIdentity = await this.identityVerifier.verify(context.personToken, context.client, { session });
+                const currentIdentity = await this.identityVerifier.verify(context.personToken, context.client, { session, includeDisplayName: true });
                 if (currentIdentity.key !== context.identityBinding.key) v.fail(403, 'ITZI_IDENTITY_REVOKED', 'The person identity changed');
                 const link = await Link.findOne({ ticketId, integrationClientId: context.client._id,
                     environmentId: { $in: context.client.environmentIds }, ...ownerFilter(currentIdentity.key), isPublic: true }).session(session).lean();
@@ -664,7 +682,7 @@ class ItziService {
                 await this.organization.integrityService.resolveRoom(ticket.currentRoomId, { environmentId: ticket.environmentId, requireOperational: true, session });
                 const externalActor = { source: 'ITZI', integrationClientId: link.integrationClientId, identityKey: currentIdentity.key, linkId: link._id };
                 const closed = await this.ticketService.closeAuthorizedWithinTransaction({ ticket, expectedVersion, closureSummary, treatmentReport,
-                    actorUserId: null, actorRoleContext: 'EXTERNAL_REQUESTER', externalActor }, session);
+                    actorUserId: null, actorRoleContext: 'EXTERNAL_REQUESTER', externalActor, externalDisplayName: currentIdentity.displayName || effectiveBinding(link)?.displayName }, session);
                 const saved = await Link.updateOne({ _id: link._id, version: link.version, isPublic: true, ...ownerFilter(currentIdentity.key) }, {
                     $set: { lastSelfClose: { expectedVersion, closedVersion: closed.ticket.version, payloadFingerprint, closedAt: closed.ticket.closedAt } }, $inc: { version: 1 }
                 }, { session, runValidators: true });

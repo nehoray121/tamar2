@@ -20,7 +20,7 @@ if (!compile) throw new Error('An installed esbuild or TypeScript is required; n
 console.log('SETTINGS UI TEST COMPILER: ' + compilerIdentity);
 // Post-transform instrumentation must target the final module.exports object.
 // Compilers may replace it; the original exports parameter is then a stale alias.
-const PRIVATE_EDITOR_EXPORTS = 'module.exports.__test = { DependencyConfiguration, DependencyPreview, ParentValues };';
+const PRIVATE_EDITOR_EXPORTS = 'module.exports.__test = { DependencyPreview, RuleCard };';
 function executeCommonJs(name, code, dependencies = {}, extra = '') {
     const mod = { exports: {} };
     const req = id => {
@@ -41,12 +41,27 @@ const detailLayout = load('src/features/inquiries/layout/inquiryDetailLayout.js'
     '../../settings/constants/settingsDefaults.js': defs,
     '../domain/inquirySystemControls.js': load('src/features/inquiries/domain/inquirySystemControls.js')
 });
+const detailReadLayout = load('src/features/inquiries/layout/inquiryDetailReadLayout.js', {
+    '../../settings/constants/settingsDefaults.js': defs,
+    '../../settings/utils/retiredSystemFields.js': policy,
+    './inquiryDetailLayout.js': detailLayout
+});
+const tableLayout = load('src/features/inquiries/layout/inquiryTableLayout.js', {
+    '../domain/inquirySystemControls.js': load('src/features/inquiries/domain/inquirySystemControls.js'),
+    '../../settings/constants/settingsDefaults.js': defs,
+    '../../settings/utils/retiredSystemFields.js': policy,
+    '../../tickets/utils/ticketWorkflowStatus.js': load('src/features/tickets/utils/ticketWorkflowStatus.js'),
+    // This suite exercises settings normalization, not intake value rendering.
+    '../../itzi/domain/intakePresentation.js': { INTAKE_STATUS_LABELS: {} }
+});
 const repoPath = 'src/features/settings/services/settingsRepository.js';
 function repository(api = {}) {
     return load(repoPath, {
         '../constants/settingsDefaults.js': defs,
         '../utils/retiredSystemFields.js': policy,
         '../../inquiries/layout/inquiryDetailLayout.js': detailLayout,
+        '../../inquiries/layout/inquiryDetailReadLayout.js': detailReadLayout,
+        '../../inquiries/layout/inquiryTableLayout.js': tableLayout,
         '../api/settingsApi.js': { settingsApi: api }
     });
 }
@@ -201,28 +216,35 @@ function centralModules(h) {
     const checkbox = load('src/features/inquiries/components/CheckboxGroup.jsx', { react, '../domain/typedFieldValues.js': load('src/features/inquiries/domain/typedFieldValues.js') });
     const roomSelect = load('src/features/inquiries/components/RoomFieldSelect.jsx', { react, 'react-dom': { createPortal: node => node }, '../../../components/common/Icon.jsx': icon });
     const room = load('src/features/inquiries/components/RoomFieldsCard.jsx', {
-        react, './CheckboxGroup.jsx': checkbox, '../domain/fieldDependencies.js': dependencies,
+        react, 'react-router-dom': { Link: 'a' }, '../../../app/routing/tamarNavigation.js': load('src/app/routing/tamarNavigation.js'), './CheckboxGroup.jsx': checkbox, '../domain/fieldDependencies.js': dependencies,
         '../domain/dependentRequiredness.js': requiredness, '../../../components/common/Icon.jsx': icon, './RoomFieldSelect.jsx': roomSelect
     });
-    const central = load('src/features/settings/components/CentralFieldEditor.jsx', {
+    const dependency = load('src/features/settings/components/FieldDependencyEditor.jsx', {
         react, '../../../components/common/Icon.jsx': icon,
         '../../inquiries/components/RoomFieldsCard.jsx': room,
         '../../inquiries/domain/fieldDependencies.js': dependencies,
+        '../services/fieldEditorDraft.js': draftService, '../styles/fieldDependencyEditor.css': {}
+    }, PRIVATE_EDITOR_EXPORTS);
+    const central = load('src/features/settings/components/CentralFieldEditor.jsx', {
+        react, '../../../components/common/Icon.jsx': icon, './FieldDependencyEditor.jsx': dependency,
         '../services/fieldEditorDraft.js': draftService, '../constants/settingsDefaults.js': defs,
         './FieldOptionTiles.jsx': optionTiles, '../styles/centralFieldEditor.css': {}
-    }, PRIVATE_EDITOR_EXPORTS);
-    return { central, dialog };
+    });
+    return { central, dependency, dialog };
 }
 function pageEnv() {
-    const h = hooks(), editorHooks = hooks(), { central, dialog } = centralModules(editorHooks);
+    const h = hooks(), editorHooks = hooks(), { central, dependency, dialog } = centralModules(editorHooks);
     let settings = legacySettingsFixture(), room = { backendId: 'room-A', name: 'A' }, writes = 0;
     const navigation = load('src/features/settings/services/settingsNavigationGuard.js');
-    const draftHook = load('src/features/settings/hooks/useFieldEditorDraft.js', { react: h.React, '../services/fieldEditorDraft.js': draftService, '../services/settingsNavigationGuard.js': navigation });
+    const draftHook = load('src/features/settings/hooks/useFieldEditorDraft.js', { react: h.React, '../services/fieldEditorDraft.js': draftService, '../services/settingsNavigationGuard.js': navigation,
+        '../../drafts/useLocalFormDraft.js': { __esModule: true, default: () => ({ write: () => true, clear() {}, token() {}, blocked: false }) } });
     const autosaveGuard = load('src/features/settings/hooks/useSettingsAutosaveGuard.js', { react: h.React });
     const portalMenu = load('src/components/common/PortalMenu.jsx', {
         react: h.React, 'react-dom': { createPortal: node => node }
     });
     const deps = { react: h.React,
+        '../../features/drafts/DraftRecoveryNotice.jsx': { __esModule: true, default() {} },
+        '../../components/common/useAppDialog.js': { __esModule: true, default: () => async () => true },
         '../../features/sla/SlaSettingsCard.jsx': { __esModule: true, default() {} },
         '../../components/common/Icon.jsx': { __esModule: true, default() {} },
         '../../components/common/PortalMenu.jsx': portalMenu,
@@ -243,7 +265,7 @@ function pageEnv() {
         '../../features/tickets/services/notificationSoundService.js': { closeSoundOptions: [], notificationSoundService: {} }
     };
     const m = load('src/pages/SettingsPage/SettingsPage.jsx', deps, 'module.exports.__test = { EmptyState, ActiveFieldsPanel, TemplatePanel };');
-    return { h, m, central, editorHooks, render: () => h.render(m.default), get settings() { return settings; }, get writes() { return writes; }, setRoom: r => { room = r; } };
+    return { h, m, central, dependency, editorHooks, render: () => h.render(m.default), get settings() { return settings; }, get writes() { return writes; }, setRoom: r => { room = r; } };
 }
 const findComponent = (n, name) => flatten(n).find(x => typeof x.type === 'function' && x.type.name === name);
 const editorNode = e => findComponent(e.render(), 'CentralFieldEditor');
@@ -286,10 +308,10 @@ test('switching rooms resets selection without changing fields', () => {
     e.setRoom({ backendId: 'room-B', name: 'B' }); e.render();
     assert.equal(editorNode(e).props.editor.field, null); assert.equal(e.writes, 0);
 });
-test('delete selected field returns to empty editor and preserves other fields', () => {
+test('delete selected field returns to empty editor and preserves other fields', async () => {
     const e = pageEnv(); const n = field(e.settings, 'neighborhood'); findComponent(e.render(), 'ActiveFieldsPanel').props.onSelect(n);
     const otherFields = clone(e.settings.fields.filter(item => item.id !== n.id));
-    editorNode(e).props.onDelete(n);
+    await editorNode(e).props.onDelete(n);
     assert.equal(editorNode(e).props.editor.field, null); assert.equal(field(e.settings, 'neighborhood'), undefined);
     assert.deepEqual(e.settings.fields, otherFields); assert.equal(e.writes, 1);
 });
@@ -305,15 +327,16 @@ test('editor key is stable across saves but distinct across field selections', a
 });
 test('dependency add/remove events preserve the currently chosen parent and other rows', () => {
     const e = pageEnv(); let current = clone(field(e.settings, 'neighborhood'));
-    const p = { fields: e.settings.fields, onChange: v => { current = v; } };
-    const render = () => e.editorHooks.render(e.central.__test.DependencyConfiguration, { ...p, field: current });
+    const value = field(e.settings, 'city').options[1];
+    const p = { parent: field(e.settings, 'city'), value, onChange: v => { current = v; } };
+    const render = () => e.editorHooks.render(e.dependency.__test.RuleCard, { ...p, field: current });
     let tree = render();
     const parent = field(e.settings, 'city').options[1]; const otherRows = clone(current.dependencyMap);
-    findComponent(tree, 'ParentValues').props.onChange(parent); tree = render();
+    flatten(tree).find(node => node.type === 'button').props.onClick(); tree = render();
     const candidate = current.options.find(x => !(current.dependencyMap[parent] || []).includes(x));
     const choice = n => flatten(n).find(node => node.type === 'label' && textOf(node) === candidate);
     flatten(choice(tree)).find(node => node.type === 'input').props.onChange(); assert.ok(current.dependencyMap[parent].includes(candidate));
-    tree = render(); assert.equal(findComponent(tree, 'ParentValues').props.value, parent);
+    tree = render(); assert.equal(flatten(tree).find(node => node.type === 'button').props['aria-expanded'], true);
     flatten(choice(tree)).find(node => node.type === 'input').props.onChange();
     assert.equal(current.dependencyMap[parent].includes(candidate), false);
     for (const key of Object.keys(otherRows)) if (key !== parent) assert.deepEqual(current.dependencyMap[key], otherRows[key]);
@@ -322,7 +345,7 @@ test('dependency add/remove events preserve the currently chosen parent and othe
 test('reselecting same parent does not erase the mapping', () => {
     const e = pageEnv(); const f = field(e.settings, 'neighborhood'); let changes = 0, changed;
     const before = clone(f);
-    const t = e.editorHooks.render(e.central.__test.DependencyConfiguration, { field: f, fields: e.settings.fields, onChange(value) { changes++; changed = value; } });
+    const t = e.editorHooks.render(e.dependency.default, { field: f, dependent: true, fields: e.settings.fields, onChange(value) { changes++; changed = value; } });
     flatten(t).find(n => n.type === 'select').props.onChange({ target: { value: f.parentId } });
     assert.equal(changes, 0);
     assert.deepEqual(f, before);
@@ -418,20 +441,18 @@ for (const [label, finish] of [
     ['retained exports alias', 'exports.default = SettingsPage;']
 ]) test('private editor export instrumentation handles ' + label, () => {
     const code = 'function SettingsPage() { return "page"; }\n' +
-        'function DependencyConfiguration() { return "dependency"; }\n' +
         'function DependencyPreview() { return "preview"; }\n' +
-        'function ParentValues() { return "tabs"; }\n' + finish;
+        'function RuleCard() { return "rule"; }\n' + finish;
     const loaded = executeCommonJs('test-only-commonjs-fixture.cjs', code, {}, PRIVATE_EDITOR_EXPORTS);
     assert.equal(loaded.default(), 'page');
-    assert.equal(loaded.__test.DependencyConfiguration(), 'dependency');
     assert.equal(loaded.__test.DependencyPreview(), 'preview');
-    assert.equal(loaded.__test.ParentValues(), 'tabs');
+    assert.equal(loaded.__test.RuleCard(), 'rule');
 });
 test('active compiler preserves default and exposes the actual private settings editors', () => {
     const e = pageEnv();
     assert.equal(typeof e.m.default, 'function', compilerIdentity);
-    for (const key of ['DependencyConfiguration', 'DependencyPreview', 'ParentValues']) {
-        assert.equal(typeof e.central.__test?.[key], 'function', compilerIdentity + ': ' + key);
+    for (const key of ['DependencyPreview', 'RuleCard']) {
+        assert.equal(typeof e.dependency.__test?.[key], 'function', compilerIdentity + ': ' + key);
     }
     assert.equal(editorNode(e).type, e.central.default);
     for (const dependency of ['node:fs', './unreviewed.jsx', './unreviewed.css']) {

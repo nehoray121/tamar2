@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { test, before, beforeEach, after } = require('node:test');
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
-const { application, createFixture, request, ingest, configure, detail, id } = require('../../e2e/itzi/fixture.cjs');
+const { application, createFixture, request, ingest, configure, detail, id } = require('../../e2e/itzi/windows-fixture.cjs');
 const { Intake, Category } = require('../src/modules/itzi/models.js');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
 let runtime;

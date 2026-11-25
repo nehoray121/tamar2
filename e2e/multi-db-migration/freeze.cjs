@@ -14,7 +14,7 @@ function walk(relative){const full=path.join(root,relative);if(!fs.existsSync(fu
 });}
 const directories=['tamar-front','tamar-server/src','tamar-server/scripts','tamar-server/tests','tamar-server/migrations','tamar-server/docs','scripts','e2e','tests','docs'];
 const individual=fs.readdirSync(root).filter(file=>fs.statSync(path.join(root,file)).isFile()&&/\.(?:json|js|cjs|html|css|md)$/.test(file)).concat(['tamar-server/package.json','tamar-server/package-lock.json','tamar-server/README.md','.gitignore','.editorconfig']);
-const files=[...new Set([...directories.flatMap(walk),...individual,'tamar-server/.env.example'])].filter(file=>fs.existsSync(path.join(root,file))&&(file.endsWith('.env.example')||!/(^|[/\\])(?:\.env[^/\\]*|active-run\.json|before-run\.json|storageState[^/\\]*|session-state[^/\\]*|[^/\\]+\.(?:pem|key|pyc))$/i.test(file))).sort();
+const files=[...new Set([...directories.flatMap(walk),...individual,'ENV-GUIDE.md'])].filter(file=>fs.existsSync(path.join(root,file))&&!/(^|[/\\])(?:\.env[^/\\]*|active-run\.json|before-run\.json|storageState[^/\\]*|session-state[^/\\]*|[^/\\]+\.(?:pem|key|pyc))$/i.test(file)).sort();
 const manifest=[];
 for(const relative of files){const content=fs.readFileSync(path.join(root,relative));const destination=path.join(candidate,relative);fs.mkdirSync(path.dirname(destination),{recursive:true});fs.writeFileSync(destination,content,{flag:'wx'});manifest.push({path:relative.replaceAll('\\','/'),size:content.length,sha256:hash(content)});}
 // The source candidate is independent; dependencies are read-only shared installs.

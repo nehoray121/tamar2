@@ -2,9 +2,9 @@ const AppError = require('../../shared/errors/AppError.js');
 
 // One definition for both aggregation and drilldown. Overdue is age, not SLA.
 function dashboardMetricExpressions(now) {
-    const open = { $eq: ['$status', 'OPEN'] };
+    const open = { $and: [{ $eq: ['$status', 'OPEN'] }, { $eq: [{ $ifNull: ['$activeTransferId', null] }, null] }] };
     const closed = { $eq: ['$status', 'CLOSED'] };
-    const today = new Date(now); today.setHours(0, 0, 0, 0);
+    const israelDay = date => ({ $dateToString: { date, format: '%Y-%m-%d', timezone: 'Asia/Jerusalem' } });
     const unassigned = { $eq: [{ $size: { $ifNull: ['$activeAssigneeIds', []] } }, 0] };
     return {
         total: { $literal: true }, open, closed,
@@ -14,7 +14,7 @@ function dashboardMetricExpressions(now) {
         unassigned: { $and: [open, unassigned] },
         assignedOpen: { $and: [open, { $not: [unassigned] }] },
         recentlyHandled: { $and: [closed, { $gte: ['$closedAt', new Date(now.getTime() - 7 * 24 * 3600000)] }] },
-        openedToday: { $gte: ['$createdAt', today] },
+        openedToday: { $eq: [israelDay('$createdAt'), israelDay(now)] },
         averageTime: { $and: [closed, { $ne: [{ $ifNull: ['$closedAt', null] }, null] }] }
     };
 }

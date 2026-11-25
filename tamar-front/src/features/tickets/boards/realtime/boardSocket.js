@@ -1,6 +1,8 @@
+import { getApiBaseUrl } from '../../../../config/runtimeConfiguration.js';
 import { io } from 'socket.io-client';
-import { getAccessToken } from '../api/authenticatedHttpClient.js';
+import { getSocketAuthentication } from '../api/authenticatedHttpClient.js';
 import { BOARD_TYPES } from '../domain/boardTypes.js';
+import { LOCAL_TRANSFER_RESOLVED_EVENT } from './localTransferResolution.js';
 
 const BOARD_EVENTS = [
     'board:category-created',
@@ -44,6 +46,8 @@ const USER_MANAGEMENT_EVENTS = ['user-management:updated'];
 const SYSTEM_EVENTS = [
     ...ORGANIZATION_EVENTS,
     ...USER_MANAGEMENT_EVENTS,
+    ...SETTINGS_EVENTS,
+    'permissions:updated',
     'dashboard:invalidate'
 ];
 
@@ -69,14 +73,20 @@ const workflowBoardTypes = Object.freeze({
     ])
 });
 
-const socketUrl = String(
-    import.meta.env?.VITE_SOCKET_URL || ''
-) || undefined;
-
 const AUTH_EXPIRED_EVENT = 'tamar:socket-auth-expired';
 
 let socket = null;
 const subscriptions = new Set();
+const dataRefreshers = new Map();
+export const refreshSubscribedData = ({ periodic = false } = {}) => {
+    for (const [refresh, poll] of dataRefreshers) {
+        if (!periodic || poll) refresh();
+    }
+};
+
+export const retryInactiveSocket = () => {
+    if (subscriptions.size && socket && !socket.active && !socket.connected) socket.connect();
+};
 let accessGeneration = 0;
 let authExpiryNotified = false;
 
@@ -101,19 +111,20 @@ const getSocket = () => {
     if (socket) return socket;
 
     let authenticationAttempt = 0;
-    const activeSocket = io(socketUrl, {
+    const activeSocket = io(getApiBaseUrl(), {
         autoConnect: false,
         transports: ['websocket', 'polling'],
+        tryAllTransports: true,
         reconnection: true,
         reconnectionAttempts: Infinity,
-        reconnectionDelay: 500,
-        reconnectionDelayMax: 5000,
+        reconnectionDelay: 1000,
+        reconnectionDelayMax: 30000,
         auth: async (callback) => {
             const generation = accessGeneration;
             const attempt = ++authenticationAttempt;
             let credentials;
             try {
-                credentials = { accessToken: await getAccessToken() };
+                credentials = await getSocketAuthentication();
             } catch {
                 credentials = {};
             }
@@ -131,6 +142,15 @@ const getSocket = () => {
     activeSocket.on('connect', () => {
         if (socket !== activeSocket) return;
         authExpiryNotified = false;
+    });
+
+    activeSocket.on('disconnect', (reason) => {
+        if (socket !== activeSocket || subscriptions.size === 0 || reason !== 'io server disconnect') return;
+        // Account disable/logout revocation drops server subscriptions before
+        // any permissions event can reach this socket. A forced disconnect is
+        // therefore an authorization recheck, even without that later event.
+        accessGeneration += 1;
+        dispatchAuthExpired({ reason: 'server-disconnected' });
     });
 
     activeSocket.on('auth:token-expired', (payload) => {
@@ -217,6 +237,7 @@ const createSubscription = ({
     eventHandlers,
     onConnectionChange,
     onReconnect,
+    pollWhenDisconnected = false,
     onDispose
 }) => {
     const activeSocket = getSocket();
@@ -267,12 +288,14 @@ const createSubscription = ({
         activeSocket.off('connect_error', onConnectError);
 
         subscriptions.delete(unsubscribe);
+        dataRefreshers.delete(onReconnect);
 
         if (socket === activeSocket && subscriptions.size === 0) {
             closeBoardSocket();
         }
     };
     subscriptions.add(unsubscribe);
+    if (onReconnect) dataRefreshers.set(onReconnect, pollWhenDisconnected);
 
     onConnectionChange?.(activeSocket.connected);
 
@@ -291,6 +314,7 @@ const createDebouncedSubscription = ({
     onInvalidate,
     onConnectionChange,
     reconnectPayload,
+    pollWhenDisconnected,
     onDispose
 }) => {
     let timer = null;
@@ -323,6 +347,7 @@ const createDebouncedSubscription = ({
     const unsubscribe = createSubscription({
         eventHandlers,
         onConnectionChange,
+        pollWhenDisconnected,
         onDispose: () => {
             disposed = true;
             clearTimeout(timer);
@@ -399,21 +424,28 @@ export const subscribeBoardRealtime = ({
         });
     });
 
+    const onLocalResolution = ({ detail }) => eventHandlers.get(detail?.eventType)?.(detail);
+    const stopLocalResolution = () => {
+        if (typeof window !== 'undefined') window.removeEventListener(LOCAL_TRANSFER_RESOLVED_EVENT, onLocalResolution);
+    };
+    if (typeof window !== 'undefined') window.addEventListener(LOCAL_TRANSFER_RESOLVED_EVENT, onLocalResolution);
+
     const unsubscribe = createSubscription({
         eventHandlers,
         onConnectionChange,
         onDispose: () => {
             disposed = true;
             clearTimeout(timer);
+            stopLocalResolution();
         },
-        onReconnect: () => schedule(
-            'socket:reconnect'
-        )
+        pollWhenDisconnected: true,
+        onReconnect: () => schedule('socket:reconnect')
     });
 
     return () => {
         disposed = true;
         clearTimeout(timer);
+        stopLocalResolution();
         unsubscribe();
     };
 };
@@ -424,6 +456,7 @@ export const subscribeTicketChatRealtime = ({
     onConnectionChange
 }) => createDebouncedSubscription({
     eventNames: CHAT_EVENTS,
+    pollWhenDisconnected: true,
     matches: (payload) => (
         shouldInvalidateChatEvent(
             payload,
@@ -444,6 +477,7 @@ export const subscribeAssignmentRealtime = ({
     onConnectionChange
 }) => createDebouncedSubscription({
     eventNames: ASSIGNMENT_EVENTS,
+    pollWhenDisconnected: true,
     matches: (payload) => (
         shouldInvalidateAssignmentEvent(
             payload,
@@ -457,6 +491,12 @@ export const subscribeAssignmentRealtime = ({
         eventType: 'socket:reconnect',
         ticketId
     })
+});
+
+export const subscribeRoomDashboardRealtime = ({ roomId, onInvalidate, onConnectionChange }) => createDebouncedSubscription({
+    eventNames: [...WORKFLOW_EVENTS, ...ASSIGNMENT_EVENTS],
+    matches: payload => workflowMatchesRoom(payload, roomId),
+    onInvalidate, onConnectionChange
 });
 
 export const subscribeAccessRequestRealtime = ({
@@ -611,6 +651,7 @@ export const subscribeItziRealtime = ({ roomId, environmentId, onInvalidate, onC
     if (typeof window !== 'undefined') window.addEventListener('tamar:itzi-invalidated', local);
     const unsubscribe = createDebouncedSubscription({
         eventNames: ['itzi:changed', 'permissions:updated', 'user-management:updated', 'settings:updated'],
+        pollWhenDisconnected: true,
         matches, onInvalidate, onConnectionChange,
         onDispose: () => {
             disposed = true;

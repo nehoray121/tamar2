@@ -8,6 +8,7 @@ import { createAuthenticatedHttpClient } from '../../tickets/boards/api/authenti
 import { getCreationEmailDraft, resolveCreationEmail, updateCreationEmailDraft } from '../services/userEmailDefaults.js';
 import { personalNumberHint, validateUserCreation } from '../services/userCreationValidation.js';
 import { ROLE_KEYS } from '../constants/userRoles.js';
+import { formatCalendarDate, israelToday } from '../../superAdmin/services/metricPresentation.js';
 
 // Run the production hook/component with deterministic effects and deferred
 // transports. This intentionally delivers old responses even after abort.
@@ -32,7 +33,30 @@ async function sourceModule(relative, exports, injected) {
     const transformed = await transform(source, { loader: 'jsx', format: 'cjs' });
     return new Function(...Object.keys(injected), `${transformed.code}\nreturn { ${exports.join(',')} };`)(...Object.values(injected));
 }
-const record = (overrides = {}) => ({ id: 'u1', name: 'שם מקורי', email: 'old@example.test', version: 1, memberships: [], primaryRole: '', ...overrides });
+const record = (overrides = {}) => ({ id: 'u1', name: 'שם מקורי', email: 'old@example.test', version: 1, memberships: [], primaryRole: '', permissions: { canEditUserProfile: true }, ...overrides });
+
+test('permission hierarchy displays scope labels from IDs and preserves slashes in entity names', async () => {
+    const { PermissionHierarchy } = await sourceModule('../../../pages/UserManagementPage/UserManagementPage.jsx',
+        ['PermissionHierarchy'], { React, ROLE_KEYS, roleLabels: {} });
+    const options = {
+        systems: [{ id: 'sys', name: 'מערכת א' }],
+        environments: [{ id: 'env', name: 'תמר' }],
+        subEnvironments: [{ id: 'sub', environmentId: 'env', name: 'ראשית' }],
+        rooms: [{ id: 'room', subEnvironmentId: 'sub', environmentId: 'env', name: 'חדר / Service Desk' }]
+    };
+    const fields = (scope) => PermissionHierarchy({ scope: { scopeLabel: 'legacy / department', ...scope }, options })
+        .props.children.flat(Infinity).map(({ props }) => props.children.map((child) => child.props.children[0]));
+    assert.deepEqual(fields({ scopeType: 'SYSTEM', scopeId: 'sys' }), [['מערכת', 'מערכת א']]);
+    assert.deepEqual(fields({ scopeType: 'ENVIRONMENT', scopeId: 'env', systemId: 'sys' }), [['סביבה', 'תמר']]);
+    assert.deepEqual(fields({ scopeType: 'SUB_ENVIRONMENT', scopeId: 'sub' }), [['סביבה', 'תמר'], ['תת־סביבה', 'ראשית']]);
+    assert.deepEqual(fields({ scopeType: 'ROOM', scopeId: 'room' }), [['סביבה', 'תמר'], ['תת־סביבה', 'ראשית'], ['חדר', 'חדר / Service Desk']]);
+    options.rooms[0].name = ' ';
+    assert.deepEqual(fields({ scopeType: 'ROOM', scopeId: 'room', environmentId: 'deleted-env' }),
+        [['סביבה', 'שם לא זמין'], ['תת־סביבה', 'ראשית'], ['חדר', 'שם לא זמין']]);
+    assert.deepEqual(fields({ scopeType: 'ROOM', scopeId: '0123456789abcdef01234567', subEnvironmentId: 'sub' }),
+        [['סביבה', 'תמר'], ['תת־סביבה', 'ראשית'], ['חדר', 'שם לא זמין']]);
+    assert.deepEqual(fields({ scopeType: 'UNRECOGNIZED' }), [['תחום ארגוני', 'שם לא זמין']]);
+});
 
 async function creationHarness() {
     const h = harness(), loads = new Map(), created = [];
@@ -45,6 +69,7 @@ async function creationHarness() {
         identity: { personalNumberPattern: '^[0-9]{9}$' } };
     const { CreateUserForm } = await sourceModule('../../../pages/UserManagementPage/UserManagementPage.jsx', ['CreateUserForm'], {
         React, ...h.hooks, ROLE_KEYS, roleLabels: {}, useUserCreationEmail, personalNumberHint, validateUserCreation,
+        PersonalNumberSearchInput: 'PersonalNumberSearchInput', CustomerContactLookup: 'CustomerContactLookup',
         USER_EMAIL_DOMAINS: [{ value: 'IAF.idf.il' }, { value: 'army.idf.il' }],
         useUserManagementCapabilities: () => ({ allowedRoles: [{ id: 'ROOM_USER' }], canCreateUsers: true }),
         organizationHierarchyApi: { getEmailSettings({ environmentId }) { const pending = deferred(); loads.set(environmentId, pending); return pending.promise; } }
@@ -54,28 +79,22 @@ async function creationHarness() {
     return { h, loads, created, email: () => elements(h.value).find((el) => el.type === 'input' && el.props.type === 'email') };
 }
 
-test('user creation preserves an explicitly cleared manual email in the actual submitted payload', async () => {
+test('user creation submits identity and authorized scope without a manual email field', async () => {
     const form = await creationHarness();
-    form.loads.get('A').resolve({ data: { defaultEmailDomain: 'IAF.idf.il' } }); await form.h.flush();
-    assert.equal(form.email().props.value, '001234567@IAF.idf.il');
-    elements(form.h.value).find((el) => el.type === 'input' && !el.props.type).props.onChange({ target: { value: 'Synthetic User' } });
-    form.email().props.onChange({ target: { value: '' } }); await form.h.flush();
-    await form.h.value.props.onSubmit({ preventDefault() {} });
-    assert.equal(form.created.length, 1);assert.equal(form.created[0].email, '');
-    assert.equal(form.created[0].personalNumber, '001234567');form.h.unmount();
+    assert.equal(form.loads.size, 0); assert.equal(form.email(), undefined);
+    elements(form.h.value).find(el => el.type === 'input').props.onChange({ target: { value: 'Synthetic User' } });
+    await form.h.flush(); await form.h.value.props.onSubmit({ preventDefault() {} });
+    assert.equal(form.created.length, 1); assert.equal(Object.hasOwn(form.created[0], 'email'), false);
+    assert.equal(form.created[0].personalNumber, '001234567'); form.h.unmount();
 });
 
-test('user creation cannot submit a new environment using the previous ready settings snapshot', async () => {
+test('user creation uses the newly selected scope without depending on retired email settings', async () => {
     const form = await creationHarness();
-    form.loads.get('A').resolve({ data: { defaultEmailDomain: 'IAF.idf.il' } }); await form.h.flush();
-    elements(form.h.value).find((el) => el.type === 'input' && !el.props.type).props.onChange({ target: { value: 'Synthetic User' } });await form.h.flush();
-    elements(form.h.value).find((el) => el.props?.organizationOptions).props.setScope({ environmentId: 'B', subEnvironmentId: 'sub-B', roomId: 'room-B' });
-    form.h.render(); // Capture handlers before effects' state updates are flushed.
-    await form.h.value.props.onSubmit({ preventDefault() {} });assert.equal(form.created.length, 0);
-    await form.h.flush();form.loads.get('B').resolve({ data: { defaultEmailDomain: 'army.idf.il' } });await form.h.flush();
-    assert.equal(form.email().props.value, '001234567@army.idf.il');
-    await form.h.value.props.onSubmit({ preventDefault() {} });
-    assert.equal(form.created.length, 1);assert.equal(form.created[0].scope.environmentId, 'B');assert.equal(form.created[0].email, '001234567@army.idf.il');form.h.unmount();
+    elements(form.h.value).find(el => el.type === 'input').props.onChange({ target: { value: 'Synthetic User' } });
+    elements(form.h.value).find(el => el.props?.organizationOptions).props.setScope({ environmentId: 'B', subEnvironmentId: 'sub-B', roomId: 'room-B' });
+    await form.h.flush(); await form.h.value.props.onSubmit({ preventDefault() {} });
+    assert.equal(form.created.length, 1); assert.equal(form.created[0].scope.environmentId, 'B');
+    assert.equal(Object.hasOwn(form.created[0], 'email'), false); assert.equal(form.loads.size, 0); form.h.unmount();
 });
 
 test('environment email settings ignore stale load/save responses after changing environment', async () => {
@@ -97,7 +116,7 @@ test('environment email settings ignore stale load/save responses after changing
     const saving = h.value.props.onSubmit({ preventDefault() {} });
     await h.value.props.onSubmit({ preventDefault() {} });
     await h.flush();
-    assert.deepEqual(calls, [{ environmentId: 'B', defaultEmailDomain: 'army.idf.il', version: 3 }]);
+    assert.deepEqual(calls, [{ environmentId: 'B', defaultEmailDomain: 'army.idf.il', version: 3, fromAddress: null, replyTo: null }]);
     environmentId = 'C'; h.render(); await h.flush();
     loads.get('C').resolve({ data: { defaultEmailDomain: 'IAF.idf.il', version: 0, canUpdate: true } }); await h.flush();
     save.resolve({ data: { defaultEmailDomain: 'army.idf.il', version: 4, canUpdate: true } }); await saving; await h.flush();
@@ -110,11 +129,28 @@ async function detailHarness(apiOverrides = {}) {
     const api = { options: { permissions: {} }, ...apiOverrides };
     const { UserDetailPanel } = await sourceModule('../../../pages/UserManagementPage/UserManagementPage.jsx', ['UserDetailPanel'], {
         React, ...h.hooks, Icon: 'Icon', DeleteUserDialog: 'DeleteUserDialog', roleLabels: {}, ROLE_KEYS: {},
+        useAppDialog: () => async () => true,
+        useLocalFormDraft: () => ({ write: () => true, clear() {}, token() {}, blocked: false }), DraftRecoveryNotice: 'DraftRecoveryNotice',
         notifySuccess() {}, registerSettingsNavigationGuard: () => () => {}, window: { addEventListener() {}, removeEventListener() {} }
     });
     h.render(() => UserDetailPanel({ user, api, roleOptions: [] })); await h.flush();
     return { h, api, setUser: async next => { user = next; h.render(); await h.flush(); }, input: i => elements(h.value).filter(el => el.type === 'input')[i] };
 }
+
+test('profile controls wait for target permission and stay locked for an unrelated elevated grant', async () => {
+    const calls = [];
+    const panel = await detailHarness({ options: { permissions: { canEditUserProfile: true } }, updateUserProfile: (...args) => calls.push(args) });
+    for (const permissions of [undefined, { canEditUserProfile: false }]) {
+        await panel.setUser(record({ permissions }));
+        assert.equal(panel.input(0).props.disabled, true);
+        assert.equal(button(panel.h.value, 'שמור פרטי משתמש').props.disabled, true);
+        button(panel.h.value, 'שמור פרטי משתמש').props.onClick(); await panel.h.flush();
+        assert.equal(calls.length, 0);
+    }
+    await panel.setUser(record({ permissions: { canEditUserProfile: true } }));
+    assert.equal(panel.input(0).props.disabled, false);
+    panel.h.unmount();
+});
 
 test('UL-F03 dirty inputs and captured version survive a background server refresh', async () => {
     let submission;
@@ -155,22 +191,21 @@ test('UL-F03 saves one snapshot, retains edits during the request, retries again
     assert.deepEqual(calls[1][1], { displayName: 'עריכה נוספת' });
 });
 
-test('UL-F03 failure keeps draft/precondition; explicit discard and genuine selection change reset them', async () => {
+test('UL-F03 failure keeps the editable name and precondition; discard and genuine selection change reset them', async () => {
     const calls = [];
     const panel = await detailHarness({ updateUserProfile: async (...args) => { calls.push(args); throw new Error('offline'); }, refreshUser: async () => record({ name: 'גרסה חדשה', version: 3 }) });
-    panel.input(1).props.onChange({ target: { value: '' } }); await panel.h.flush();
+    panel.input(0).props.onChange({ target: { value: 'טיוטה מקומית' } }); await panel.h.flush();
     button(panel.h.value, 'שמור פרטי משתמש').props.onClick(); await panel.h.flush();
     await panel.setUser(record({ name: 'שרת אחר', version: 2 }));
     button(panel.h.value, 'שמור פרטי משתמש').props.onClick(); await panel.h.flush();
-    assert.deepEqual(calls.map(call => [call[1], call[2]]), [[{ email: '' }, 1], [{ email: '' }, 1]]);
-    assert.equal(panel.input(1).props.value, '');
+    assert.deepEqual(calls.map(call => [call[1], call[2]]), [[{ displayName: 'טיוטה מקומית' }, 1], [{ displayName: 'טיוטה מקומית' }, 1]]);
+    assert.equal(panel.input(0).props.value, 'טיוטה מקומית');
     button(panel.h.value, 'בטל שינויים ורענן פרטים').props.onClick(); await panel.h.flush();
     assert.equal(panel.input(0).props.value, 'גרסה חדשה');
-    assert.equal(panel.input(1).props.value, 'old@example.test');
     panel.input(0).props.onChange({ target: { value: 'עוד טיוטה' } }); await panel.h.flush();
     await panel.setUser(record({ id: 'u2', name: 'משתמש שני', email: '', version: 8 }));
     assert.equal(panel.input(0).props.value, 'משתמש שני');
-    assert.equal(panel.input(1).props.value, '');
+    assert.equal(elements(panel.h.value).filter(el => el.type === 'input' && el.props.type === 'email').length, 0);
 });
 
 async function managementHarness(serviceOverrides = {}, config = {}) {
@@ -290,15 +325,15 @@ test('UL-F02 Control Center sends Hebrew and personal-number searches plus role/
     const { UsersPermissionsTab } = await sourceModule('../../superAdmin/components/UsersPermissionsTab.jsx', ['UsersPermissionsTab'], {
         React, ...h.hooks, normalizePersonalNumberSearch,
         useUserManagement: config => { configs.push(config); return api; }, useUserManagementCapabilities: () => ({ allowedRoles: [], canCreateUsers: false }),
-        PersonalNumberSearchInput: 'Search', CompactTable: 'Table', Drawer: 'Drawer', KpiStrip: 'Kpis', StatusBadge: 'Badge', SuperAdminCard: 'Card', CreateUserPanel: 'Create', UserDetailPanel: 'Detail', runSettingsGuardedTransition: action => action(),
+        AdminDate: 'Date', CompactTable: 'Table', Drawer: 'Drawer', KpiStrip: 'Kpis', StatusBadge: 'Badge', SuperAdminCard: 'Card', CreateUserPanel: 'Create', PermissionHierarchy: 'Hierarchy', UserDetailPanel: 'Detail', runSettingsGuardedTransition: action => action(),
         window: { setTimeout: fn => { timers.set(++timerId, fn); return timerId; }, clearTimeout: id => timers.delete(id) }
     });
-    const searchInput = () => elements(h.value).find(el => el.type === 'Search');
+    const searchInput = () => elements(h.value).find(el => el.type === 'input' && el.props.placeholder === 'חיפוש משתמש...');
     h.render(() => UsersPermissionsTab({ data: { users: { kpis: [] } }, scope: { environmentId: 'env-a', subEnvironmentId: 'sub-a', roomId: 'room-a' } })); await h.flush();
-    searchInput().props.onValueChange('תמר'); await h.flush(); timers.forEach(fn => fn()); timers.clear();
+    searchInput().props.onChange({ target: { value: 'תמר' } }); await h.flush(); timers.forEach(fn => fn()); timers.clear();
     assert.equal(searches.at(-1), 'תמר');
-    searchInput().props.onValueChange('א00123'); await h.flush(); timers.forEach(fn => fn()); timers.clear();
-    assert.equal(searches.at(-1), 't00123');
+    searchInput().props.onChange({ target: { value: 'א00123' } }); await h.flush(); timers.forEach(fn => fn()); timers.clear();
+    assert.equal(searches.at(-1), 'א00123');
     const selects = elements(h.value).filter(el => el.type === 'select');
     selects[0].props.onChange({ target: { value: 'ROOM_USER' } });
     selects[1].props.onChange({ target: { value: 'inactive' } }); await h.flush();
@@ -329,8 +364,8 @@ test('Control Center late analytics response cannot overwrite a newer organizati
     const h = harness(), requests = []; let scope = { environmentId: 'A' };
     const selections = []; let allowTransition = false;
     const { SuperAdminPage } = await sourceModule('../../../pages/SuperAdminPage/SuperAdminPage.jsx', ['SuperAdminPage'], {
-        React, ...h.hooks,
-        useSuperAdminScope: () => ({ activeTab: 'users', scope, setScope: value => selections.push(value), setActiveTab: tab => selections.push(tab), resetScope: () => selections.push('reset') }),
+        React, ...h.hooks, formatCalendarDate, israelToday,
+        useSuperAdminScope: () => ({ activeTab: 'users', scope, setScope: value => selections.push(value), setActiveTab: tab => selections.push(tab) }),
         runSettingsGuardedTransition: action => allowTransition ? action() : false,
         superAdminService: { getScopeOptions: () => ({}), getAnalytics: selected => { const pending = deferred(); requests.push({ ...pending, scope: selected }); return pending.promise; } },
         subscribeSystemRealtime: () => () => {}, SuperAdminHeader: 'Header', SuperAdminTabs: 'Tabs', OrganizationalScopeSelector: 'Scope',
@@ -339,10 +374,10 @@ test('Control Center late analytics response cannot overwrite a newer organizati
     h.render(() => SuperAdminPage()); requests[0].resolve({ scopeLabel: 'A', organization: {} }); await h.flush();
     const selector = elements(h.value).find(el => el.type === 'Scope');
     const tabs = elements(h.value).find(el => el.type === 'Tabs');
-    selector.props.setScope({ environmentId: 'B' }); selector.props.resetScope(); tabs.props.onTabChange('organization');
+    selector.props.setScope({ environmentId: 'B' }); tabs.props.onTabChange('organization');
     assert.deepEqual(selections, [], 'explicit scope changes respect the existing dirty/pending profile guard');
-    allowTransition = true; selector.props.setScope({ environmentId: 'B' }); selector.props.resetScope(); tabs.props.onTabChange('organization');
-    assert.deepEqual(selections, [{ environmentId: 'B' }, 'reset', 'organization']);
+    allowTransition = true; selector.props.setScope({ environmentId: 'B' }); tabs.props.onTabChange('organization');
+    assert.deepEqual(selections, [{ environmentId: 'B' }, 'organization']);
     scope = { environmentId: 'B' }; h.render(); const stale = requests.at(-1);
     assert.equal(elements(h.value).some(el => el.type === 'Users'), false, 'old scope KPIs and drawer are not rendered under the new selection');
     assert.equal(elements(h.value).find(el => el.type === 'Header').props.scopeLabel, 'טוען את הטווח שנבחר…');

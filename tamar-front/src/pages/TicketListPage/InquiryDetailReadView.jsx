@@ -13,6 +13,8 @@ export const InquiryDetailHeading = ({ section, sectionIndex }) => (
 
 export const InquiryDetailCard = ({ field, value }) => {
     const long = field.type === 'longtext' || field.id === 'description';
+    const date = field.type === 'datetime' && value ? new Date(value) : null;
+    const text = detailDisplayValue(field, value);
     return (
         <div data-inquiry-field-content={field.id} data-testid="ticket-detail-card" className={`tamar-ticket-detail-card${long ? ' tamar-ticket-detail-card--long' : ''}`}>
             <span className="tamar-ticket-detail-icon" aria-hidden="true">
@@ -20,7 +22,9 @@ export const InquiryDetailCard = ({ field, value }) => {
             </span>
             <dl className="tamar-ticket-detail-copy">
                 <dt dir="auto">{field.name}</dt>
-                <dd dir={field.id === 'customerEmail' ? 'ltr' : 'auto'}>{detailDisplayValue(field, value)}</dd>
+                <dd dir={field.id === 'customerEmail' ? 'ltr' : 'auto'} data-testid={field.id === 'closedBy' && field.isDefault ? 'ticket-closure-actor' : undefined}>
+                    {date && Number.isFinite(date.getTime()) ? <time dateTime={date.toISOString()}>{text}</time> : text}
+                </dd>
             </dl>
         </div>
     );

@@ -528,6 +528,7 @@ export const resolveDashboardListTarget = (item) => {
         requestId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         createdAt: Date.now(),
         search,
+        ticketId: item?.ticketId || item?.ticket?.id || (/^[a-f0-9]{24}$/i.test(item?.id || '') ? item.id : undefined),
         viewId: destination.viewId,
         viewType: destination.viewType,
         toggleState: destination.viewType === 'external'

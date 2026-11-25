@@ -14,7 +14,7 @@ class IdentityClaimsMapper {
         this.personalNumberService = personalNumberService;
     }
 
-    mapVerifiedClaims(claims) {
+    mapVerifiedClaims(claims, token) {
         // Provider subject identifiers are opaque and case sensitive. Do not
         // coerce or Unicode-normalize distinct identities into one binding.
         const subject = readClaim(claims, this.config.subjectClaim);
@@ -34,6 +34,8 @@ class IdentityClaimsMapper {
         const expiresAt = Number(claims.exp);
         const sessionStartedAt = this.config.runtimeMode === 'local-personal-number' && Number.isFinite(claims.auth_time)
             ? new Date(claims.auth_time * 1000) : undefined;
+        if (sessionStartedAt && !Number.isFinite(sessionStartedAt.getTime())) throw identityError('IDENTITY_CLAIMS_INVALID', 'Invalid session start', 401);
+        const sessionId = this.config.runtimeMode === 'local-personal-number' && typeof claims.sid === 'string' && /^[a-f0-9]{64}$/.test(claims.sid) ? claims.sid : undefined;
         return Object.freeze({
             issuer: String(claims.iss),
             provider: this.config.providerKey,
@@ -43,6 +45,7 @@ class IdentityClaimsMapper {
             email,
             tokenIssuedAt: Number.isFinite(issuedAt) ? new Date(issuedAt * 1000) : undefined,
             sessionStartedAt,
+            ...(token ? { sessionRevocationKey: require('./AccessSessionRevocation.js').accessSessionKey({ provider: this.config.providerKey, subject, sessionStartedAt, sessionId }, token) } : {}),
             tokenExpiresAt: Number.isFinite(expiresAt) ? new Date(expiresAt * 1000) : undefined
         });
     }

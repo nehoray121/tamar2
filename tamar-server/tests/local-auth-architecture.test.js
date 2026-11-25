@@ -56,12 +56,14 @@ test('seed targets the approved topology and has no database reset path', () => 
 
 test('requested seven-digit SUPER_ADMIN seed remains unique, stored as a canonical string and idempotent by active membership key', () => {
     const fixtures = read('scripts/local-auth/fixtures.js');
-    const identity = read('scripts/local-auth/identity.js');
+    const { normalizeDevelopmentPersonalNumber } = require('../scripts/local-auth/identity.js');
     const seed = read('scripts/local-auth/seed.js');
     const userModel = read('src/modules/users/models/User.js');
     const membershipModel = read('src/modules/memberships/models/OrganizationMembership.js');
     assert.equal((fixtures.match(/1234567/g) || []).length, 1);
-    assert.match(identity, /\[0-9\]\{7\}/);
+    assert.equal(normalizeDevelopmentPersonalNumber('1234567'), '1234567');
+    assert.equal(normalizeDevelopmentPersonalNumber('0012345'), '0012345');
+    assert.equal(normalizeDevelopmentPersonalNumber('A1b2'), 'A1b2');
     assert.match(seed, /PersonalNumberService/);
     assert.match(seed, /personalNumbers\.normalize\(identity\.personalNumber\)/);
     assert.match(seed, /findOneAndUpdate/);

@@ -135,6 +135,7 @@ class OperationsAccessService {
         if (context?.kind !== 'SUPPORT' || targetType(type) !== 'intake') v.fail(403, 'SUPPORT_REPORT_FORBIDDEN', 'Support may only access its own intake issue report');
         const client = await Client.findOne({ _id: context.client?._id, active: true, scopes: 'intake:reports' }).session(session || null).lean();
         if (!client || client.version !== context.client.version) v.fail(403, 'ITZI_CLIENT_ACCESS_CHANGED', 'Integration permission changed');
+        require('../credentialExpiry.js').assertCredentialNotExpired(client);
         const locator = await Directory.findOne({ intakeRequestId: v.objectId(id(targetId)), integrationClientId: client._id }).session(session || null).lean();
         if (!locator) v.fail(404, 'OPERATIONS_RESOURCE_NOT_FOUND', 'The intake was not found');
         const permitted = client.environmentIds.map(id);
@@ -198,6 +199,7 @@ class OperationsAccessService {
         const scopes = scope === 'professional:inquiries:close' ? { $all: ['professional:inquiries', scope] } : scope;
         const client = await Client.findOne({ _id: context.client._id, active: true, scopes }).session(session || null).lean();
         if (!client || (context.personToken && client.version !== context.client.version)) v.fail(403, 'ITZI_CLIENT_ACCESS_CHANGED', 'Integration permission changed');
+        require('../credentialExpiry.js').assertCredentialNotExpired(client);
         const identity = context.personToken ? await this.verifier.verify(context.personToken, client, { session, professional: true }) : context.professionalIdentity;
         if (identity.authorityFingerprint !== ExternalUserIdentityVerifier.authorityFingerprint(this.itzi.config.identity)) v.fail(403, 'ITZI_IDENTITY_REVOKED', 'The professional identity authority changed');
         if (identity.key !== context.professionalIdentity.key) v.fail(403, 'ITZI_IDENTITY_REVOKED', 'The professional identity changed');

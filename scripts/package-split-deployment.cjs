@@ -13,14 +13,15 @@ const copy = (source, destination) => {
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.cpSync(source, destination, { recursive: true, filter: file => !file.split(path.sep).includes('__tests__') });
 };
-for (const item of ['src', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js', 'postcss.config.js', 'tailwind.config.js', 'scripts/build-production.mjs']) {
+for (const item of ['src', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js', 'postcss.config.js', 'tailwind.config.js',
+    'scripts/build-production.mjs', 'scripts/build-provenance.mjs']) {
     copy(path.join(root, 'tamar-front', item), path.join(frontend, item));
 }
 copy(path.join(root, 'deploy/frontend'), path.join(frontend, 'deploy/frontend'));
 if (fs.existsSync(path.join(root, 'tamar-front/public'))) copy(path.join(root, 'tamar-front/public'), path.join(frontend, 'public'));
 // Runtime source imports these two pure helper modules, including identity
 // revocation paths. Do not bundle the local issuer, seed or reset entrypoints.
-for (const item of ['src', 'package.json', 'package-lock.json', '.npmrc', '.env.production.example', '.env.customer-email.example',
+for (const item of ['src', 'package.json', 'package-lock.json', '.npmrc',
     'scripts/sla-worker.js', 'scripts/check-deployment.js', 'scripts/local-auth/identity.js', 'scripts/local-auth/persistentSessions.js',
     'scripts/migrate-itzi-v2.js', 'scripts/migrate-environment-ou.js', 'scripts/upgrade-itzi-field-visibility.js',
     'scripts/itzi-client-admin.js', 'scripts/fake-itzi-client.js']) {
@@ -37,9 +38,13 @@ for (const name of ['itzi-configuration.md', 'itzi-openapi.json', 'itzi-example-
 }
 for (const target of [frontend, backend]) {
     copy(path.join(root, 'docs/production-deployment.md'), path.join(target, 'DEPLOYMENT.md'));
-    fs.writeFileSync(path.join(target, 'RELEASE-STATUS.txt'), 'REVIEW PACKAGE - NOT APPROVED FOR PRODUCTION. Final URLs, approved isolated MongoDB integration, real proxy/TLS/SSO acceptance and organizational security approval are outstanding. Node.js 20 is EOL. Dependency audit status must be obtained from a fresh installation of these exact lockfiles and the matching release evidence; packaging does not run or certify an audit. No runtime or secrets are bundled.\n');
+    copy(path.join(root, 'ENV-GUIDE.md'), path.join(target, 'ENV-GUIDE.md'));
+    for (const document of ['sharepoint-sso-frontend.md', 'sharepoint-sso-backend.md']) {
+        copy(path.join(root, 'docs', document), path.join(target, document));
+    }
+    fs.writeFileSync(path.join(target, 'RELEASE-STATUS.txt'), 'REVIEW PACKAGE - NOT APPROVED FOR PRODUCTION. Final URLs, approved isolated MongoDB integration and real SharePoint/proxy/TLS acceptance remain outstanding. SharePoint personal-number mode accepts a client assertion: it does not prove caller identity or prevent selecting another account. Logout does not revoke future personal-number requests. Node.js 20 is EOL. Dependency audit status must be obtained from a fresh installation of these exact lockfiles and the matching release evidence; packaging does not run or certify an audit. No runtime or secrets are bundled.\n');
 }
-fs.writeFileSync(path.join(frontend, 'BUILD-REQUIRED.txt'), 'Production URLs are not supplied. Configure .env.production and run node scripts/build-production.mjs on the modern frontend host. This source package contains no deployment-ready dist.\n');
+fs.writeFileSync(path.join(frontend, 'BUILD-REQUIRED.txt'), 'Production URLs are not supplied. Configure .env and run npm run build on the modern frontend host. This source package contains no deployment-ready dist.\n');
 const files = [];
 const walk = directory => {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {

@@ -2,54 +2,37 @@ import {firstTypedFieldError} from '../../features/inquiries/domain/typedFieldVa
 import { OperationsActivityProvider, OperationsActivityIndicator } from '../../features/itzi/operations/OperationsActivity.jsx';
 import { useOperationsReports } from '../../features/itzi/operations/OperationsReports.jsx';
 import { InquiryRequestContext } from '../../features/itzi/components/ItziRequestContext.jsx';
-import { customerEmailError, normalizeCustomerEmail, CUSTOMER_EMAIL_MISSING } from '../../features/inquiries/domain/customerEmail.js';
 import CustomerNotifications from '../../features/tickets/notifications/CustomerNotifications.jsx';
+import { TicketActors } from '../../features/tickets/components/TicketActors.jsx';
+import TicketActionHistory from '../../features/tickets/components/TicketActionHistory.jsx';
 import { historyLoadError } from '../../features/inquiries/domain/inquiryWorkflow.js';
 import SlaDetails from '../../features/sla/SlaDetails.jsx';
-import TicketClosureSummary from '../../features/tickets/components/TicketClosureSummary.jsx';
 import { useSlaRefresh } from '../../features/sla/useSlaRefresh.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { priorityLabels } from '../../features/tickets/domain/ticketListAdapter.js';
 import { createPortal } from 'react-dom';
 import { InquiryDetailCard, InquiryDetailHeading } from './InquiryDetailReadView.jsx';
+import { inquiryReadPresentation } from './inquiryDetailPresentation.js';
 import './ticketView.v1.css';
 import Icon from '../../components/common/Icon.jsx';
 import useDialogFocus from '../../components/common/useDialogFocus.js';
-import { InquiryUrgencyBadge, LightBlueIcon } from '../../features/tickets/components/InquiryListRow.jsx';
+import { useTransferResolution } from '../../features/tickets/hooks/useTransferResolution.js';
+import { InquiryUrgencyBadge } from '../../features/tickets/components/InquiryListRow.jsx';
 import { getTicketCapabilities, getTicketModalTabs } from '../../features/tickets/config/ticketCapabilities.js';
-import { mapTicketToDestinationFields } from '../../features/tickets/utils/mapTicketToDestinationFields.js';
+import SendInquiryView from '../../features/tickets/components/SendInquiryView.jsx';
 import TicketChatDrawer from '../../features/tickets/chat/components/TicketChatDrawer.jsx';
+import PersonalAssignmentDrawer from '../../features/tickets/components/PersonalAssignmentDrawer.jsx';
 import { useSessionStore } from '../../store/session.store.js';
 import { ticketsApi } from '../../features/tickets/api/ticketsApi.js';
 import { subscribeBoardRealtime } from '../../features/tickets/boards/realtime/boardSocket.js';
 import { useRoomSettings } from '../../features/settings/hooks/useRoomSettings.js';
 import { inquiryDetailLayout } from '../../features/inquiries/layout/inquiryDetailLayout.js';
 import InquiryFormCanvas from '../../features/inquiries/layout/InquiryFormCanvas.jsx';
+import { historicalValueLabel, ticketDetailLayout } from '../../features/inquiries/domain/historicalFields.js';
+import { availableFieldOptions } from '../../features/inquiries/domain/fieldDependencies.js';
+import { ticketDraftKey, readTicketDraft, writeTicketDraft } from '../../features/tickets/domain/ticketEditDraft.js';
 
-const destinationFieldDefinitions = [
-    { key: 'urgency', type: 'select', sourceKey: 'priority' },
-    { key: 'contactPhone', type: 'text', aliases: ['phone'] },
-    { key: 'customerId', type: 'text', aliases: ['customerId'] },
-    { key: 'description', type: 'textarea', aliases: ['description'] }
-];
-
-const InfoCard = ({ icon, label, value, editing = false, onChange }) => (
-    <div className="inquiry-panel flex min-h-[68px] items-center gap-3 rounded-xl p-3 shadow-[0_2px_8px_rgba(30,64,175,0.05)]">
-        <LightBlueIcon>
-            <Icon name={icon} className="h-3.5 w-3.5" />
-        </LightBlueIcon>
-        <div className="min-w-0 flex-1">
-            <div className="mb-1 text-[11px] font-bold inquiry-muted-text">{label}</div>
-            {editing ? (
-                <input value={value || ''} onChange={(event) => onChange?.(event.target.value)} className="inquiry-input-surface h-8 w-full rounded-lg px-2 text-[12px] font-black outline-none focus:border-blue-500" />
-            ) : (
-                <div className="truncate text-[13px] font-black inquiry-primary-text">{value || '-'}</div>
-            )}
-        </div>
-    </div>
-);
-
-const ModalActionButton = ({ children, icon, onClick, tone = 'default' }) => {
+const ModalActionButton = ({ children, icon, onClick, tone = 'default', disabled, learningAnchor }) => {
     const tones = {
         default: 'inquiry-control inquiry-secondary-text',
         primary: 'border-blue-600 bg-blue-600 text-white hover:bg-blue-700',
@@ -58,7 +41,7 @@ const ModalActionButton = ({ children, icon, onClick, tone = 'default' }) => {
     };
 
     return (
-        <button type="button" onClick={onClick} className={`inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3 text-[12px] font-black shadow-sm transition ${tones[tone]}`}>
+        <button type="button" data-learning-anchor={learningAnchor} onClick={onClick} disabled={disabled} className={`inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3 text-[12px] font-black shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${tones[tone]}`}>
             {icon && (
                 <span className={`flex h-5 w-5 items-center justify-center rounded-md ${tone === 'primary' ? 'bg-white/15' : 'inquiry-icon-chip'}`}>
                     <Icon name={icon} className="h-3.5 w-3.5" />
@@ -69,107 +52,18 @@ const ModalActionButton = ({ children, icon, onClick, tone = 'default' }) => {
     );
 };
 
-const SendInquiryView = ({ ticket, onTransferred, onPendingChange }) => {
-    const mappedFields = mapTicketToDestinationFields(ticket, destinationFieldDefinitions);
-    const [targets, setTargets] = useState([]);
-    const [destinationRoomId, setDestinationRoomId] = useState('');
-    const [reason, setReason] = useState('');
-    const [status, setStatus] = useState('loading');
-    const [error, setError] = useState('');
-    const currentView = useRef(true);
-
-    useEffect(() => {
-        currentView.current = true;
-        return () => { currentView.current = false; };
-    }, []);
-
-    useEffect(() => {
-        const controller = new AbortController();
-        setStatus('loading');
-        ticketsApi.getTransferTargets(ticket.ticketId, { page: 1, limit: 100 }, { signal: controller.signal })
-            .then((response) => {
-                if (controller.signal.aborted || !currentView.current) return;
-                const items = response.data?.items || [];
-                setTargets(items);
-                setDestinationRoomId(items[0]?.id || '');
-                setStatus('ready');
-            })
-            .catch((loadError) => {
-                if (controller.signal.aborted || !currentView.current || loadError?.name === 'AbortError') return;
-                setError(loadError?.message || 'לא ניתן לטעון חדרי יעד.');
-                setStatus('error');
-            });
-        return () => controller.abort();
-    }, [ticket.ticketId]);
-
-    const submitTransfer = async () => {
-        if (status === 'saving') return;
-        if (!destinationRoomId || reason.trim().length < 3) {
-            setError('יש לבחור חדר יעד ולהזין סיבת העברה באורך של שלושה תווים לפחות.');
-            return;
-        }
-        setStatus('saving');
-        onPendingChange?.(true);
-        setError('');
-        try {
-            const response = await ticketsApi.initiateTransfer(ticket.ticketId, {
-                destinationRoomId,
-                reason: reason.trim()
-            }, ticket.ticketVersion);
-            if (currentView.current) onTransferred?.(response.data);
-        } catch (transferError) {
-            if (!currentView.current) return;
-            setError(transferError?.message || 'לא ניתן להעביר את הפנייה.');
-            setStatus('error');
-        } finally {
-            onPendingChange?.(false);
-        }
-    };
-
-    return (
-        <div className="space-y-4">
-            <div className="inquiry-panel grid gap-3 rounded-xl p-4 shadow-sm md:grid-cols-2">
-                <label className="text-[12px] font-black inquiry-secondary-text">
-                    חדר יעד *
-                    <select value={destinationRoomId} onChange={(event) => setDestinationRoomId(event.target.value)} disabled={status === 'loading'} className="inquiry-input-surface mt-1 h-9 w-full rounded-lg px-3 text-[12px] font-bold outline-none">
-                        {!targets.length && <option value="">אין חדרי יעד זמינים</option>}
-                        {targets.map((target) => <option key={target.id} value={target.id}>{target.environment.name} / {target.subEnvironment.name} / {target.name}</option>)}
-                    </select>
-                </label>
-                <label className="text-[12px] font-black inquiry-secondary-text">
-                    סיבת העברה *
-                    <input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={5000} className="inquiry-input-surface mt-1 h-9 w-full rounded-lg px-3 text-[12px] font-bold outline-none" placeholder="הסיבה להעברת הפנייה" />
-                </label>
-            </div>
-
-            <div className="inquiry-panel grid gap-3 rounded-xl p-4 shadow-sm md:grid-cols-2">
-                <InfoCard icon="target" label="דחיפות" value={mappedFields.urgency.value} />
-                <InfoCard icon="phone" label="טלפון ליצירת קשר" value={mappedFields.contactPhone.value} />
-                <InfoCard icon="search" label="מזהה לקוח" value={mappedFields.customerId.value} />
-                <div className="inquiry-soft-panel col-span-full rounded-xl p-3">
-                    <div className="mb-1 text-[11px] font-bold inquiry-muted-text">תיאור הפנייה המקורית</div>
-                    <p className="text-[12px] font-bold inquiry-primary-text">{mappedFields.description.value || 'לא הוזן תיאור'}</p>
-                </div>
-            </div>
-
-            {error && <div className="rounded-xl border border-red-400/25 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-600 dark:text-red-300">{error}</div>}
-            <div className="flex justify-center border-t border-[var(--color-border)] pt-3">
-                <ModalActionButton icon="send" tone="primary" onClick={submitTransfer}>{status === 'saving' ? 'שולח…' : 'שליחת הפנייה'}</ModalActionButton>
-            </div>
-        </div>
-    );
-};
-
 const canonicalId = (ticket, viewType) => ticket.ticketId || ticket.ticket?.id || (viewType !== 'external' ? ticket.id : null);
 
 const TicketModalContent = ({
+    guidePanel,
     ticket,
     viewType,
     onClose,
     onCloseInquiry,
     onReopenInquiry,
     onTransferred,
-    onUpdated
+    onUpdated,
+    transferResolution: sharedTransferResolution
 }) => {
     const [detail, setDetail] = useState(null);
     const [detailStatus, setDetailStatus] = useState('loading');
@@ -177,23 +71,44 @@ const TicketModalContent = ({
     const [activeTab, setActiveTab] = useState('info');
     const [isEditing, setIsEditing] = useState(false);
     const [isChatOpen, setIsChatOpen] = useState(false);
+    const [isAssignmentOpen, setIsAssignmentOpen] = useState(false);
     const [editDraft, setEditDraft] = useState(null);
     const [editBaseVersion, setEditBaseVersion] = useState(null);
 const [workflowStatus, setWorkflowStatus] = useState('idle');
 const currentUser = useSessionStore((state) => state.currentUser);
+    const selectedRoom = useSessionStore((state) => state.selectedRoom);
     const currentView = useRef(true);
     useEffect(() => {
         currentView.current = true;
         return () => { currentView.current = false; };
     }, []);
 
-    const { settings: layoutSettings } = useRoomSettings();
+    const { settings: layoutSettings, draftReady: layoutReady } = useRoomSettings();
+    const detailHierarchy = useSessionStore(state => state.organizationHierarchy);
     const canonicalTicketId = canonicalId(ticket, viewType);
+    const editStorageKey = ticketDraftKey(currentUser?.id || currentUser?._id, selectedRoom?.id, canonicalTicketId);
+    const draftRestored = useRef(false);
+    useEffect(() => {
+        // Restore only after the current actor is authorized by the server.
+        if (!guidePanel && !draftRestored.current && detailStatus === 'ready' && detail?.capabilities?.canEdit) {
+            draftRestored.current = true;
+            const saved = readTicketDraft(window.sessionStorage, editStorageKey);
+            if (saved) { setEditDraft(saved.draft); setEditBaseVersion(saved.version); setIsEditing(true); }
+        }
+    }, [detailStatus, detail, editStorageKey, guidePanel]);
+    useEffect(() => {
+        if (draftRestored.current && isEditing && editDraft) writeTicketDraft(window.sessionStorage, editStorageKey, editDraft, editBaseVersion);
+    }, [isEditing, editDraft, editBaseVersion, editStorageKey]);
+    const ownTransferResolution = useTransferResolution(canonicalTicketId);
+    const transferResolution = sharedTransferResolution || ownTransferResolution;
+    const rowTransferId = ticket.transferId || ticket.transfer?.id;
+    const activeTransferId = detail?.activeTransferId;
+    const resolvingTransfer = transferResolution.busyIds.has(rowTransferId || activeTransferId);
     const operationsTarget = { type: 'inquiry', id: canonicalTicketId };
     const operationsReports = useOperationsReports(operationsTarget);
     const [requestBindingBusy, setRequestBindingBusy] = useState(false);
     const dialogRef = useRef(null), closeButtonRef = useRef(null);
-    const dismissDisabled = detailStatus === 'saving' || workflowStatus === 'saving' || requestBindingBusy;
+    const dismissDisabled = detailStatus === 'saving' || workflowStatus === 'saving' || resolvingTransfer || requestBindingBusy;
     const dismiss = () => { if (!dismissDisabled) onClose?.(); };
     const handleDialogKeyDown = useDialogFocus({ dialogRef, onClose: dismiss, closeDisabled: dismissDisabled, initialFocusRef: closeButtonRef });
     useSlaRefresh(async () => {
@@ -252,6 +167,8 @@ useEffect(() => {
 ]);
 
 const resolvedTicket = detail || ticket.ticket || ticket;
+    const transferId = activeTransferId && (!rowTransferId || rowTransferId === activeTransferId)
+        ? activeTransferId : null;
 
     const fieldValues = resolvedTicket.fieldValues || ticket.fieldValues || {};
     const serverCapabilities = resolvedTicket.capabilities || {};
@@ -259,6 +176,7 @@ const resolvedTicket = detail || ticket.ticket || ticket;
     const capabilities = {
         ...viewCapabilities,
         canEdit: Boolean(serverCapabilities.canEdit),
+        canAssign: Boolean(serverCapabilities.canAssign && layoutSettings?.general?.userAssignmentEnabled !== false),
         canClose: Boolean(serverCapabilities.canClose && onCloseInquiry),
         canReopen: Boolean(
             viewCapabilities.canReopen
@@ -266,8 +184,8 @@ const resolvedTicket = detail || ticket.ticket || ticket;
         ),
             canChat: Boolean(serverCapabilities.canWriteChat),
     canSend: Boolean(viewCapabilities.canSend && serverCapabilities.canTransfer),
-    canAcceptTransfer: Boolean(serverCapabilities.canAcceptTransfer),
-    canCancelTransfer: Boolean(serverCapabilities.canCancelTransfer)
+    canAcceptTransfer: Boolean(transferId && serverCapabilities.canAcceptTransfer),
+    canCancelTransfer: Boolean(transferId && serverCapabilities.canCancelTransfer)
 };
 
     const modalTabs = getTicketModalTabs(viewType).filter((tab) => tab.id !== 'send' || capabilities.canSend);
@@ -275,7 +193,7 @@ const resolvedTicket = detail || ticket.ticket || ticket;
         ...ticket,
         ticket: resolvedTicket,
         ticketId: canonicalTicketId,
-transferId: ticket.transferId || ticket.transfer?.id || null,
+transferId,
 ticketVersion: Number(resolvedTicket.version) || ticket.ticketVersion || 0,
 
         capabilities: serverCapabilities,
@@ -292,7 +210,13 @@ ticketVersion: Number(resolvedTicket.version) || ticket.ticketVersion || 0,
     };
     const status = resolvedTicket.status === 'CLOSED' ? 'הפנייה נסגרה'
         : resolvedTicket.reopenedAt ? 'הפנייה נפתחה מחדש' : 'פתוחה';
-    const { fields: layoutFields, sections: layoutSections } = inquiryDetailLayout(layoutSettings, { fieldValues });
+    const editingValues = isEditing ? { ...fieldValues, ...editDraft?.fieldValues } : fieldValues;
+    const editingPriority = isEditing ? editDraft?.priority : resolvedTicket.priority;
+    const { fields: ticketLayoutFields, sections: layoutSections } = ticketDetailLayout(inquiryDetailLayout(layoutSettings), layoutSettings, {
+        fieldValues: editingValues, fieldValidationPolicy: resolvedTicket.fieldValidationPolicy, priority: editingPriority
+    });
+    const dependencyValues = { ...editingValues, priority: { CRITICAL: 'גבוהה-1', HIGH: 'גבוהה-1', MEDIUM: 'בינונית-2', LOW: 'נמוכה-3' }[editingPriority] || editingPriority };
+    const layoutFields = ticketLayoutFields.map(field => field.parentId ? { ...field, options: availableFieldOptions(field, dependencyValues) } : field);
     const readOnlyLayoutFieldIds = new Set([
     'status',
     'openDate',
@@ -311,6 +235,13 @@ ticketVersion: Number(resolvedTicket.version) || ticket.ticketVersion || 0,
         openDate: displayTicket.createdAt ? new Date(displayTicket.createdAt).toISOString().slice(0, 10) : '',
         closingDate: displayTicket.closedAt ? new Date(displayTicket.closedAt).toISOString().slice(0, 10) : ''
     };
+    const displayedTransfer = ticket.transfer && ticket.transfer.id !== resolvedTicket.latestTransfer?.id
+        ? ticket.transfer : resolvedTicket.latestTransfer;
+    const readPresentation = !isEditing && detail ? inquiryReadPresentation(
+        layoutReady === false ? {} : layoutSettings, resolvedTicket,
+        { values: layoutValues, transfer: displayedTransfer, hierarchy: detailHierarchy, displayId: displayTicket.displayId, fieldValues }
+    ) : null;
+    const isReadFieldHidden = id => readPresentation?.sections.some(section => section.fields.some(item => item.id === id && !item.visible));
     const chatTitle = 'צ׳אט הפנייה';
 
     const startEditing = () => {
@@ -318,11 +249,12 @@ ticketVersion: Number(resolvedTicket.version) || ticket.ticketVersion || 0,
         // the version that produced the draft so stale edits cannot overwrite
         // another user's intervening changes with a freshly refreshed version.
         setEditBaseVersion(displayTicket.ticketVersion);
+        const { customerEmail: _historicalEmail, ...editableFields } = fieldValues;
         setEditDraft({
             subject: displayTicket.subject,
             description: displayTicket.description,
             priority: resolvedTicket.priority,
-            fieldValues: { ...fieldValues }
+            fieldValues: editableFields
         });
         setIsEditing(true);
     };
@@ -332,8 +264,6 @@ ticketVersion: Number(resolvedTicket.version) || ticket.ticketVersion || 0,
     }));
     const saveChanges = async () => {
     if (!editDraft || !canonicalTicketId) return;
-    const emailError = customerEmailError(editDraft.fieldValues?.customerEmail);
-    if (emailError) { setDetailError(emailError); return; }
     const typedError=firstTypedFieldError(layoutFields,editDraft.fieldValues,fieldValues);
     if(typedError){setDetailError(typedError);return;}
     setDetailError('');
@@ -341,12 +271,13 @@ ticketVersion: Number(resolvedTicket.version) || ticket.ticketVersion || 0,
     try {
         const response = await ticketsApi.update(
             canonicalTicketId,
-            { ...editDraft, fieldValues: { ...editDraft.fieldValues, customerEmail: normalizeCustomerEmail(editDraft.fieldValues?.customerEmail) } },
+            editDraft,
             editBaseVersion
         );
         if (!currentView.current) return;
         setDetail(response.data);
         setIsEditing(false);
+        writeTicketDraft(window.sessionStorage, editStorageKey, null);
         setEditDraft(null);
         setEditBaseVersion(null);
         setDetailStatus('ready');
@@ -361,48 +292,16 @@ ticketVersion: Number(resolvedTicket.version) || ticket.ticketVersion || 0,
     }
 };
 
-const resolveTransfer = async (action) => {
-    const transferId = displayTicket.transferId;
-    if (!transferId || workflowStatus === 'saving') return;
-
-    let reason = '';
-    if (action === 'cancel') {
-        reason = window.prompt(
-            'יש להזין סיבה לביטול ההעברה:',
-            ''
-        )?.trim() || '';
-        if (!reason) return;
-    }
-
-    setWorkflowStatus('saving');
+const resolveTransfer = action => {
     setDetailError('');
-    try {
-        const response = action === 'accept'
-            ? await ticketsApi.acceptTransfer(
-                transferId,
-                displayTicket.ticketVersion
-            )
-            : await ticketsApi.cancelTransfer(
-                transferId,
-                displayTicket.ticketVersion,
-                reason
-            );
-        if (!currentView.current) return;
-        const nextTicket = response.data?.ticket;
-        if (nextTicket) {
+    return transferResolution.resolve(displayTicket, action, {
+        onResolved: nextTicket => {
+            if (!currentView.current) return;
             setDetail(nextTicket);
+            setActiveTab('info');
             onUpdated?.(nextTicket);
         }
-        setActiveTab('info');
-    } catch (workflowError) {
-        if (!currentView.current) return;
-        setDetailError(
-            workflowError?.message
-            || 'לא ניתן להשלים את פעולת ההעברה.'
-        );
-    } finally {
-        if (currentView.current) setWorkflowStatus('idle');
-    }
+    });
 };
 
 return createPortal(
@@ -413,8 +312,8 @@ return createPortal(
             <div ref={dialogRef} tabIndex={-1} onKeyDown={event => { if (!isChatOpen && !operationsReports.previewOpen) handleDialogKeyDown(event); }} data-testid="ticket-details-modal" role="dialog" aria-modal="true" aria-label="פרטי הפנייה" className="tamar-ticket-view-panel inquiry-overlay-panel relative z-10 flex max-h-[88vh] w-full max-w-[1000px] flex-col overflow-hidden rounded-2xl">
                 <div className="tamar-ticket-view-header flex shrink-0 items-center justify-between border-b border-[var(--color-border)] px-5 py-3">
                     <div className="tamar-ticket-view-title flex min-w-0 flex-wrap items-center gap-3">
-                        <h2 className="text-[22px] font-black tracking-tight inquiry-primary-text">{displayTicket.displayId || displayTicket.ticketNumber || displayTicket.id}</h2>
-                        <span className="inline-flex h-8 items-center rounded-lg bg-emerald-500 px-4 text-[12px] font-black text-white shadow-sm">{status}</span>
+                        <h2 data-learning-anchor={detailStatus === 'ready' ? (guidePanel === 'assignment' && !capabilities.canAssign ? 'assignment-unavailable' : 'ticket-info') : undefined} className="text-[22px] font-black tracking-tight inquiry-primary-text">{isReadFieldHidden('ticketNumber') ? 'פרטי הפנייה' : displayTicket.displayId || displayTicket.ticketNumber || displayTicket.id}</h2>
+                        {!isReadFieldHidden('status') && <span className="inline-flex h-8 items-center rounded-lg bg-emerald-500 px-4 text-[12px] font-black text-emerald-950 shadow-sm">{status}</span>}
                         <InquiryUrgencyBadge priority={priorityLabels[displayTicket.priority] || displayTicket.priority || 'בינונית-2'} />
                         <OperationsActivityIndicator target={operationsTarget} detailed />
                     </div>
@@ -430,6 +329,7 @@ return createPortal(
                             type="button"
                             disabled={dismissDisabled}
                             onClick={() => setActiveTab(tab.id)}
+                            data-learning-anchor={tab.id === 'send' ? 'ticket-send' : undefined}
                             className={`relative py-3 text-[13px] font-black transition ${activeTab === tab.id ? 'text-[var(--color-primary)]' : 'inquiry-muted-text hover:text-[var(--color-text-primary)]'}`}
                         >
                             {tab.label}
@@ -444,13 +344,15 @@ return createPortal(
                         {detailStatus === 'loading' && <div className="mx-auto mb-3 max-w-[850px] text-xs font-bold inquiry-muted-text">טוען את פרטי הפנייה…</div>}
                         {activeTab === 'info' && detail && detailStatus !== 'loading' && (
                             <div className="mx-auto max-w-[850px] space-y-4">
+                                {isEditing && <TicketActors detail ticket={resolvedTicket} transfer={displayedTransfer} />}
                                 <InquiryRequestContext inquiryId={canonicalTicketId} version={resolvedTicket.version} onBusyChange={setRequestBindingBusy} onChanged={async () => {
                                     try { const response = await ticketsApi.get(canonicalTicketId); if (currentView.current) { setDetail(response.data); onUpdated?.(response.data); } } catch { /* The context panel reports binding outcomes; normal refresh retains detail error handling. */ }
                                 }} />
                                 <div className="flex flex-wrap items-center gap-2">
-                                    {capabilities.canEdit && !isEditing && <ModalActionButton icon="filePlus" onClick={startEditing}>עריכת פנייה</ModalActionButton>}
-                                    {capabilities.canChat && <ModalActionButton icon="chat" onClick={() => setIsChatOpen(true)}>{chatTitle}</ModalActionButton>}
-                                    {capabilities.canClose && <ModalActionButton icon="check" tone="success" onClick={onCloseInquiry}>סגירת פנייה</ModalActionButton>}
+                                    {capabilities.canEdit && !isEditing && <ModalActionButton icon="filePlus" learningAnchor="ticket-edit" onClick={startEditing}>עריכת פנייה</ModalActionButton>}
+                                    {capabilities.canAssign && !isEditing && <ModalActionButton icon="users" onClick={() => setIsAssignmentOpen(true)}>שיוך משתמשים</ModalActionButton>}
+                                    {capabilities.canChat && <ModalActionButton icon="chat" learningAnchor="ticket-chat" onClick={() => setIsChatOpen(true)}>{chatTitle}</ModalActionButton>}
+                                    {capabilities.canClose && <ModalActionButton icon="check" learningAnchor="ticket-close" tone="success" onClick={onCloseInquiry}>סגירת פנייה</ModalActionButton>}
                                     {capabilities.canReopen && (
                                         <ModalActionButton
                                             icon="refresh"
@@ -464,14 +366,16 @@ return createPortal(
     <ModalActionButton
         icon="check"
         tone="primary"
+        disabled={resolvingTransfer}
         onClick={() => resolveTransfer('accept')}
     >
-        {workflowStatus === 'saving' ? 'מבצע…' : 'קבלת פנייה'}
+        קבלת פנייה
     </ModalActionButton>
 )}
 {capabilities.canCancelTransfer && (
     <ModalActionButton
         icon="close"
+        disabled={resolvingTransfer}
         onClick={() => resolveTransfer('cancel')}
     >
         ביטול העברה
@@ -481,29 +385,29 @@ return createPortal(
 
                                         <>
                                             <ModalActionButton icon="check" tone="primary" onClick={saveChanges}>{detailStatus === 'saving' ? 'שומר…' : 'שמור שינויים'}</ModalActionButton>
-                                            <ModalActionButton icon="close" onClick={() => { setIsEditing(false); setEditDraft(null); }}>ביטול</ModalActionButton>
+                                            <ModalActionButton icon="close" onClick={() => { setIsEditing(false); setEditDraft(null); writeTicketDraft(window.sessionStorage, editStorageKey, null); }}>ביטול</ModalActionButton>
                                         </>
                                     )}
                                 </div>
 
-                                {!isEditing && <TicketClosureSummary ticket={resolvedTicket} />}
-                                {!layoutFields.some(field => field.id === 'treatment') && <>{operationsReports.renderKind('TREATMENT_REPORT')}{isEditing && operationsReports.renderUploader('TREATMENT_REPORT')}</>}
+                                {!(readPresentation
+                                    ? readPresentation.sections.some(section => section.fields.some(item => item.id === 'treatment' && item.visible))
+                                    : layoutFields.some(field => field.id === 'treatment')) && <>{operationsReports.renderKind('TREATMENT_REPORT')}{isEditing && operationsReports.renderUploader('TREATMENT_REPORT')}</>}
                                 {!isEditing && <SlaDetails key={`sla:${canonicalTicketId}`} ticketId={canonicalTicketId} sla={detail ? detail.sla : ticket.sla} />}
-                                {!isEditing && !fieldValues.customerEmail && <p className="text-[11px] inquiry-muted-text">{CUSTOMER_EMAIL_MISSING}</p>}
                                 <InquiryFormCanvas
-                                    renderFieldFooter={item => { const link = operationsReports.renderFieldFooter(item); const upload = isEditing && operationsReports.renderUploader(item.field.id === 'description' ? 'ISSUE_REPORT' : item.field.id === 'treatment' ? 'TREATMENT_REPORT' : null); return link || upload ? <>{link}{upload}</> : null; }}
+                                    renderFieldFooter={item => { const link = operationsReports.renderFieldFooter(item); const upload = isEditing && operationsReports.renderUploader(item.field.id === 'description' ? 'ISSUE_REPORT' : item.field.id === 'treatment' ? 'TREATMENT_REPORT' : null); const historical = historicalValueLabel(item.field, (readPresentation?.values || layoutValues)[item.field.id], dependencyValues); return link || upload || historical ? <>{link}{upload}{historical && <p className="text-xs" dir="auto">{historical}</p>}</> : null; }}
                                     className={isEditing ? '' : 'tamar-ticket-readview'}
                                     renderSectionHeader={isEditing ? undefined : ({ section, sectionIndex }) => (
                                         <InquiryDetailHeading section={section} sectionIndex={sectionIndex} />
                                     )}
                                     renderField={isEditing ? undefined : ({ field }) => (
-                                        <InquiryDetailCard field={field} value={layoutValues[field.id]} />
+                                        <InquiryDetailCard field={field} value={readPresentation.values[field.id]} />
                                     )}
-                                    fields={layoutFields}
-                                    sections={layoutSections}
-                                    values={layoutValues}
+                                    fields={readPresentation?.fields || layoutFields}
+                                    sections={readPresentation?.sections || layoutSections}
+                                    values={readPresentation?.values || layoutValues}
                                     editableValues={isEditing}
-                                    isFieldEditable={(field) => !readOnlyLayoutFieldIds.has(field.id)}
+                                    isFieldEditable={(field) => !field.readOnly && !readOnlyLayoutFieldIds.has(field.id)}
                                     onValueChange={(fieldId, value) => {
                                         if (fieldId === 'priority') {
                                             const priority = { 'גבוהה-1': 'HIGH', 'בינונית-2': 'MEDIUM', 'נמוכה-3': 'LOW' }[value] || value;
@@ -515,6 +419,7 @@ return createPortal(
                                         }
                                     }}
                                 />
+                                {!isEditing && <TicketActionHistory key={canonicalTicketId + ':' + resolvedTicket.version} ticketId={canonicalTicketId} />}
                                 {!isEditing && <CustomerNotifications key={`customer-notifications:${canonicalTicketId}`} ticketId={canonicalTicketId} ticketVersion={resolvedTicket.version} />}
                             </div>
                         )}
@@ -522,9 +427,22 @@ return createPortal(
 {activeTab === 'send' && detail && detailStatus !== 'loading' && capabilities.canSend && (
     <div className="mx-auto max-w-[850px]">
         <SendInquiryView
-            ticket={displayTicket}
-            onPendingChange={pending => { if (currentView.current) setWorkflowStatus(pending ? 'saving' : 'idle'); }}
-            onTransferred={(value) => { if (currentView.current) onTransferred?.(value); }}
+            ticket={resolvedTicket}
+            onCancel={() => {
+                setActiveTab('info');
+                dialogRef.current?.focus({ preventScroll: true });
+            }}
+            onPendingChange={pending => {
+                if (!currentView.current) return;
+                if (pending || document.activeElement === document.body) dialogRef.current?.focus({ preventScroll: true });
+                setWorkflowStatus(pending ? 'saving' : 'idle');
+            }}
+            onTransferred={(result) => {
+                if (!currentView.current) return;
+                if (result?.ticket) setDetail(result.ticket);
+                setActiveTab('info');
+                onTransferred?.(result);
+            }}
         />
     </div>
 )}
@@ -540,6 +458,25 @@ return createPortal(
                             onClose={() => setIsChatOpen(false)}
                         />
                     )}
+                    {(isAssignmentOpen || guidePanel === 'assignment') && capabilities.canAssign && canonicalTicketId && (
+                        <PersonalAssignmentDrawer
+                            open
+                            inquiryId={canonicalTicketId}
+                            roomId={resolvedTicket.currentRoomId || ticket.roomId}
+                            roomName={selectedRoom?.name || ticket.roomName || 'החדר של הפנייה'}
+                            onClose={() => setIsAssignmentOpen(false)}
+                            onSaved={async () => {
+                                try {
+                                    const response = await ticketsApi.get(canonicalTicketId);
+                                    if (!currentView.current) return;
+                                    setDetail(response.data);
+                                    onUpdated?.(response.data);
+                                } catch (error) {
+                                    if (currentView.current) setDetailError(error.message || 'לא ניתן לרענן את שיוך הפנייה.');
+                                }
+                            }}
+                        />
+                    )}
                 </div>
             </div>
             {operationsReports.viewer}
@@ -551,7 +488,7 @@ return createPortal(
 // A different inquiry/view gets fresh UI state immediately; refreshing the same
 // inquiry preserves a tab the user explicitly selected. Close/reopen unmounts it.
 const TicketModal = (props) => (
-    <OperationsActivityProvider targets={[{ type: 'inquiry', id: canonicalId(props.ticket, props.viewType) }]}>
+    <OperationsActivityProvider targets={props.guidePanel ? [] : [{ type: 'inquiry', id: canonicalId(props.ticket, props.viewType) }]}>
     <TicketModalContent key={JSON.stringify([canonicalId(props.ticket, props.viewType), props.viewType])} {...props} />
     </OperationsActivityProvider>
 );

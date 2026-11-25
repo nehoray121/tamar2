@@ -239,7 +239,7 @@ revocation מבוסס provider/subject בלבד. הטוקן המקומי נוש�
 | MODIFIED | `tamar-server/tests/plaintext-personal-number-qa.integration.test.js` |
 | MODIFIED | `tamar-server/tests/user-management-plaintext.unit.test.cjs` |
 | MODIFIED | `tamar-server/tests/user-search-regression.test.cjs` |
-| MODIFIED | `tamar-server/.env.example` |
+| DOCUMENTED | `ENV-GUIDE.md` |
 | ADDED | `e2e/final-plaintext-identity/acceptance.config.cjs` |
 | ADDED | `e2e/final-plaintext-identity/acceptance.spec.cjs` |
 | ADDED | `e2e/final-plaintext-identity/helpers.cjs` |

@@ -40,16 +40,6 @@ export function useSettingsAutosaveGuard({ hasUnsavedSettings, retryAutosave, di
             setError(failure.message || 'לא ניתן להשלים את הפעולה. הטיוטה נשמרה.');
         } finally { busy.current = false; setSaving(false); }
     };
-    useEffect(() => {
-        const beforeUnload = event => {
-            if (!latest.current.hasUnsavedSettings() && !busy.current) return;
-            event.preventDefault(); event.returnValue = '';
-        };
-        window.addEventListener('beforeunload', beforeUnload);
-        return () => {
-            window.removeEventListener('beforeunload', beforeUnload);
-            destination.current?.resolve(false);
-        };
-    }, []);
+    useEffect(() => () => { destination.current?.resolve(false); }, []);
     return { request, finish, pending, saving, error };
 }

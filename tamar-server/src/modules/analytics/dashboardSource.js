@@ -17,9 +17,9 @@ async function sourceCapability(lineage, requestedRoomId) {
 function sourceStages(source = 'all', { classify = false } = {}) {
     if (source === 'all' && !classify) return [];
     return [
-        { $lookup: { from: 'integrationTicketLinks', localField: '_id', foreignField: 'ticketId',
-            pipeline: [{ $match: { source: 'ITZI' } }, { $project: { _id: 1 } }], as: '__dashboardOrigin' } },
-        { $set: { __dashboardSource: { $cond: [{ $gt: [{ $size: '$__dashboardOrigin' }, 0] }, 'ITZI', 'TAMAR'] } } },
+        // The unique ticketId index bounds this equality join to one origin per ticket.
+        { $lookup: { from: 'integrationTicketLinks', localField: '_id', foreignField: 'ticketId', as: '__dashboardOrigin' } },
+        { $set: { __dashboardSource: { $cond: [{ $in: ['ITZI', '$__dashboardOrigin.source'] }, 'ITZI', 'TAMAR'] } } },
         { $unset: '__dashboardOrigin' },
         ...(source === 'all' ? [] : [{ $match: { __dashboardSource: source } }])
     ];

@@ -58,3 +58,18 @@
     max-height: 260px;
   }
 }
+.tamar-incident-template {
+  gap: var(--space-control);
+  padding: var(--space-control) var(--space-group);
+}
+.tamar-incident-template__summary {
+  overflow-wrap: anywhere;
+  line-height: var(--leading-control);
+}
+.tamar-incident-template__summary > span + span {
+  margin-block-start: var(--space-compact);
+}
+.tamar-incident-template button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}

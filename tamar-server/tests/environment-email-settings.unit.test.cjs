@@ -12,7 +12,6 @@ const {
     parseCreateInput, parseCreateEnvironmentInput, parseEmailSettingsVersion
 } = require('../src/api/controllers/OrganizationHierarchyController.js');
 const createRoutes = require('../src/api/routes/organizationHierarchy.routes.js');
-const UserManagementService = require('../src/modules/users/services/UserManagementService.js');
 
 const ids = {
     actor: '000000000000000000000001',
@@ -219,32 +218,15 @@ test('creation stores only validated optional email settings and server-owned ac
     assert.equal(result.emailSettings.version, 1);
 });
 
-test('new-account email defaults use canonical environment, preserve leading zeroes, and never override manual/empty email', async (t) => {
-    const service = new UserManagementService({});
-    const session = { transaction: true };
-    const queries = [];
-    let configuredDomain = 'IAF.idf.il';
-    t.mock.method(Environment, 'findOne', (filter) => ({
-        select(fields) { assert.equal(fields, 'emailSettings'); return this; },
-        session(value) { assert.equal(value, session); return this; },
-        lean() { return this; },
-        async exec() { queries.push(filter); return { emailSettings: { defaultEmailDomain: configuredDomain } }; }
-    }));
-    const scope = { systemId: ids.system, environmentId: ids.environment };
-    assert.equal(await service.creationEmail('001234567', undefined, scope, { session }), '001234567@IAF.idf.il');
-    configuredDomain = 'army.idf.il';
-    assert.equal(await service.creationEmail('001234567', undefined, scope, { session }), '001234567@army.idf.il');
-    assert.equal(queries[0]._id, ids.environment);
-    assert.equal(queries[0].systemId, ids.system);
-    assert.equal(queries[0].isActive, true);
-    assert.equal(queries[0].provisioningState, 'READY');
-    for (const value of ['manual@elsewhere.invalid', '']) {
-        assert.equal(await service.creationEmail('001234567', value, scope, { session }), value || undefined);
+test('account creation derives the target user mailbox from the configured domain', async (t) => {
+    const UserRepository = require('../src/modules/users/repositories/UserRepository.js');
+    const User = require('../src/modules/users/models/User.js');
+    t.mock.method(User, 'create', async rows => rows);
+    const repo = new UserRepository('@example.test');
+    for (const override of [{}, { email: 'manual@invalid' }]) {
+        const user = await repo.create({ personalNumber: '00Ab123', displayName: 'Test', ...override });
+        assert.equal(user.email, '00Ab123@example.test');
     }
-    assert.equal(await service.creationEmail('001234567', undefined, { systemId: ids.system }, { session }), undefined);
-    assert.equal(queries.length, 2);
-    configuredDomain = undefined;
-    assert.equal(await service.creationEmail('001234567', undefined, scope, { session }), undefined);
 });
 
 test('GET/PUT email routes retain authentication middleware and enforce actual HTTP If-Match/strict body', async () => {

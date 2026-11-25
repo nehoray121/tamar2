@@ -20,21 +20,33 @@ const normalizeEntity = (entity, lineage = {}) => ({
     ...lineage
 });
 
-export const createRuntimeOrganizationApi = (request = authenticatedHttpClient) => {
+export const createRuntimeOrganizationApi = (request = authenticatedHttpClient, { timeoutMs = 15000 } = {}) => {
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new TypeError('Authentication deadline must be positive');
     const requestOptions = async (params, signal) => {
         const search = new URLSearchParams(
             Object.entries(params || {}).filter(([, value]) => Boolean(value))
         );
         const response = await request(
             `/api/access-request-options${search.size ? `?${search.toString()}` : ''}`,
-            { signal }
+            { signal, notifyOnError: false }
         );
         return response.data || {};
     };
 
-    return async ({ signal } = {}) => {
-        const authentication = await request('/api/auth/me', { signal });
+    const loadContext = async ({ signal, personalNumber, requireVerifiedIdentity, onAccessDecision } = {}) => {
+        const authentication = await request('/api/auth/me', {
+            signal,
+            notifyOnError: false,
+            ...(personalNumber === undefined ? {} : { method: 'POST', body: { personalNumber } })
+        });
         const authState = authentication.data || {};
+        if (requireVerifiedIdentity && authState.identityAssurance === 'client-asserted') {
+            throw Object.assign(new Error('Organizational identity was not verified'), { code: 'AUTHENTICATION_REQUIRED', status: 401 });
+        }
+        if (!['AUTHORIZED', 'ACCESS_REQUIRED', 'ACCESS_REQUEST_PENDING'].includes(authState.status)) {
+            throw Object.assign(new Error('Invalid access decision'), { code: 'API_INVALID_RESPONSE' });
+        }
+        onAccessDecision?.(authState);
 
         if (authState.status !== 'AUTHORIZED') {
             return { authState, hierarchy: emptyOrganizationHierarchy() };
@@ -97,6 +109,34 @@ export const createRuntimeOrganizationApi = (request = authenticatedHttpClient) 
                 rooms
             }
         };
+    };
+
+    return async ({ signal, personalNumber, requireVerifiedIdentity, onAccessDecision } = {}) => {
+        const controller = new AbortController();
+        let timer, cancel;
+        const aborted = () => signal?.reason || Object.assign(new Error('Authentication request aborted'), { name: 'AbortError' });
+        if (signal?.aborted) throw aborted();
+        const boundary = new Promise((_resolve, reject) => {
+            cancel = () => { reject(aborted()); controller.abort(); };
+            signal?.addEventListener('abort', cancel, { once: true });
+            timer = setTimeout(() => {
+                reject(Object.assign(new Error('Authentication request timed out'), { code: 'AUTH_REQUEST_TIMEOUT' }));
+                controller.abort();
+            }, timeoutMs);
+        });
+        try {
+            // This includes token acquisition, response body and hierarchy.
+            // A host provider that never settles cannot leave the gate loading.
+            return await Promise.race([boundary, loadContext({ signal: controller.signal, personalNumber, requireVerifiedIdentity, onAccessDecision: decision => {
+                if (!controller.signal.aborted) onAccessDecision?.(decision);
+            } })]);
+        } catch (error) {
+            controller.abort();
+            throw error;
+        } finally {
+            clearTimeout(timer);
+            signal?.removeEventListener('abort', cancel);
+        }
     };
 };
 

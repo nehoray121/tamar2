@@ -29,6 +29,7 @@ All Express HTTP entry points are registered by `src/routes/index.js` and are de
 | PATCH | `/api/tickets/:id/messages/:messageId` | `ticketMessages.routes.js` | `TicketMessageController.edit` |
 | DELETE | `/api/tickets/:id/messages/:messageId` | `ticketMessages.routes.js` | `TicketMessageController.delete` |
 | GET | `/api/tickets/:id/transfer-targets` | `ticketTransfers.routes.js` | `TicketTransferController.targets` |
+| GET | `/api/tickets/:id/transfer-targets/:destinationRoomId/settings` | `ticketTransfers.routes.js` | `TicketTransferController.targetSettings` |
 | POST | `/api/tickets/:id/transfers` | `ticketTransfers.routes.js` | `TicketTransferController.initiate` |
 | GET | `/api/tickets/:id/transfers` | `ticketTransfers.routes.js` | `TicketTransferController.history` |
 | GET | `/api/ticket-transfers` | `ticketTransfers.routes.js` | `TicketTransferController.list` |

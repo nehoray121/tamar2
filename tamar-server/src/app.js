@@ -19,12 +19,14 @@ const createApp = ({ config, logger, services }) => {
     app.use(createRequestLogger(logger));
     app.use(helmet());
     app.use(cors(createHttpCorsOptions(config.clientOrigins)));
-    app.use('/api/integrations/itzi/v2', express.json({ limit: 262144, inflate: false }));
+    app.use('/api/integrations/itzi/v2', express.json({ limit: 262144, inflate: false, verify: (req, _res, bytes) => { req.itziRawBody = Buffer.from(bytes); } }));
     app.use(express.json({ limit: config.jsonBodyLimit }));
+    if (services?.itziService) app.use('/api/integrations/itzi/v2', require('./modules/itzi/http/windowsConnection.js').createWindowsConnectionGate(services.itziService, services.itziWindowsTrust));
 
     const authenticateAccessToken = services?.auth ? createAuthenticateAccessToken({
         accessTokenVerifier: services.auth.accessTokenVerifier,
         claimsMapper: services.auth.claimsMapper,
+        personalNumberIdentityService: services.auth.personalNumberIdentityService,
         authenticatedIdentityService: services.auth.authenticatedIdentityService,
         logger
     }) : undefined;
@@ -33,6 +35,7 @@ const createApp = ({ config, logger, services }) => {
     const authenticateAccessTokenReadOnly = services?.auth ? createAuthenticateAccessToken({
         accessTokenVerifier: services.auth.accessTokenVerifier,
         claimsMapper: services.auth.claimsMapper,
+        personalNumberIdentityService: services.auth.personalNumberIdentityService,
         authenticatedIdentityService: { resolveUser: auth => services.auth.authenticatedIdentityService.resolveUser(auth, { bindIfUnbound: false }) },
         logger
     }) : undefined;
@@ -49,6 +52,7 @@ const createApp = ({ config, logger, services }) => {
         requireEffectiveMembership
     }));
     app.use(notFound);
+    app.use(require('./modules/itzi/http/externalErrorHandler.js')({ logger }));
     app.use(createErrorHandler({ logger, nodeEnv: config.nodeEnv }));
     return app;
 };

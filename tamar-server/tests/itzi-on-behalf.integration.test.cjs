@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { before, beforeEach, after, test } = require('node:test');
+const { before, beforeEach, after, test } = require('./helpers/activeItziContract.cjs').forFile(__filename);
 const fs = require('node:fs'), path = require('node:path');
 const db = require('./helpers/testDatabase.js');
 const api = require('../../e2e/itzi/fixture.cjs');
@@ -30,7 +30,7 @@ async function call(url, options = {}) {
     save(); return response;
 }
 const ok = (r, status = 200) => { assert.equal(r.status, status, JSON.stringify(r.body)); return r.data ?? r.body; };
-const denied = (r, status, code) => { assert.equal(r.status, status, JSON.stringify(r.body)); if (code) assert.equal(r.body.error.code, code); return r; };
+const denied = (r, status, code) => { assert.equal(r.status, status, JSON.stringify(r.body)); if (code) assert.equal((r.body.error || r.body).code, code); return r; };
 function record(name, value) { evidence.records[name] = JSON.parse(JSON.stringify(value)); save(); }
 function scenario(name, fn) { test(name, async () => { activeCase = name; const at = Date.now(); try { await fn(); evidence.tests.push({ name, status: 'PASS', elapsedMs: Date.now() - at }); } catch (e) { evidence.tests.push({ name, status: 'FAIL', message: e.stack, elapsedMs: Date.now() - at }); throw e; } finally { save(); } }); }
 before(async () => { await db.connectTestDatabase(); runtime = await api.application(); });

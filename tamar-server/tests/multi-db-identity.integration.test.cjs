@@ -88,7 +88,7 @@ test('one canonical String user spans environments while central collections and
     const client = mongoose.connection.getClient();
     const names = async (database) => (await client.db(database).listCollections({}, { nameOnly: true }).toArray())
         .map((row) => row.name).filter((name) => !name.startsWith('system.')).sort();
-    assert.deepEqual(await names('tamar_users'), ['accessRequests', 'memberships', 'userLifecycle', 'users']);
+    assert.deepEqual(await names('tamar_users'), ['accessRequests', 'learningProgress', 'memberships', 'userLifecycle', 'users']);
     assert.deepEqual(await names('tamar_management'), ['auditEvents', 'intakeDirectory', 'integrationClients', 'operationsReportReceipts', 'operationsReports', 'organizationRegistry', 'runtime', 'ticketDirectory']);
     for (const branch of f.branches) {
         const database = branch.environment.databaseName;

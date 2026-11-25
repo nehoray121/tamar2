@@ -11,6 +11,7 @@ const queryString = (query = {}) => {
 
 export const createItziApi = (request = authenticatedHttpClient) => ({
     getConfig: ({ environmentId, signal }) => request(`/api/itzi/environments/${encode(environmentId)}/config`, { signal }),
+    getFieldMappings: ({ environmentId, roomId, signal }) => request(`/api/itzi/environments/${encode(environmentId)}/rooms/${encode(roomId)}/field-mappings`, { signal }),
     saveConfig: ({ environmentId, input, signal }) => request(`/api/itzi/environments/${encode(environmentId)}/config`, { method: 'PUT', body: input, signal }),
     getUnresolved: ({ environmentId, query, signal }) => request(`/api/itzi/environments/${encode(environmentId)}/unresolved${queryString(query)}`, { signal }),
     getAvailability: ({ roomId, signal }) => request(`/api/itzi/rooms/${encode(roomId)}/availability`, { signal, notifyOnError: false }),

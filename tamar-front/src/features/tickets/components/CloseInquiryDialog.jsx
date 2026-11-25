@@ -13,6 +13,8 @@ const CloseInquiryContent = ({ ticket, closeSound = 'off', onClose, onClosed }) 
     const [submitting, setSubmitting] = useState(false);
     const [uploading, setUploading] = useState(false), [treatmentReport, setTreatmentReport] = useState(null);
     const [expectedVersion] = useState(() => ticket.ticketVersion ?? ticket.version);
+    const currentSound = useRef(closeSound);
+    currentSound.current = closeSound;
     const sending = useRef(false), uploadBusy = useRef(false), summaryInput = useRef(null), active = useRef(true);
     const uploadStateChanged = value => { uploadBusy.current = value; setUploading(value); };
     const target = { type: 'inquiry', id: ticket.ticketId || ticket.id };
@@ -41,10 +43,11 @@ const CloseInquiryContent = ({ ticket, closeSound = 'off', onClose, onClosed }) 
         sending.current = true;
         setSubmitting(true);
         setError('');
+        const preparedSound = notificationSoundService.prepare(closeSound);
         try {
             const closedTicket = await closeInquiryService.closeInquiry(target.id, { summary, treatmentReport }, expectedVersion);
             if (!active.current) return;
-            notificationSoundService.play(closeSound);
+            void notificationSoundService.play(currentSound.current, preparedSound);
             onClosed?.(closedTicket);
             onClose();
         } catch (err) {

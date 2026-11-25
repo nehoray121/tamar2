@@ -6,6 +6,8 @@ const InquiryTabs = ({
     onFormClick,
     onChatClick,
     onAssignmentClick,
+    onDestinationClick,
+    destinationDisabled,
     assignmentEnabled = true,
     assignmentCount = 0
 }) => (
@@ -46,6 +48,19 @@ const InquiryTabs = ({
                 >
                     {Number(assignmentCount) || 0}
                 </span>
+            </button>
+        )}
+        {onDestinationClick && (
+            <button
+                type="button"
+                onClick={onDestinationClick}
+                disabled={destinationDisabled}
+                aria-haspopup="dialog"
+                aria-expanded={activeTab === 'destination'}
+                className={`flex h-10 min-w-[136px] items-center justify-center gap-2 rounded-t-2xl border px-6 text-sm font-black transition ${activeTab === 'destination' ? 'inquiry-tab-button inquiry-tab-button--active' : 'inquiry-tab-button inquiry-tab-button--inactive'}`}
+            >
+                שליחת פנייה
+                <Icon name="sendPaperPlane" className="h-4 w-4 shrink-0" />
             </button>
         )}
     </div>

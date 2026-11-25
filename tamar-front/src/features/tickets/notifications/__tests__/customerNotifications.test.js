@@ -57,23 +57,13 @@ test('invalid customer email and internal closure summary survive draft save/rel
     } finally { globalThis.window = previous; }
 });
 
-test('legacy email control remains optional LTR with missing-recipient help while current detail defaults stay limited to actual system fields', async () => {
-    const { default: EmailField } = await component('../../../inquiries/components/CustomerEmailField.jsx');
-    const empty = renderToStaticMarkup(React.createElement(EmailField, { value: '', onChange() {} }));
-    assert.match(empty, /type="email"[^>]*dir="ltr"/);
-    assert.match(empty, /דוא״ל הלקוח \(אופציונלי\)/);
-    assert.ok(empty.includes(CUSTOMER_EMAIL_MISSING));
-    assert.doesNotMatch(empty, /required=""/);
-    const invalid = renderToStaticMarkup(React.createElement(EmailField, { value: 'broken', onChange() {} }));
-    assert.match(invalid, /aria-invalid="true"/);
-    assert.ok(invalid.includes(CUSTOMER_EMAIL_INVALID));
+test('legacy email controls are absent when editing a ticket', async () => {
     const detail = inquiryDetailLayout({ fields: [], sections: [] });
     assert.equal(detail.fields.filter(field => field.id === 'customerEmail').length, 0, 'Current product does not invent a customer email field in the fixed detail controls');
     const legacyEmailField = { id: 'customerEmail', name: 'דוא״ל הלקוח', type: 'email', required: false };
     const { default: FormField } = await component('../../../inquiries/layout/InquiryFormField.jsx');
     const editing = renderToStaticMarkup(React.createElement(FormField, { field: legacyEmailField, value: 'synthetic@example.test', editable: true }));
-    assert.match(editing, /dir="ltr"/);
-    assert.match(editing, /value="synthetic@example.test"/);
+    assert.equal(editing, '');
 });
 
 test('notification API uses encoded canonical ticket and event IDs with no recipient override', async () => {
@@ -103,7 +93,7 @@ test('delivery status distinguishes relay acceptance, skip causes, failure and u
     const html = renderToStaticMarkup(React.createElement(CustomerNotificationsView, { notifications: records }));
     assert.match(html, /אישור פתיחה/);
     assert.match(html, /אישור סגירה/);
-    assert.match(html, /לא הוזנה כתובת/);
+    assert.match(html, /פרטי הנמען/);
     assert.match(html, /משלוח הדוא״ל מושבת/);
     assert.match(html, /תוצאת השליחה אינה ידועה/);
     assert.equal([...html.matchAll(/>ניסיון נוסף<\/button>/g)].length, 1);

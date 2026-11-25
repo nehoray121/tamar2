@@ -80,10 +80,10 @@ test('P9V-ARCH-004 production Board integration contains no fake token, browser 
         'src/features/tickets/hooks/useInquiryOrganization.js'
     ];
     const source = (await Promise.all(files.map(readProjectFile))).join('\n');
-    assert.doesNotMatch(source, /localStorage|sessionStorage|personal.?number/i);
+    assert.doesNotMatch(source, /localStorage|sessionStorage/i);
     assert.doesNotMatch(source, /eyJ[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]{8,}/);
     assert.doesNotMatch(source, /socket\.(emit|send)\s*\(/);
-    assert.match(source, /__TAMAR_AUTH__|configureAccessTokenProvider/);
+    assert.match(source, /configurePersonalNumberContext|configureAccessTokenProvider/);
 });
 
 test('P9V-ARCH-005 Board controls preserve their RTL and accessibility contracts', async () => {

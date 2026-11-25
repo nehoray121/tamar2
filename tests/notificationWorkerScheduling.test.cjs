@@ -5,13 +5,13 @@ const Worker = require('../tamar-server/src/modules/customerNotifications/Custom
 
 function worker() {
     const errors = [];
-    let closes = 0;
+    const deliveries = [];
     const instance = new Worker({
         config: { mode: 'disabled', pollMs: 5 },
         logger: { error: (...args) => errors.push(args) },
-        transport: { send: () => { throw Error('SMTP must not run'); }, close: () => { closes += 1; } }
+        sendEmail: async message => { deliveries.push(message); return false; }
     });
-    return { instance, errors, closes: () => closes };
+    return { instance, errors, deliveries };
 }
 
 function bounded(promise) {
@@ -42,7 +42,7 @@ test('notification scheduler retries a rejected cycle, clears inFlight, and stop
         await f.instance.stop();
         assert.equal(f.instance.timer, null);
         assert.equal(f.instance.stopped, true);
-        assert.equal(f.closes(), 1);
+        assert.deepEqual(f.deliveries, []);
         await new Promise(resolve => setTimeout(resolve, 25));
         assert.equal(calls, 2, 'Stopped worker must not poll again');
     } finally {
@@ -87,5 +87,5 @@ test('stopping during a pending cycle awaits completion and prevents scheduling 
     assert.equal(calls, 1);
     assert.equal(f.instance.timer, null);
     assert.equal(f.instance.inFlight, null);
-    assert.equal(f.closes(), 1);
+    assert.deepEqual(f.deliveries, []);
 });

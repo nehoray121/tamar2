@@ -77,7 +77,7 @@ const SlaService = require('../../modules/sla/SlaService.js');
 
 const createServiceContainer = ({ config, logger } = {}) => {
     const organization = createOrganizationServices();
-    const userRepository = new UserRepository();
+    const userRepository = new UserRepository(config?.userProfileEmailDomain);
     const membershipRepository = new OrganizationMembershipRepository();
     const accessRequestRepository = new AccessRequestRepository();
 
@@ -124,13 +124,13 @@ const createServiceContainer = ({ config, logger } = {}) => {
             signingKey: config.auth.identitySigningKey,
             pattern: config.auth.personalNumberPattern
         });
-        const accessTokenVerifier = new AccessTokenVerifier({
+        const accessTokenVerifier = config.auth.mode === 'access_token' ? new AccessTokenVerifier({
             authConfig: config.auth
-        });
-        const claimsMapper = new IdentityClaimsMapper({
+        }) : null;
+        const claimsMapper = accessTokenVerifier ? new IdentityClaimsMapper({
             authConfig: config.auth,
             personalNumberService
-        });
+        }) : null;
         const authenticatedIdentityService =
             new AuthenticatedIdentityService({
                 userRepository,
@@ -146,6 +146,8 @@ const createServiceContainer = ({ config, logger } = {}) => {
         });
         auth = {
             personalNumberService,
+            personalNumberIdentityService: config.auth.mode === 'personal_number'
+                ? new (require('../../shared/auth/PersonalNumberIdentityService.js'))({ personalNumberService }) : null,
             accessTokenVerifier,
             claimsMapper,
             authenticatedIdentityService,
@@ -156,6 +158,7 @@ const createServiceContainer = ({ config, logger } = {}) => {
     }
 
     const accessRequestService = new AccessRequestService({
+        authenticationMode: config?.auth?.mode,
         centralAudit: appendCentralAudit,
         userRepository,
         membershipRepository,
@@ -201,8 +204,10 @@ const createServiceContainer = ({ config, logger } = {}) => {
             realtimePublisher
         })
         : null;
+    const ticketHistoryRepository = new TicketHistoryRepository();
     const analyticsService = userManagementService
         ? new AnalyticsService({
+            historyRepository: ticketHistoryRepository,
             organization,
             scopeResolver,
             userManagementService
@@ -210,7 +215,6 @@ const createServiceContainer = ({ config, logger } = {}) => {
         : null;
 
     const ticketRepository = new TicketRepository();
-    const ticketHistoryRepository = new TicketHistoryRepository();
     const ticketSequenceRepository = new TicketSequenceRepository();
     const ticketNumberReservationRepository = new TicketNumberReservationRepository();
     const ticketAssignmentRepository =
@@ -270,6 +274,7 @@ const createServiceContainer = ({ config, logger } = {}) => {
         lifecycleLock: lockUserLifecycle,
         validateFieldValues: require('../../modules/tickets/domain/typedFieldValidation.js').validateRoomTypedValues,
         slaService,
+        settingsService,
         organization,
         ticketRepository,
         historyRepository: ticketHistoryRepository,
@@ -300,10 +305,11 @@ const createServiceContainer = ({ config, logger } = {}) => {
     });
 
     ticketService.ticketAssignmentService=ticketAssignmentService;
-    ticketService.creationAssignmentService=new (require('../../modules/tickets/services/CreationAssignmentService.js'))({organization,authorizationService:ticketAuthorizationService});
+    ticketService.creationAssignmentService=new (require('../../modules/tickets/services/CreationAssignmentService.js'))({organization,authorizationService:ticketAuthorizationService,logger});
 
     const ticketTransferService = new TicketTransferService({
         organization,
+        settingsService,
         ticketRepository,
         assignmentRepository: ticketAssignmentRepository,
         historyRepository: ticketHistoryRepository,
@@ -315,7 +321,9 @@ const createServiceContainer = ({ config, logger } = {}) => {
         assigneeSummaryService,
         realtimePublisher: transferRealtimePublisher
     });
+    ticketService.transferService = ticketTransferService;
     const ticketTransferQueryService = new TicketTransferQueryService({
+        historyRepository: ticketHistoryRepository,
         organization,
         ticketRepository,
         transferRepository: ticketTransferRepository,
@@ -326,6 +334,7 @@ const createServiceContainer = ({ config, logger } = {}) => {
     });
     const ticketTransferTargetService = new TicketTransferTargetService({
         ticketRepository,
+        transferService: ticketTransferService,
         targetRepository: ticketTransferTargetRepository,
         authorizationService: ticketAuthorizationService
     });
@@ -413,6 +422,9 @@ const createServiceContainer = ({ config, logger } = {}) => {
     };
     return {
         itziService,
+        learningService: new (require('../../modules/learning/LearningService.js'))({
+            scopeResolver, organization, ticketAuthorizationService, settingsService, itziService
+        }),
         itziOperations,
         organization,
         userRepository,
@@ -429,6 +441,7 @@ const createServiceContainer = ({ config, logger } = {}) => {
         slaService,
         userManagementService,
         analyticsService,
+        liveDashboardMode: config?.liveDashboardMode || 'OPEN_ONLY',
         realtimePublisher,
         organizationRealtimePublisher,
         auth,

@@ -137,8 +137,8 @@ const UrgencyBreakdownCard = ({
                     />
                 </div>
 
-                <div className="tamar-claude-urgency-body">
-                    {renderLegend()}
+                <div className="tamar-claude-urgency-body" data-distribution-empty={legend.length === 0}>
+                    {legend.length > 0 && renderLegend()}
                     <UrgencyDonutChart
                         chartType={chartType}
                         selectedId={selectedDonutCategory?.id}
@@ -234,6 +234,7 @@ const UrgencyBreakdownCard = ({
             </div>
 
             {exportError && <p role="alert">{exportError}</p>}
+            {legend.length === 0 ? <div className="dashboard-distribution-empty-body"><UrgencyDonutChart data={[]} /></div> : <>
             <div className="tamar-claude-urgency-expanded">
                 <section className="tamar-claude-urgency-summary tamar-claude-urgency-summary--donut-only">
                     <UrgencyDonutChart
@@ -343,7 +344,7 @@ const UrgencyBreakdownCard = ({
                         return (
                             <div key={item.id} className="tamar-claude-drilldown__row">
                                 <strong>{item.id}</strong>
-                                <span title={subject}>{subject}</span>
+                                <span title={subject}>{subject}<small className="block">{item.status === 'closed' ? 'נסגרה על ידי' : 'נפתחה על ידי'}: {(item.status === 'closed' ? item.closedByName : item.requester) || 'פרטי המבצע לא נשמרו'}</small></span>
                                 <span>{String(item.priority || '—').replace(/-\d+$/, '')}</span>
                                 <span>{age}</span>
                                 <span title={assignee}>{assignee}</span>
@@ -390,6 +391,7 @@ const UrgencyBreakdownCard = ({
                     </div>
                 )}
             </section>
+            </>}
         </DashboardCard>
     );
 };

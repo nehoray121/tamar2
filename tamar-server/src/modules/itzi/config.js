@@ -25,7 +25,8 @@ function readItziConfig(source = process.env, nodeEnv = 'production') {
     if (ttlSeconds < heartbeatSeconds * 2) throw new Error('ITZI_PRESENCE_TTL_SECONDS must be at least twice heartbeat interval');
     const activity = Object.freeze({ heartbeatSeconds, ttlSeconds, sweepSeconds: integer('ITZI_PRESENCE_SWEEP_SECONDS', 5, 1, 15) });
     const reports = Object.freeze({ maxOriginalBytes: integer('ITZI_REPORT_MAX_BYTES', 5 * 1024 * 1024, 1024, 8 * 1024 * 1024) });
-    return Object.freeze({ enabled, identity, rateLimitPerMinute, activity, reports });
+    const supportV22Enabled = source.ITZI_SUPPORT_V22_ENABLED === 'true';
+    return Object.freeze({ enabled, supportV22Enabled, identity, rateLimitPerMinute, activity, reports });
 }
 function assertEnabled(config) { if (config?.enabled !== true) fail(503, 'ITZI_DISABLED', 'The IT-Zi integration is disabled'); }
 module.exports = { readItziConfig, assertEnabled };

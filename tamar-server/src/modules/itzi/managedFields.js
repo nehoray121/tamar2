@@ -1,8 +1,7 @@
-const { createHash, randomUUID } = require('node:crypto');
+const { createHash } = require('node:crypto');
 const AppError = require('../../shared/errors/AppError.js');
 const Setting = require('../settings/models/OrganizationSetting.js');
 const { createDefaultRoomSettings } = require('../settings/services/defaultRoomSettings.js');
-const { ensureInquiryDetailLayout } = require('../settings/services/inquiryDetailLayout.js');
 
 const TEMPLATE_VERSION = 1;
 const TEMPLATE = Object.freeze([
@@ -119,7 +118,10 @@ function assertManagedFieldUpdate(previous = {}, next = {}, { isSuperAdmin = fal
             const previousSection = (previous.sections || []).find(section => section.fields?.some(item => item.id === field.id));
             const nextSection = (next.sections || []).find(section => section.fields?.some(item => item.id === field.id));
             const tableChanged = (previous.tableFields || []).includes(field.id) !== (next.tableFields || []).includes(field.id);
-            if (!equal(oldReference, references[0]) || tableChanged || previousSection?.id !== nextSection?.id) fail('ITZI_FIELD_UPDATE_FORBIDDEN', 'רק מנהל־על מורשה רשאי לשנות תצוגת שדה IT‑Zi.', 403);
+            const { ensureInquiryTableLayout } = require('../settings/services/inquiryTableLayout.js');
+            const columnConfig = settings => ensureInquiryTableLayout(settings).tableColumnSettings?.[field.id] || { width: 'auto', visible: true, wrap: false };
+            const columnChanged = !equal(columnConfig(previous), columnConfig(next));
+            if (!equal(oldReference, references[0]) || tableChanged || columnChanged || previousSection?.id !== nextSection?.id) fail('ITZI_FIELD_UPDATE_FORBIDDEN', 'רק מנהל־על מורשה רשאי לשנות תצוגת שדה IT‑Zi.', 403);
         }
     }
     const managedIds = new Set(managed.map(field => field.id));
@@ -135,66 +137,52 @@ function assertManagedFieldUpdate(previous = {}, next = {}, { isSuperAdmin = fal
     }
 }
 
-async function ensureManagedFields({ roomId, lineage, userId, session }) {
-    if (!session) fail('ITZI_FIELD_TRANSACTION_REQUIRED', 'Field provisioning requires the routing transaction', 500);
-    const filter = { scopeType: 'ROOM', scopeId: roomId, namespace: 'room-settings' };
-    const previous = await Setting.findOne(filter).session(session).lean();
-    const value = structuredClone(previous?.value || createDefaultRoomSettings(roomId));
-    value.fields ||= [];
-    const bindings = { ...(value.itziManagedFields?.bindings || {}) };
-    for (const template of TEMPLATE) {
-        const candidates = value.fields.filter(field => field.ownerIntegration === 'ITZI' && field.protectedSourceKey === template.sourceKey);
-        if (candidates.length > 1) fail('ITZI_FIELD_MAPPING_CONFLICT', 'קיימים שדות כפולים לאותו מקור IT‑Zi. נדרש תיקון מבוקר.');
-        let field = candidates[0];
-        if (bindings[template.sourceKey] && field?.id !== bindings[template.sourceKey]) fail('ITZI_FIELD_MAPPING_CONFLICT', 'המיפוי השמור של IT‑Zi אינו תואם לשדות החדר.');
-        if (field && (field.type !== template.type || field.cannotDelete !== true || field.required !== false || field.active === false || field.visible === false || field.showInDetails === false)) {
-            fail('ITZI_FIELD_MAPPING_CONFLICT', 'שדה IT‑Zi קיים אינו תואם לחוזה המוגן.');
-        }
-        // Display names never establish semantic equivalence with ordinary fields.
-        if (!field) {
-            field = {
-                id: `field-itzi-${randomUUID()}`, name: template.name, type: template.type,
-                typeLabel: template.type === 'longtext' ? 'טקסט חופשי' : 'טקסט קצר',
-                group: 'room', scope: 'room', required: false, locked: true,
-                active: true, visible: true, showInNewInquiry: true, showInRow: false, showInDetails: true,
-                width: template.type === 'longtext' ? 'רוחב מלא' : 'חצי רוחב',
-                placeholder: '', helpText: 'שדה מנוהל של IT‑Zi. אינו ניתן למחיקה.',
-                options: [], dependencyMap: {}, linkConfig: {}, maxLength: template.maxLength,
-                ownerIntegration: 'ITZI', protectedSourceKey: template.sourceKey,
-                cannotDelete: true, templateVersion: TEMPLATE_VERSION
-            };
-            value.fields.push(field);
-        }
-        bindings[template.sourceKey] = field.id;
-    }
-    value.itziManagedFields = { templateVersion: TEMPLATE_VERSION, templateHash: TEMPLATE_HASH, bindings };
-    value.sections ||= [];
-    const referenced = new Set(value.sections.flatMap(section => section.fields || []).map(field => field.id));
-    const missing = Object.values(bindings).filter(id => !referenced.has(id));
-    if (missing.length) {
-        let section = value.sections.find(item => item.id === 'itzi-source');
-        if (!section) { section = { id: 'itzi-source', title: 'נתוני IT‑Zi', fields: [] }; value.sections.push(section); }
-        for (const id of missing) section.fields.push({ id, visible: true, width: value.fields.find(field => field.id === id).width });
-    }
-    const normalized = ensureInquiryDetailLayout(value);
-    if (previous && equal(previous.value, normalized)) return {
-        templateVersion: TEMPLATE_VERSION, templateHash: TEMPLATE_HASH, bindings,
-        fields: fieldSummary(normalized), settingsVersion: previous.version
-    };
-    let saved;
-    if (previous) {
-        saved = await Setting.findOneAndUpdate({ ...filter, version: previous.version }, {
-            $set: { value: normalized, updatedBy: userId }, $inc: { version: 1 }
-        }, { session, runValidators: true, returnDocument: 'after' });
-        if (!saved) fail('SETTINGS_VERSION_CONFLICT', 'הגדרות החדר השתנו בזמן הכנת שדות IT‑Zi.');
-    } else {
-        [saved] = await Setting.create([{
-            ...filter, systemId: lineage.system._id, environmentId: lineage.environment._id,
-            subEnvironmentId: lineage.subEnvironment._id, roomId: lineage.room._id,
-            value: normalized, version: 1, updatedBy: userId
-        }], { session });
-    }
-    return { templateVersion: TEMPLATE_VERSION, templateHash: TEMPLATE_HASH, bindings, fields: fieldSummary(normalized), settingsVersion: saved.version };
+const reservedFields = new Set(['customerId', 'customerName', 'phone', 'subject', 'description', 'priority', 'treatment', 'customerEmail']);
+function compatibleField(field, template) {
+    if (!field || reservedFields.has(field.id) || field.group === 'system' || field.scope === 'system'
+        || field.type !== template.type || field.required === true || field.active === false || field.visible === false
+        || field.showInDetails === false || field.showInNewInquiry === false || field.parentId
+        || (field.minLength != null && field.minLength !== '' && Number(field.minLength) > 0)
+        || (field.maxLength != null && field.maxLength !== '' && (!Number.isFinite(Number(field.maxLength)) || Number(field.maxLength) < template.maxLength))) return false;
+    return !isManagedField(field) || (field.ownerIntegration === 'ITZI' && field.protectedSourceKey === template.sourceKey && field.cannotDelete === true);
 }
 
-module.exports = { TEMPLATE, TEMPLATE_VERSION, TEMPLATE_HASH, isManagedField, fieldSummary, assertManagedFieldUpdate, ensureManagedFields, planManagedFieldVisibility, upgradeManagedFieldVisibility };
+function mappingState(settings = {}, requestedBindings) {
+    const fields = settings.fields || [], bindings = {}, issues = [], mappedFields = [];
+    const saved = settings.itziManagedFields?.bindings || {};
+    const explicit = requestedBindings !== undefined;
+    if (explicit) require('./validation.js').keys(requestedBindings, TEMPLATE.map(item => item.sourceKey), 'bindings');
+    for (const template of TEMPLATE) {
+        const legacy = fields.filter(field => field.ownerIntegration === 'ITZI' && field.protectedSourceKey === template.sourceKey);
+        const fieldId = explicit ? requestedBindings[template.sourceKey] : saved[template.sourceKey] || (legacy.length === 1 ? legacy[0].id : undefined);
+        const matches = fields.filter(field => field.id === fieldId);
+        const field = matches.length === 1 ? matches[0] : null;
+        // Historical managed fields may still be hidden in the manual-entry form;
+        // retain their existing binding until the separate explicit display upgrade.
+        const compatible = candidate => compatibleField(candidate?.ownerIntegration === 'ITZI' ? { ...candidate, showInNewInquiry: true } : candidate, template);
+        const valid = field && compatible(field) && !Object.values(bindings).includes(fieldId);
+        if (fieldId && valid) bindings[template.sourceKey] = fieldId;
+        else issues.push({ sourceKey: template.sourceKey, problem: fieldId ? 'השדה שנבחר אינו מתאים, אינו זמין או משמש למיפוי אחר' : 'חסר מיפוי לשדה קיים' });
+        mappedFields.push({ sourceKey: template.sourceKey, fieldId: valid ? fieldId : null, name: template.name, type: template.type,
+            maxLength: template.maxLength, cannotDelete: Boolean(valid && field.cannotDelete),
+            options: fields.filter(candidate => compatible(candidate) && fields.filter(other => other.id === candidate.id).length === 1)
+                .map(candidate => ({ fieldId: candidate.id, name: candidate.name })) });
+    }
+    return { ready: issues.length === 0, bindings, fields: mappedFields, issues, templateVersion: TEMPLATE_VERSION, templateHash: TEMPLATE_HASH };
+}
+
+// Read and validate only. Configuring an integration never creates fields,
+// sections or settings documents and never retags an ordinary room field.
+async function ensureManagedFields({ roomId, bindings, session }) {
+    if (!session) fail('ITZI_FIELD_TRANSACTION_REQUIRED', 'Field mapping requires the routing transaction', 500);
+    const previous = await Setting.findOne({ scopeType: 'ROOM', scopeId: roomId, namespace: 'room-settings' }).session(session).lean();
+    const settings = previous?.value || createDefaultRoomSettings(roomId);
+    const plan = mappingState(settings, bindings);
+    const invalid = plan.issues.filter(issue => bindings?.[issue.sourceKey]);
+    if (invalid.length) throw new AppError({ statusCode: 422, code: 'ITZI_FIELD_MAPPING_INVALID',
+        message: invalid.map(issue => issue.sourceKey + ': ' + issue.problem).join('; '),
+        fieldErrors: Object.fromEntries(invalid.map(issue => ['bindings.' + issue.sourceKey, issue.problem])) });
+    return { ...plan, settingsVersion: previous?.version || 0 };
+}
+
+module.exports = { mappingState, compatibleField, TEMPLATE, TEMPLATE_VERSION, TEMPLATE_HASH, isManagedField, fieldSummary, assertManagedFieldUpdate, ensureManagedFields, planManagedFieldVisibility, upgradeManagedFieldVisibility };

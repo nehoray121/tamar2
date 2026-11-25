@@ -1,5 +1,6 @@
 ﻿import React, { useEffect, useMemo, useState } from 'react';
-import { CompactTable, Drawer, StatusBadge, SuperAdminCard } from './SuperAdminPrimitives.jsx';
+import { AdminDate, CompactTable, Drawer, StatusBadge, SuperAdminCard } from './SuperAdminPrimitives.jsx';
+import { formatCalendarDate } from '../services/metricPresentation.js';
 
 const PAGE_SIZE = 5;
 
@@ -50,7 +51,7 @@ const ChangeLogTab = ({ data }) => {
     const rows = filteredEvents.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE).map((event) => ({
         id: event.id,
         raw: event,
-        cells: [event.date, event.actor, event.action, event.inquiryId, formatEventScope(event), event.result, event.details]
+        cells: [<AdminDate value={event.timestamp} />, event.actor, event.action, event.inquiryId, formatEventScope(event), event.result, event.details]
     }));
 
     return (
@@ -59,18 +60,18 @@ const ChangeLogTab = ({ data }) => {
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] p-3">
                     <h3 className="text-[15px] font-black text-[var(--color-text-primary)]">יומן שינויים</h3>
                     <div className="flex flex-wrap gap-2">
-                        <input value={query} onChange={(event) => setQuery(event.target.value)} className="inquiry-input-surface h-9 w-56 rounded-lg px-3 text-[12px] font-bold" placeholder="חיפוש לפי משתמש, חדר או פנייה..." />
-                        <select value={dateFilter} onChange={(event) => setDateFilter(event.target.value)} className="inquiry-input-surface h-9 rounded-lg px-3 text-[12px] font-bold">
+                        <input value={query} onChange={(event) => setQuery(event.target.value)} className="inquiry-input-surface h-9 w-56 max-w-full rounded-lg px-3 text-[12px] font-bold" placeholder="חיפוש לפי משתמש, חדר או פנייה..." aria-label="חיפוש לפי משתמש, חדר או פנייה" />
+                        <select value={dateFilter} aria-label="סינון לפי תאריך" onChange={(event) => setDateFilter(event.target.value)} className="inquiry-input-surface h-9 max-w-full rounded-lg px-3 text-[12px] font-bold">
                             <option value="all">כל התאריכים</option>
-                            {dateOptions.filter((item) => item !== 'all').map((item) => <option key={item} value={item}>{item}</option>)}
+                            {dateOptions.filter((item) => item !== 'all').map((item) => <option key={item} value={item} dir="ltr">{formatCalendarDate(item)}</option>)}
                         </select>
-                        <select value={action} onChange={(event) => setAction(event.target.value)} className="inquiry-input-surface h-9 rounded-lg px-3 text-[12px] font-bold">
+                        <select value={action} aria-label="סינון לפי פעולה" onChange={(event) => setAction(event.target.value)} className="inquiry-input-surface h-9 max-w-full rounded-lg px-3 text-[12px] font-bold">
                             {actions.map((item) => <option key={item} value={item}>{item === 'all' ? 'כל הפעולות' : item}</option>)}
                         </select>
                     </div>
                 </div>
                 <div className="min-h-0 flex-1 p-3">
-                    <CompactTable columns={['תאריך ושעה', 'משתמש מבצע', 'פעולה', 'פנייה', 'תחום ארגוני', 'תוצאה', 'פרטים']} rows={rows} onRowClick={(row) => setDrawerItem(row.raw)} emptyText="לא נמצאו אירועים בטווח שנבחר" />
+                    <CompactTable label="אירועים ביומן השינויים" dateColumn={0} columns={['תאריך ושעה', 'משתמש מבצע', 'פעולה', 'פנייה', 'תחום ארגוני', 'תוצאה', 'פרטים']} rows={rows} onRowClick={(row) => setDrawerItem(row.raw)} emptyText="לא נמצאו אירועים בטווח שנבחר" />
                 </div>
                 <div className="flex shrink-0 items-center justify-between border-t border-[var(--color-border)] px-3 py-2 text-[12px] font-bold text-[var(--color-text-muted)]">
                     <span>עמוד {Math.min(page + 1, pageCount)} מתוך {pageCount}</span>
@@ -82,10 +83,10 @@ const ChangeLogTab = ({ data }) => {
             </SuperAdminCard>
 
             <Drawer title={drawerItem?.action || 'אירוע'} subtitle="פרטי האירוע מוצגים לפי הנתונים הארגוניים והפנייה בפועל." item={drawerItem} onClose={() => setDrawerItem(null)}>
-                <div className="space-y-3 text-[13px] font-semibold leading-6 text-[var(--color-text-secondary)]">
+                <div className="space-y-3 text-[13px] font-semibold leading-6 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
                     <StatusBadge severity={resultSeverity(drawerItem?.result)}>{drawerItem?.result}</StatusBadge>
                     <p><b>מבצע:</b> {drawerItem?.actor || 'לא זמין'}</p>
-                    <p><b>תאריך ושעה:</b> {drawerItem?.date || 'לא זמין'}</p>
+                    <p><b>תאריך ושעה:</b> <AdminDate value={drawerItem?.timestamp} /></p>
                     <p><b>פנייה:</b> {drawerItem?.inquiryId || 'לא זמין'}</p>
                     <p><b>חדר/תחום:</b> {formatEventScope(drawerItem || {})}</p>
                     {drawerItem?.sourceRoomName && <p><b>חדר מקור:</b> {drawerItem.sourceRoomName}</p>}

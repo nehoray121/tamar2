@@ -1,12 +1,11 @@
 'use strict';
-// Real inquiry/notification services and worker over controlled in-memory model
-// I/O. No SMTP or MongoDB connection. Real loopback SMTP is tested separately.
+// Real inquiry and notification services with a controlled model and mail mock.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const TicketService = require('../src/modules/tickets/services/TicketService.js');
 const NotificationService = require('../src/modules/customerNotifications/CustomerNotificationService.js');
 const Worker = require('../src/modules/customerNotifications/CustomerNotificationWorker.js');
-const { readCustomerEmailConfig } = require('../src/modules/customerNotifications/config.js');
+const { DEFAULTS } = require('../src/modules/customerNotifications/config.js');
 const id = value => value.toString(16).padStart(24, '0');
 const defer = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 const matches = (row, filter) => Object.entries(filter).every(([key, value]) => {
@@ -16,10 +15,9 @@ const matches = (row, filter) => Object.entries(filter).every(([key, value]) => 
         op === '$in' ? operand.includes(row[key]) : op === '$lt' ? row[key] < operand : op === '$lte' ? row[key] <= operand : false);
     return row[key] === value;
 });
-function fixture(mode = 'disabled', send = async () => {}) {
+function fixture(mode = 'disabled', sendEmail = async () => true) {
     let now = new Date('2026-10-12T11:00:00Z');
-    const config = readCustomerEmailConfig(mode === 'disabled' ? {} : { NODE_ENV: 'test', CUSTOMER_EMAIL_MODE: 'capture',
-        SMTP_HOST: '127.0.0.1', SMTP_FROM: 'synthetic@example.test', SMTP_TLS_MODE: 'plain' });
+    const config = { ...DEFAULTS, mode };
     let state = { tickets: new Map(), records: new Map(), history: [], sequence: 0, realtime: [] };
     const session = { inTransaction: () => true };
     const update = (filter, changes, options = {}) => {
@@ -39,7 +37,9 @@ function fixture(mode = 'disabled', send = async () => {}) {
         findOneAndUpdate: (filter, changes, options) => ({ lean: async () => update(filter, changes, options) }),
         findOne: filter => query(filter, true), find: filter => query(filter, false)
     };
-    const notifications = new NotificationService({ config, clock: () => now }); notifications.model = async () => Model;
+    const notifications = new NotificationService({ config, clock: () => now,
+        loadSettings: async () => ({ defaultEmailDomain: 'example.test', fromAddress: 'synthetic@example.test', replyTo: 'reply@example.test' })
+    }); notifications.model = async () => Model;
     const tickets = new TicketService({
         transactionRunner: { async run(work) { const before = structuredClone(state); try { return await work(session); } catch (error) { state = before; throw error; } } },
         authorizationService: { resolveAccess: async () => ({}), canCreate: () => true, canView: () => true, canClose: () => true, actorRoleContext: () => 'ROOM_MANAGER' },
@@ -57,11 +57,11 @@ function fixture(mode = 'disabled', send = async () => {}) {
                 Object.assign(row, changes, { version: version + 1 }); return structuredClone(row);
             }
         },
-        historyRepository: { append: async (payload, options) => { assert.equal(options.session, session); const event = { ...payload, _id: id(1000 + state.history.length) }; state.history.push(event); return event; } },
+        historyRepository: { withTicketActors: async tickets => tickets, append: async (payload, options) => { assert.equal(options.session, session); const event = { ...payload, _id: id(1000 + state.history.length) }; state.history.push(event); return event; } },
         customerNotifications: notifications, realtimePublisher: { publish: (...event) => state.realtime.push(event) },
         assigneeSummaryService: { forTicket: async () => [] }, capabilityService: { forTicket: () => ({}) }
     });
-    const worker = new Worker({ config, clock: () => now, transport: { send } });
+    const worker = new Worker({ config, clock: () => now, sendEmail });
     const create = key => tickets.create(id(8), { roomId: id(4), subject: 'Synthetic inquiry', description: 'PRIVATE', priority: 'MEDIUM', clientRequestId: key,
         fieldValues: { customerId: '00012345', phone: '0501234567', customerName: 'לקוח בדיקה', customerEmail: 'synthetic-customer@example.test' } });
     const rows = ticketId => [...state.records.values()].filter(row => row.ticketId === ticketId);
@@ -83,7 +83,7 @@ test('default-disabled create and close still commit normal inquiry/history with
 
 test('UNKNOWN preserves safe quarantine while ordinary close commits and unrelated inquiry dispatch progresses', async t => {
     let sends = 0;
-    const f = fixture('capture', async () => { if (++sends === 1) throw Object.assign(new Error('ambiguous'), { code: 'SMTP_OUTCOME_UNKNOWN', unknown: true }); });
+    const f = fixture('external', async () => { if (++sends === 1) throw new Error('ambiguous'); return true; });
     const opened = await f.create('ambiguous-opening'); await f.worker.process(f.Model, f.rows(opened.id)[0]);
     assert.equal(f.rows(opened.id)[0].state, 'UNKNOWN');
     const closed = await f.tickets.close(id(8), opened.id, opened.version, 'Safe close despite mail uncertainty');
@@ -101,17 +101,48 @@ test('UNKNOWN preserves safe quarantine while ordinary close commits and unrelat
     t.diagnostic(JSON.stringify({ unknownRecoverySupported: false, closureState: status[1].state, blockerDetailsProvided: status[1].blockedBy !== undefined }));
 });
 
-test('expired-lease recovery fences a late SMTP acceptance and never automatically resends UNKNOWN', async () => {
+test('expired-lease recovery fences a late provider acceptance and never automatically resends UNKNOWN', async () => {
     const entered = defer(), release = defer(); let sends = 0;
-    const f = fixture('capture', async () => { sends++; entered.resolve(); await release.promise; });
+    const f = fixture('external', async () => { sends++; entered.resolve(); await release.promise; return true; });
     const opened = await f.create('late-acceptance'); const original = f.rows(opened.id)[0];
     const delivery = f.worker.process(f.Model, original); await entered.promise;
     assert.equal(f.rows(opened.id)[0].state, 'IN_FLIGHT'); f.advance(f.config.leaseMs + 1);
     await f.worker.recover(f.Model, new Date('2026-10-12T11:10:00Z'));
     release.resolve(); await delivery;
-    const row = f.rows(opened.id)[0]; assert.equal(row.state, 'UNKNOWN'); assert.equal(row.lastErrorCode, 'SMTP_LEASE_EXPIRED'); assert.equal(row.attemptCount, 1);
+    const row = f.rows(opened.id)[0]; assert.equal(row.state, 'UNKNOWN'); assert.equal(row.lastErrorCode, 'EMAIL_INTEGRATION_LEASE_EXPIRED'); assert.equal(row.attemptCount, 1);
     assert.equal(await f.worker.process(f.Model, row), 0); assert.equal(sends, 1);
     assert.equal(row.messageId, original.messageId); assert.equal(row.recipient, original.recipient);
+});
+
+test('outbound payload uses existing HTML and only true confirms delivery; concurrent workers claim one event', async () => {
+    const requests = [];
+    const f = fixture('external', async payload => { requests.push(payload); return true; });
+    const opened = await f.create('payload');
+    assert.equal(requests.length, 0);
+    const row = f.rows(opened.id)[0];
+    const other = new Worker({ config: f.config, sendEmail: async payload => { requests.push(payload); return true; },
+        clock: () => new Date('2026-10-12T11:00:00Z') });
+    await Promise.all([f.worker.process(f.Model, row), other.process(f.Model, row)]);
+    assert.equal(requests.length, 1);
+    const { html, subject, ...envelope } = requests[0];
+    assert.match(html, /dir="rtl"/);
+    assert.match(subject, /\S/);
+    assert.equal(html.includes('PRIVATE'), false);
+    assert.deepEqual(envelope, { from: 'synthetic@example.test', to: '00012345@example.test', cc: [], bcc: [], replyTo: 'reply@example.test', attachments: [] });
+    assert.equal(f.rows(opened.id)[0].state, 'ACCEPTED');
+});
+
+test('false and undefined keep the inquiry committed and record no successful send', async () => {
+    for (const [sendEmail, expected] of [[async () => false, 'FAILED'], [async () => undefined, 'UNKNOWN']]) {
+        const f = fixture('external');
+        const worker = new Worker({ config: f.config, sendEmail, clock: () => new Date('2026-10-12T11:00:00Z') });
+        const opened = await f.create(expected);
+        const closed = await f.tickets.close(id(8), opened.id, opened.version, 'Already committed');
+        await worker.process(f.Model, f.rows(opened.id)[0]);
+        assert.equal(closed.status, 'CLOSED');
+        assert.equal(f.rows(opened.id)[0].state, expected);
+        assert.equal(f.rows(opened.id)[0].acceptedAt, null);
+    }
 });
 
 test('disabled-mode operator retry remains forbidden and cannot silently enable queued customer delivery', async () => {

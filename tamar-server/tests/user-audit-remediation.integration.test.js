@@ -91,50 +91,39 @@ test('AUTH-F01: protected membership endpoint validates submitted scope rather t
     } finally { await f.close(); }
 });
 
-test('UL-F01: clear, replace, omit, whitespace, invalid/null, conflict and retry preserve committed email/version', async () => {
+test('UL-F01: derived email cannot be manually changed; omit, conflict and retry preserve mailbox/version', async () => {
     const f = await createP1Fixture();
+    // Configure an explicit synthetic domain; never depend on a developer's mail environment.
+    f.services.userRepository.emailDomain = '@example.test';
     try {
-        const created = await f.api(f.admin, '/api/users', 'POST', { ...createBody(f, 'ROOM_USER'), email: 'before@example.invalid' });
+        const input = createBody(f, 'ROOM_USER');
+        const created = await f.api(f.admin, '/api/users', 'POST', { ...input, email: 'before@example.invalid' });
         assert.equal(created.status, 201);
         const id = created.body.data.id;
+        const derived = created.body.data.email;
+        assert.equal(derived, input.personalNumber + '@example.test');
         let version = created.body.data.version;
-        const fresh = async () => {
-            const api = await f.api(f.admin, `/api/users/${id}`);
-            assert.equal(api.status, 200);
-            return { api: api.body.data, db: await User.findById(id).lean() };
-        };
-        const patch = async (body, expected = version) => f.api(f.admin, `/api/users/${id}`, 'PATCH', body, expected);
-        for (const [body, stored, returned] of [
-            [{ email: '' }, '', null],
-            [{ email: ' REPLACED@EXAMPLE.INVALID ' }, 'replaced@example.invalid', 'replaced@example.invalid'],
-            [{ displayName: 'שם בלבד' }, 'replaced@example.invalid', 'replaced@example.invalid'],
-            [{ email: '   ' }, '', null]
-        ]) {
-            const response = await patch(body);
-            assert.equal(response.status, 200, JSON.stringify(response.body));
-            assert.equal(response.body.data.version, version + 1);
-            version += 1;
-            const state = await fresh();
-            assert.equal(response.body.data.email, returned);
-            assert.equal(state.api.email, returned);
-            assert.equal(state.db.email, stored);
-            assert.equal(state.db.__v, version);
-        }
-        for (const email of ['invalid-email', null]) {
+        const fresh = async () => ({ api: (await f.api(f.admin, `/api/users/${id}`)).body.data, db: await User.findById(id).lean() });
+        const patch = (body, expected = version) => f.api(f.admin, `/api/users/${id}`, 'PATCH', body, expected);
+        for (const email of ['', ' REPLACED@EXAMPLE.INVALID ', '   ', 'invalid-email', null]) {
             const before = await fresh();
             const denied = await patch({ email });
             assert.equal(denied.status, 400);
             assert.equal(denied.body.error.code, 'VALIDATION_ERROR');
             assert.deepEqual(await fresh(), before);
         }
+        const renamed = await patch({ displayName: 'Mailbox unchanged' });
+        assert.equal(renamed.status, 200); version++;
+        assert.equal(renamed.body.data.email, derived);
         const before = await fresh();
-        const conflict = await patch({ email: 'retry@example.invalid' }, version - 1);
+        const conflict = await patch({ displayName: 'Retry rename' }, version - 1);
         assert.equal(conflict.status, 409);
         assert.equal(conflict.body.error.code, 'USER_VERSION_CONFLICT');
         assert.deepEqual(await fresh(), before);
-        const retry = await patch({ email: 'retry@example.invalid' });
+        const retry = await patch({ displayName: 'Retry rename' });
         assert.equal(retry.status, 200);
-        assert.equal((await fresh()).db.email, 'retry@example.invalid');
+        assert.equal(retry.body.data.version, version + 1);
+        assert.equal((await fresh()).api.email, derived);
     } finally { await f.close(); }
 });
 

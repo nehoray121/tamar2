@@ -6,7 +6,6 @@ import { useRoomHierarchy } from '../../features/rooms/hooks/useRoomHierarchy.js
 import { buildHierarchyBreadcrumb } from '../../features/rooms/services/hierarchyBreadcrumbModel.js';
 import CreateItemModal from './CreateItemModal.jsx';
 import './hierarchyResponsive.css';
-import EnvironmentEmailSettings from '../../features/rooms/components/EnvironmentEmailSettings.jsx';
 import EnvironmentOuSettings from '../../features/rooms/components/EnvironmentOuSettings.jsx';
 
 const ActionButton = ({ children, onClick, primary = false, className = '', ...props }) => (
@@ -165,18 +164,18 @@ const GuidancePanel = ({ selectedItem, level, breadcrumb, rooms, onOpenUserManag
     );
 };
 
-const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onOpenAccessRequests, onRoomSelect }) => {
+const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onOpenAccessRequests, onOpenLearning, onRoomSelect, guidedLevel }) => {
     const {
-        level, selectedSubEnvironment, openSubEnvironment, browseSubEnvironments, browseEnvironmentRooms, previewRoomId, selectDirectoryRoom,
+        level: directoryLevel, selectedSubEnvironment, openSubEnvironment, browseSubEnvironments, browseEnvironmentRooms, previewRoomId, selectDirectoryRoom,
         showCreateModal, setShowCreateModal, selectedEnvironment,
         subEnvs, roomsList, hierarchyStatus, hierarchyError, retryHierarchy,
         canCreateSubEnvironment, canPrepareFirstRoom, canCreateRoomFor, createSubEnvironment, createRoom
     } = useRoomHierarchy();
+    const level = guidedLevel || directoryLevel;
     const [query, setQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [selectedId, setSelectedId] = useState(null);
     const [notice, setNotice] = useState('');
-    const [showEmailSettings, setShowEmailSettings] = useState(false);
     const [showOuSettings, setShowOuSettings] = useState(false);
 
     useEffect(() => {
@@ -185,7 +184,6 @@ const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onOpenAccessReque
         setStatusFilter('all');
         setShowCreateModal(null);
         setNotice('');
-        setShowEmailSettings(false);
         setShowOuSettings(false);
     }, [selectedEnvironment?.id, selectedSubEnvironment?.id, level, setShowCreateModal]);
 
@@ -289,7 +287,7 @@ const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onOpenAccessReque
 </div>
 <header className="tamar-hierarchy-header-v3 flex shrink-0 items-center justify-between gap-4 px-6 pb-3 pt-5">
     <div className="min-w-0 text-right">
-        <h1 className="text-[25px] font-black leading-8 tracking-tight text-[var(--color-text-primary)]">
+        <h1 data-learning-anchor="directory-heading" className="text-[25px] font-black leading-8 tracking-tight text-[var(--color-text-primary)]">
             {level === 'sub_envs'
                 ? 'בחירת תת־סביבה'
                 : 'בחירת חדר'}
@@ -331,6 +329,7 @@ const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onOpenAccessReque
                         <div className="tamar-hierarchy-toolbar-v3 mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-[18px] border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-2.5">
                             <nav
                                 data-testid="organization-breadcrumb"
+                                data-learning-anchor="directory-path"
                                 data-breadcrumb-direction="rtl-row"
                                 dir="rtl"
                                 className="inquiry-control flex min-w-0 flex-row items-center gap-1 rounded-xl px-3"
@@ -379,17 +378,17 @@ const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onOpenAccessReque
                                 </div>
                                 <ActionButton onClick={onOpenEnvModal}><Icon name="arrowDownUp" className="h-3.5 w-3.5" /> החלף סביבה</ActionButton>
                                 {canCreateSubEnvironment && <ActionButton data-testid="organization-edit-environment-ou" onClick={() => setShowOuSettings(value => !value)}>OU של הסביבה</ActionButton>}
-                                {/* {canCreateSubEnvironment && <ActionButton onClick={() => setShowEmailSettings((value) => !value)}>דואר לסביבה</ActionButton>} */}
                                 {/* <ActionButton data-testid="organization-directory-toggle" onClick={level === 'sub_envs' ? browseEnvironmentRooms : backToSubEnvs}>
                                     {level === 'sub_envs' ? 'כל החדרים' : 'תתי־סביבות'}
                                 </ActionButton> */}
                                 {level === 'rooms' && selectedSubEnvironment && <ActionButton onClick={browseEnvironmentRooms}>כל החדרים</ActionButton>}
+                                {onOpenLearning && <ActionButton onClick={onOpenLearning}>הדרכה</ActionButton>}
                                 {onOpenAccessRequests && (
                                     <ActionButton onClick={onOpenAccessRequests}><Icon name="users" className="h-3.5 w-3.5" /> ניהול בקשות גישה</ActionButton>
                                 )}
                                 {canCreateCurrent && (
                                     <ActionButton
-                                        data-testid="organization-create-action"
+                                        data-testid="organization-create-action" data-learning-anchor="directory-create"
                                         primary
                                         onClick={() => setShowCreateModal(level === 'sub_envs' ? 'sub_env' : 'room')}
                                     >
@@ -400,7 +399,6 @@ const HierarchyPage = ({ onOpenEnvModal, onOpenUserManagement, onOpenAccessReque
                             </div>
                         </div>
 
-                        {showEmailSettings && canCreateSubEnvironment && <EnvironmentEmailSettings key={selectedEnvironment.id} environmentId={selectedEnvironment.id} />}
                         {showOuSettings && canCreateSubEnvironment && <EnvironmentOuSettings key={selectedEnvironment.id} environmentId={selectedEnvironment.id} onSaved={retryHierarchy} />}
                         {notice && (
                             <div role="status" aria-live="polite" className="mb-3 shrink-0 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2 text-[12px] font-black text-emerald-700 dark:text-emerald-300">

@@ -43,8 +43,12 @@ before(async () => {
 });
 after(dropAndDisconnectTestDatabase);
 
-test('fresh provisioning creates the explicit 4/8/16 IT-Zi topology and identities remain plaintext strings', async () => {
-    assert.deepEqual(['users', 'management', 'environment'].map(scope => COLLECTIONS[scope].length), [4, 8, 16]);
+test('fresh provisioning includes account learning progress and identities remain plaintext strings', async () => {
+    assert.deepEqual(['users', 'management', 'environment'].map(scope => COLLECTIONS[scope].length), [5, 8, 16]);
+    const progressIndexes = await factory.connectionFor('users').db.collection('learningProgress').indexes();
+    const userLesson = progressIndexes.find(index => index.name === 'uniq_user_learning_lesson');
+    assert.deepEqual(userLesson?.key, { userId: 1, lessonId: 1 });
+    assert.equal(userLesson.unique, true);
     for (const scope of ['users', 'management']) {
         const collections = await factory.connectionFor(scope).db.listCollections({}, { nameOnly: true }).toArray();
         assert.deepEqual(collections.map(row => row.name).filter(name => !name.startsWith('system.')).sort(), [...COLLECTIONS[scope]].sort());

@@ -17,6 +17,8 @@ const environmentSchema = new mongoose.Schema({
                 enum: require('../domain/environmentEmailSettings.js').EMAIL_DOMAINS,
                 required: true
             },
+            fromAddress: { type: String, maxlength: 254 },
+            replyTo: { type: String, maxlength: 254 },
             version: { type: Number, min: 1, required: true },
             updatedAt: { type: Date, required: true },
             updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }

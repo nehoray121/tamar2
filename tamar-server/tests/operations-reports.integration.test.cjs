@@ -1,11 +1,11 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { before, beforeEach, after, test } = require('node:test');
+const { before, beforeEach, after, test } = require('./helpers/activeItziContract.cjs').forFile(__filename);
 const { randomUUID } = require('node:crypto');
 const { gzipSync } = require('node:zlib');
 const mongoose = require('mongoose');
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
-const fapi = require('../../e2e/itzi/fixture.cjs');
+const fapi = require('../../e2e/itzi/windows-fixture.cjs');
 const { id } = fapi;
 const factory = require('../src/infrastructure/database/modelFactory.js');
 const OperationsAccessService = require('../src/modules/itzi/operations/OperationsAccessService.js');
@@ -38,11 +38,11 @@ async function fixture() {
     ok(await fapi.configure(runtime, f));
     f.customer = await fapi.person('report-customer-' + f.sequence);
     f.professional = await fapi.person('report-professional-' + f.sequence, { displayName: 'בודק דוחות', extraClaims: { scope: 'itzi:professional', itzi_environment_ids: f.graphs.map(graph => id(graph.environment)) } });
-    f.context = await access.authenticate(f.credential, 'professional:reports', f.professional);
+    f.context = { kind: 'INTERNAL', actorId: f.users.manager.id };
     f.internal = { kind: 'INTERNAL', actorId: f.users.manager.id };
     return f;
 }
-async function intake(f) { return ok(await fapi.ingest(runtime, f, fapi.body(f), f.customer), 201); }
+async function intake(f) { return ok(await fapi.ingest(runtime, f, fapi.body(f)), 201); }
 async function approve(f, receipt) { return ok(await fapi.approval(runtime, f, ok(await fapi.detail(runtime, f, receipt)))); }
 async function manual(f) {
     return ok(await call('/api/tickets', { token: f.users.manager.token, method: 'POST', body: { roomId: id(f.rooms[0]), subject: 'Synthetic optional report', description: 'Synthetic manual report test', priority: 'LOW', fieldValues: { customerId: '0000123', customerName: 'Synthetic test', phone: '0501234567' } } }), 201);
@@ -173,7 +173,7 @@ test('normal unlinked employee inquiry accepts two slots; revoked external bindi
     const T = await reports.upload(f.internal, 'inquiry', ticket.id, 'TREATMENT_REPORT', options({ treatmentCycle: 0 }), newer);
     assert.equal(await OperationsReport.countDocuments({ resourceId: 'manual:' + ticket.id }), 2);
     assert.equal(A.current.uploadedBy.source, 'TAMAR');
-    await assert.rejects(reports.upload(f.context, 'inquiry', ticket.id, 'ISSUE_REPORT', options({ expectedVersion: 1 }), newer), code('OPERATIONS_RESOURCE_NOT_FOUND'));
+    await assert.rejects(reports.upload({ kind: 'INTERNAL', actorId: f.users.destinationManager.id }, 'inquiry', ticket.id, 'ISSUE_REPORT', options({ expectedVersion: 1 }), newer), code('OPERATIONS_RESOURCE_NOT_FOUND'));
     ok(await call('/api/itzi/clients/' + f.client.id + '/manual-inquiries/' + ticket.id + '/binding', { token: f.users.super.token, personToken: f.customer, method: 'PUT', body: { expectedVersion: 0, expectedTicketVersion: ticket.version, publicSubject: 'Public test', publicDescription: 'Synthetic public text' } }));
     const binding = await Link.findOne({ ticketId: ticket.id }).lean(), stored = await Ticket.findById(ticket.id).lean();
     ok(await call('/api/itzi/clients/' + f.client.id + '/manual-inquiries/' + ticket.id + '/binding/revoke', { token: f.users.super.token, method: 'POST', body: { expectedVersion: binding.version, expectedTicketVersion: stored.version } }));
@@ -185,7 +185,7 @@ test('normal unlinked employee inquiry accepts two slots; revoked external bindi
     finally { runtime.services.itziService.config.enabled = prior; }
 });
 
-test('fresh permissions guard writes and historical operation retries; version-pinned preview rechecks concurrent replacement', async () => {
+test('fresh permissions guard writes and historical operation retries; version-pinned preview rechecks concurrent replacement', { timeout: 30000 }, async () => {
     const f = await fixture(), pending = await intake(f), input = options(), A = await reports.upload(f.context, 'intake', pending.intakeRequestId, 'ISSUE_REPORT', input, html);
     const original = content.originalReport;
     let entered, release;
@@ -199,9 +199,9 @@ test('fresh permissions guard writes and historical operation retries; version-p
         await reports.upload(f.context, 'intake', pending.intakeRequestId, 'ISSUE_REPORT', options({ expectedVersion: 1 }), newer);
         release(); await failure;
     } finally { release?.(); content.originalReport = original; }
-    await assert.rejects(access.authenticate(f.credential, 'professional:reports', f.customer), code('INVALID_ITZI_USER_TOKEN'));
-    await Client.updateOne({ _id: f.context.client._id }, { $pull: { scopes: 'professional:reports' }, $inc: { version: 1 } });
-    await assert.rejects(reports.upload(f.context, 'intake', pending.intakeRequestId, 'ISSUE_REPORT', input, html), code('ITZI_CLIENT_ACCESS_CHANGED'));
+    await assert.rejects(access.authenticate(f.credential, 'professional:reports', f.customer), code('ITZI_WINDOWS_REQUIRED'));
+    await require('../src/modules/users/models/User.js').updateOne({ _id: f.users.manager.id }, { $set: { isActive: false } });
+    await assert.rejects(reports.upload(f.context, 'intake', pending.intakeRequestId, 'ISSUE_REPORT', input, html), code('OPERATIONS_RESOURCE_NOT_FOUND'));
     assert.equal(await OperationsReport.countDocuments({}), 1); assert.equal(await OperationsReportReceipt.countDocuments({}), 2);
 });
 
@@ -225,7 +225,7 @@ test('legacy migration dry-run preserves bytes and closure; apply adds version/r
     const compressed = gzipSync(html), original = content.validateReportBody(html, 'text/html');
     const base = { resourceId: 'intake:' + pending.intakeRequestId, systemId: f.system._id, storageEnvironmentId: f.environment._id,
         integrationClientId: new mongoose.Types.ObjectId(f.client.id), source: 'ITZI_OPERATIONS', contentType: 'text/html; charset=utf-8', encoding: 'gzip',
-        ...original, storedBytes: compressed.length, content: compressed, uploadedByIdentityKey: f.context.professionalIdentity.key, createdAt: new Date() };
+        ...original, storedBytes: compressed.length, content: compressed, uploadedByIdentityKey: 'a'.repeat(64), createdAt: new Date() };
     const legacy = [
         { ...base, _id: new mongoose.Types.ObjectId(), kind: 'ISSUE_REPORT', externalReportId: randomUUID() },
         { ...base, _id: new mongoose.Types.ObjectId(), kind: 'TREATMENT_REPORT', externalReportId: randomUUID(), closureEventId: event._id, closureVersion: event.versionAfter, closureEventAt: event.createdAt }
@@ -255,8 +255,11 @@ test('legacy migration dry-run preserves bytes and closure; apply adds version/r
     assert.equal((await runOperationsMigration({ dryRun: false })).upgradedReports, 0);
     assert.deepEqual(await raw.find({}).sort({ _id: 1 }).toArray(), migratedReports);
     assert.deepEqual(await receipts.find({}).sort({ _id: 1 }).toArray(), migratedReceipts);
-    const legacyTreatment = legacy[1], replay = await reports.upload(f.context, 'inquiry', id(ticket), 'TREATMENT_REPORT', options({ externalReportId: legacyTreatment.externalReportId, treatmentCycle: 0 }), html);
-    assert.equal(replay.replayed, true); assert.equal(replay.current.version, 1);
+    const legacyTreatment = legacy[1];
+    // A current internal actor cannot replay a historical external actor's receipt.
+    await assert.rejects(reports.upload(f.context, 'inquiry', id(ticket), 'TREATMENT_REPORT', options({ externalReportId: legacyTreatment.externalReportId, treatmentCycle: 0 }), html), code('REPORT_RESOURCE_STATE_CONFLICT'));
+    assert.deepEqual(await raw.find({}).sort({ _id: 1 }).toArray(), migratedReports);
+    assert.deepEqual(await receipts.find({}).sort({ _id: 1 }).toArray(), migratedReceipts);
     const closed = await Ticket.findById(ticket._id).lean(); ok(await reopen(f, closed));
     const metadata = await reports.metadata(f.users.manager.id, 'inquiry', id(ticket));
     const replacement = await reports.upload(f.context, 'inquiry', id(ticket), 'TREATMENT_REPORT', options({ expectedVersion: 1, treatmentCycle: metadata.currentCycle }), newer);

@@ -95,7 +95,7 @@ test('test database helper hard-fails outside an explicitly owned replica and pr
     assert.doesNotMatch(helper, /const TEST_MONGODB_URI\s*=\s*process\.env\.TEST_MONGODB_URI\s*\|\|/);
     const { DATABASES, COLLECTIONS } = require('../src/infrastructure/database/topology.js');
     assert.deepEqual(DATABASES, { users: 'tamar_users', management: 'tamar_management' });
-    assert.deepEqual(COLLECTIONS.users, ['users', 'memberships', 'accessRequests', 'userLifecycle']);
+    assert.deepEqual(COLLECTIONS.users, ['users', 'memberships', 'accessRequests', 'userLifecycle', 'learningProgress']);
     assert.deepEqual(COLLECTIONS.management, ['organizationRegistry', 'ticketDirectory', 'runtime', 'auditEvents', 'integrationClients', 'intakeDirectory', 'operationsReports', 'operationsReportReceipts']);
     assert.deepEqual(COLLECTIONS.environment, ['organizationNodes', 'settings', 'tickets', 'ticketMessages', 'events', 'boardCategories', 'userBoardState', 'slaPolicies', 'runtime', 'itziRouting', 'intakeRequests', 'integrationTicketLinks', 'intakeCategories', 'operationsViews', 'operationsSessions', 'operationsActivity']);
     // The real helper intentionally checks ownership at import time. Test that

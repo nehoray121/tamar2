@@ -43,14 +43,14 @@ const LoadBarRow = ({ item, maxValue, fillClass }) => {
         : 0;
 
     return (
-        <div className="grid grid-cols-[minmax(0,180px)_minmax(0,1fr)_56px] items-center gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3">
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_56px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-3 sm:grid-cols-[minmax(0,180px)_minmax(0,1fr)_56px] sm:gap-4 sm:px-4">
             <div className="min-w-0 text-right">
-                <div className="truncate text-[13px] font-black text-[var(--color-text-primary)]">
+                <div className="[overflow-wrap:anywhere] text-[13px] font-black text-[var(--color-text-primary)]">
                     {item.name || item.label}
                 </div>
 
                 {item.contextName && (
-                    <div className="mt-0.5 truncate text-[11px] font-bold text-[var(--color-text-muted)]">
+                    <div className="mt-0.5 [overflow-wrap:anywhere] text-[11px] font-bold text-[var(--color-text-muted)]">
                         {item.contextName}
                     </div>
                 )}
@@ -160,9 +160,9 @@ const PerformanceTab = ({ data }) => {
     return (
         <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
             <div className="flex shrink-0 justify-end">
-                <div className="flex rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-1">
+                <div className="flex flex-wrap rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-1">
                     {subTabs.map((tab) => (
-                        <button key={tab.id} type="button" onClick={() => setSubTab(tab.id)} className={`rounded-lg px-3 py-1.5 text-[12px] font-black transition ${subTab === tab.id ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]' : 'text-[var(--color-text-secondary)] hover:text-[var(--color-primary)]'}`}>{tab.label}</button>
+                        <button key={tab.id} type="button" aria-pressed={subTab === tab.id} onClick={() => setSubTab(tab.id)} className={`rounded-lg px-3 py-1.5 text-[12px] font-black transition ${subTab === tab.id ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]' : 'text-[var(--color-text-secondary)] hover:text-[var(--color-primary)]'}`}>{tab.label}</button>
                     ))}
                 </div>
             </div>
@@ -171,7 +171,8 @@ const PerformanceTab = ({ data }) => {
 
             {subTab === 'sla' && (
                 <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-3">
-                    {performance.response.map((item) => <MetricCard key={item.id} title={item.label} value={formatMetric(item)} subtitle={item.type === 'duration' ? 'ממוצע בטווח הנוכחי' : 'מספר פניות בטווח הנוכחי'} icon="clock" tone="primary" />)}
+                    {performance.response.map((item) => <MetricCard key={item.id} title={item.label} value={formatMetric(item)}
+                        subtitle={['averageHandlingHours', 'slaCompliance'].includes(item.id) ? 'לפי הפניות שנסגרו בטווח שנבחר' : 'בהיקף הארגוני שנבחר'} icon="clock" tone="primary" />)}
                     <SuperAdminCard className="col-span-full p-4">
                         <h3 className="mb-3 text-[15px] font-black text-[var(--color-text-primary)]">פתוחות מול סגורות</h3>
                         <div className="grid gap-3 sm:grid-cols-2">
@@ -184,7 +185,7 @@ const PerformanceTab = ({ data }) => {
             {subTab === 'assignments' && (
                 <div className="grid min-h-0 flex-1 gap-3 xl:grid-cols-[minmax(0,1fr)_300px]">
                     <BarList title="שיוכים אוטומטיים מול ידניים" subtitle="התפלגות פעולות שיוך" items={performance.assignment} />
-                    <MetricCard title="כשלי שיוך" value={performance.assignmentFailures} subtitle="נדרשת בדיקה בחדרים ללא מטפלים" icon="alertTriangle" tone="danger" />
+                    <MetricCard title="כשלי שיוך" value={formatMetric({ value: performance.assignmentFailures, unit: 'count' })} icon="alertTriangle" />
                 </div>
             )}
 

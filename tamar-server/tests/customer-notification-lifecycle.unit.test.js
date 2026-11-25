@@ -42,7 +42,7 @@ function fixture({ failNotification = false, canClose = true, canManage = true, 
                 return structuredClone(state.ticket);
             }
         },
-        historyRepository: { append: async (payload, options) => {
+        historyRepository: { withTicketActors: async tickets => tickets, append: async (payload, options) => {
             assert.equal(options.session, session);
             const event = { ...payload, _id: `event-${state.events.length + 1}` };
             state.events.push(event); return event;
@@ -51,7 +51,7 @@ function fixture({ failNotification = false, canClose = true, canManage = true, 
             enqueue: async ({ session: passed, ticket, ...event }) => {
                 assert.equal(passed, session);
                 if (failNotification) throw new Error('outbox persistence failed');
-                state.notifications.push({ ...event, ticketId: ticket._id, recipient: ticket.fieldValues.customerEmail });
+                state.notifications.push({ ...event, ticketId: ticket._id, recipient: require('../src/modules/customerNotifications/emailAddress.js').recipientEmail(ticket.fieldValues.customerId, '@example.test') });
             },
             listForTicket: async () => [{ id: 'failed', state: 'FAILED', retryable: true }, { id: 'accepted', state: 'ACCEPTED', retryable: false }],
             retry: async options => { assert.equal(options.session, session); }
@@ -71,7 +71,7 @@ test('creation captures one opening event in the same transaction; replay produc
     const replay = await f.service.create('operator', payload());
     assert.equal(first.id, replay.id);
     assert.equal(first.status, 'OPEN');
-    assert.deepEqual(f.state().notifications.map(n => [n.eventType, n.eventSequence, n.recipient]), [['OPENED', 1, 'customer@example.test']]);
+    assert.deepEqual(f.state().notifications.map(n => [n.eventType, n.eventSequence, n.recipient]), [['OPENED', 1, '00012345@example.test']]);
     assert.equal(f.state().sequence, 1);
 });
 
@@ -125,12 +125,12 @@ test('notification status/retry require current authorized inquiry access and re
     assert.deepEqual((await manager.service.retryNotification('operator', 'canonical', 'failed')).notifications.map(n => n.canRetry), [true, false]);
 });
 
-test('API recipient validation rejects injection/list/invalid values and preserves unrelated fields', () => {
+test('API discards manual recipients and preserves unrelated fields', () => {
     for (const email of ['a@b\r\nBcc:c@d', 'a@b,c@d', 'a@b;c@d', 'Person <a@b>', 'a..b@example.test', null, 42]) {
-        assert.throws(() => sanitizeFieldValues({ customerEmail: email }), { code: 'INVALID_CUSTOMER_EMAIL' });
+        assert.equal(sanitizeFieldValues({ customerEmail: email }).customerEmail, undefined);
     }
-    assert.equal(sanitizeFieldValues({ customerEmail: ' a@internal ', customerId: '00123' }).customerEmail, 'a@internal');
-    assert.equal(sanitizeFieldValues({ customerEmail: '' }).customerEmail, '');
+    assert.equal(sanitizeFieldValues({ customerEmail: ' a@internal ', customerId: '00123' }).customerEmail, undefined);
+    assert.equal(sanitizeFieldValues({ customerEmail: '' }).customerEmail, undefined);
     assert.equal(sanitizeFieldValues({ customerId: '00123' }).customerId, '00123');
 });
 

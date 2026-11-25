@@ -41,4 +41,6 @@ test('email settings API targets the explicit environment with a version precond
     assert.equal(calls[0][0], '/api/environments/environment%2FA/email-settings');
     assert.equal(calls[1][0], '/api/environments/environment%2FB/email-settings');
     assert.deepEqual(calls[1][1], { method: 'PUT', body: { defaultEmailDomain: 'army.idf.il' }, headers: { 'If-Match': '0' }, signal });
+    await api.updateEmailSettings({ environmentId: 'environment/B', defaultEmailDomain: 'army.idf.il', fromAddress: 'sender@example.invalid', replyTo: null, version: 1 });
+    assert.deepEqual(calls[2][1].body, { defaultEmailDomain: 'army.idf.il', fromAddress: 'sender@example.invalid', replyTo: null });
 });

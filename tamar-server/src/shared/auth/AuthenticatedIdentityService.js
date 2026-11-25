@@ -1,6 +1,8 @@
 const AppError = require('../errors/AppError.js');
 const { ROLES } = require('./policy/constants.js');
 const { sessionReads } = require('../../infrastructure/database/sessionReads.js');
+const { isPersonalNumberIdentity } = require('./PersonalNumberIdentityService.js');
+const { isUserIdentifier } = require('./userIdentifier.js');
 
 const conflict = () => new AppError({
     statusCode: 403,
@@ -23,7 +25,44 @@ class AuthenticatedIdentityService {
         });
     }
 
+    async logout(auth) {
+        if (isPersonalNumberIdentity(auth)) {
+            // There is no server credential/session in this explicitly selected mode.
+            return { loggedOut: true, serverSessionEnded: false, identityAssurance: 'client-asserted' };
+        }
+        await this.userRepository.revokeAccessSession(auth);
+        this.onSessionRevoked?.(auth.sessionRevocationKey);
+        return { loggedOut: true, serverSessionEnded: true };
+    }
+
+    assertClaimedPersonalNumber(auth, claimedPersonalNumber) {
+        // The SharePoint UserName submitted by the browser must agree with the
+        // verified claim in production before any account can be resolved.
+        if (!isUserIdentifier(claimedPersonalNumber)) {
+            throw new AppError({
+                statusCode: 401,
+                code: 'PERSONAL_NUMBER_INVALID',
+                message: 'A nonempty user-identifier String is required'
+            });
+        }
+        if (claimedPersonalNumber !== auth?.personalNumber) {
+            throw new AppError({
+                statusCode: 403,
+                code: isPersonalNumberIdentity(auth) ? 'PERSONAL_NUMBER_ASSERTION_MISMATCH' : 'IDENTITY_PERSONAL_NUMBER_MISMATCH',
+                message: isPersonalNumberIdentity(auth)
+                    ? 'The body personal number does not match the request header assertion'
+                    : 'The supplied personal number does not match the authenticated identity'
+            });
+        }
+    }
+
     async resolveUser(auth, { bindIfUnbound = true, session } = {}) {
+        if (isPersonalNumberIdentity(auth)) {
+            // Lookup only: never bind an unverified assertion to an external provider,
+            // and never reuse token/session revocation as a claim of identity proof.
+            const personalNumber = this.personalNumberService.normalize(auth.personalNumber);
+            return this.userRepository.findByPersonalNumber(personalNumber, { session, includeIdentityProtection: true });
+        }
         await this.userRepository.assertIdentitySessionCurrent?.(auth, { session });
         const [byNumber, byExternalIdentity] = await sessionReads([
             () => this.userRepository.findByPersonalNumber(
@@ -153,6 +192,11 @@ class AuthenticatedIdentityService {
     }
 
     async getAuthenticationState(auth) {
+        const state = await this.getAccountAccessState(auth);
+        return isPersonalNumberIdentity(auth) ? { ...state, identityAssurance: 'client-asserted' } : state;
+    }
+
+    async getAccountAccessState(auth) {
         const user = await this.resolveUser(auth);
         if (user && !user.isActive) {
             throw new AppError({
@@ -214,6 +258,7 @@ class AuthenticatedIdentityService {
             .findCurrentPendingForIdentity({
                 provider: auth.provider,
                 subject: auth.subject,
+                ...(isPersonalNumberIdentity(auth) ? { identityAssurance: auth.identityAssurance, personalNumber: auth.personalNumber } : {}),
                 requesterUserId: user?._id
             });
         if (pending) {

@@ -27,7 +27,7 @@ const read = async bytes => {
 
 test('export negotiation preserves the query understood by older running servers', async () => {
     const calls = [];
-    const api = createDashboardApi(async (...args) => {calls.push(args);return {data:{trend:[]}};});
+    const api = createDashboardApi(async (...args) => {calls.push(args);return {data:{metrics:{total:0},trend:[]}};});
     await api.getDashboard({roomId:'r1',grouping:'weekly',includeExportDetails:true});
     assert.equal(calls[0][0],'/api/dashboard?roomId=r1&grouping=weekly');
     assert.equal(calls[0][1].headers.Accept,'application/json; tamar-export-details=1');

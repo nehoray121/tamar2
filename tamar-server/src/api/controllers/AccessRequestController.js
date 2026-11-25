@@ -20,6 +20,8 @@ const safeRequest = (request) => ({
         displayName: request.requesterIdentitySnapshot.displayName,
         email: request.requesterIdentitySnapshot.email
     } : undefined,
+    ...(request.requesterIdentitySnapshot?.identityAssurance === 'client-asserted'
+        ? { identityAssurance: 'client-asserted' } : {}),
     requestType: request.requestType,
     requestedRole: request.requestedRole,
     requestedScopeType: request.requestedScopeType,
@@ -96,6 +98,7 @@ function createAccessRequestController({ accessRequestService, requestThrottle }
                     provider: request.auth.provider,
                     subject: request.auth.subject,
                     personalNumber: request.auth.personalNumber,
+                    ...(request.auth.identityAssurance === 'client-asserted' ? { identityAssurance: 'client-asserted' } : {}),
                     displayName: request.auth.displayName,
                     email: request.auth.email
                 }

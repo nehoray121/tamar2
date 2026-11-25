@@ -1,0 +1,20 @@
+{
+  "licenses": [
+    {
+      "name": "Assistant",
+      "file": "Assistant-OFL.txt",
+      "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/assistant/OFL.txt",
+      "sha256": "7eaf6282cfab122b99ffd62a122fc27b6c3c8f2c65b56ff9b3a25badbc64887d",
+      "bytes": 4613,
+      "downloadedAt": "2026-10-12T21:38:09.819Z"
+    },
+    {
+      "name": "Rubik",
+      "file": "Rubik-OFL.txt",
+      "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/rubik/OFL.txt",
+      "sha256": "472cbe7c25441df63e9c7864b43eb3c0f4b3df950c66a76224e6cfe1eae843fb",
+      "bytes": 4384,
+      "downloadedAt": "2026-10-12T21:38:09.820Z"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import React, { useMemo, useRef } from 'react';
 import PersonalNumberSearchInput from '../../../components/ui/PersonalNumberSearchInput.jsx';
+import CustomerContactLookup from '../../../components/ui/CustomerContactLookup.jsx';
 import Icon from '../../../components/common/Icon.jsx';
 import TicketNumberCopyButton from './TicketNumberCopyButton.jsx';
 import PortalMenu from '../../../components/common/PortalMenu.jsx';
@@ -32,7 +33,7 @@ const FieldLabel = ({ children, required, action }) => (
 );
 
 const TextField = ({ fieldId, label, required, icon, action, inputComponent: Control = 'input', ...props }) => (
-    <div className="min-w-0" data-inquiry-system-field={fieldId}>
+    <div className="min-w-0" data-inquiry-system-field={fieldId} data-learning-anchor={'form-'+fieldId}>
         <FieldLabel required={required} action={action}>{label}</FieldLabel>
         <div className="relative">
             <Control aria-label={label} {...props} className={`${fieldBase} pl-9 text-right`} />
@@ -47,6 +48,7 @@ const SystemFieldsCard = ({
     fields,
     setField,
     templates,
+    templatesLoading = false,
     isTemplateOpen,
     setIsTemplateOpen,
     selectTemplate,
@@ -56,6 +58,14 @@ const SystemFieldsCard = ({
     historyCount = 0
 }) => {
     const templateButtonRef = useRef(null);
+    const checkPaste = (event, field) => {
+        const input = event.currentTarget;
+        const pasted = event.clipboardData.getData('text');
+        if (input.value.length - (input.selectionEnd - input.selectionStart) + pasted.length > 10) {
+            event.preventDefault();
+            setField(field, input.value.slice(0, input.selectionStart) + pasted + input.value.slice(input.selectionEnd));
+        }
+    };
     const descriptionLabel = incidentDescriptionSettings?.label || DEFAULT_DESCRIPTION_LABEL;
     const descriptionPlaceholder = incidentDescriptionSettings?.placeholder || DEFAULT_DESCRIPTION_PLACEHOLDER;
     const descriptionHelpText = incidentDescriptionSettings?.helpText || '';
@@ -84,6 +94,8 @@ const SystemFieldsCard = ({
                     fieldId="customerId"
                     label={LABEL_CUSTOMER_ID}
                     inputComponent={PersonalNumberSearchInput}
+                    maxLength={10}
+                    onPaste={event => checkPaste(event, 'personalId')}
                     style={{ textAlign: 'right' }}
                     required
                     icon="user"
@@ -93,12 +105,14 @@ const SystemFieldsCard = ({
                     action={<button type="button" onClick={onOpenHistory} className="inquiry-control text-right inquiry-control--active inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-black"><Icon name="history" className="h-3.5 w-3.5" /> {LABEL_HISTORY}{historyCount ? ` (${historyCount})` : ''}</button>}
                 />
 
+                <CustomerContactLookup personalNumber={fields.personalId} name={fields.customerName} phone={fields.phone}
+                    onName={value => setField('customerName', value)} onPhone={value => setField('phone', value)} />
                 <TextField fieldId="customerName" label={LABEL_CUSTOMER_NAME} required icon="user" value={fields.customerName} onChange={(event) => setField('customerName', event.target.value)} placeholder={PLACEHOLDER_CUSTOMER_NAME} />
-                <TextField fieldId="phone" label={LABEL_PHONE} required icon="phone" value={fields.phone} onChange={(event) => setField('phone', event.target.value)} placeholder={PLACEHOLDER_PHONE} />
+                <TextField fieldId="phone" maxLength={10} onPaste={event => checkPaste(event, 'phone')} label={LABEL_PHONE} required icon="phone" value={fields.phone} onChange={(event) => setField('phone', event.target.value)} placeholder={PLACEHOLDER_PHONE} />
 
-                <div data-inquiry-system-field="priority">
+                <div data-inquiry-system-field="priority" data-learning-anchor="form-priority">
                     <FieldLabel required>{LABEL_PRIORITY}</FieldLabel>
-                    <select value={fields.priority} onChange={(event) => setField('priority', event.target.value)} className={`${fieldBase} text-right`}>
+                    <select aria-label={LABEL_PRIORITY} value={fields.priority} onChange={(event) => setField('priority', event.target.value)} className={`${fieldBase} text-right`}>
                         <option>{PRIORITY_LOW}</option>
                         <option>{PRIORITY_MEDIUM}</option>
                         <option>{PRIORITY_HIGH}</option>
@@ -111,6 +125,7 @@ const SystemFieldsCard = ({
                         <button
                             ref={templateButtonRef}
                             type="button"
+                            disabled={templatesLoading}
                             onClick={() => setIsTemplateOpen((value) => !value)}
                             className="inquiry-control inquiry-control--active inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-black"
                             aria-expanded={isTemplateOpen}
@@ -123,7 +138,7 @@ const SystemFieldsCard = ({
 
                     <PortalMenu anchorRef={templateButtonRef} open={isTemplateOpen} onClose={() => setIsTemplateOpen(false)}>
                         <div className="system-fields-template-menu inquiry-menu-surface max-h-[320px] w-[320px] overflow-y-auto rounded-2xl p-2 text-right" role="dialog" aria-label={LABEL_TEMPLATE_PICKER} dir="rtl">
-                            <div className="mb-2 flex items-center justify-between gap-2 px-1">
+                            <div data-learning-anchor="form-template-menu" className="mb-2 flex items-center justify-between gap-2 px-1">
                                 <button type="button" onClick={() => setIsTemplateOpen(false)} className="inquiry-control flex h-7 w-7 shrink-0 items-center justify-center rounded-md p-0 inquiry-muted-text" aria-label="סגור בחירת תבנית">
                                     <Icon name="close" className="h-3.5 w-3.5" />
                                 </button>
@@ -140,6 +155,8 @@ const SystemFieldsCard = ({
                     </PortalMenu>
 
                     <textarea
+                        data-learning-anchor="form-description"
+                        aria-label={descriptionLabel}
                         value={fields.description}
                         onChange={(event) => setField('description', event.target.value)}
                         className="inquiry-input-surface min-h-0 flex-1 resize-none overflow-y-auto rounded-xl border-2 border-blue-600 px-4 py-3 text-right text-[13px] font-semibold leading-6 outline-none box-border"

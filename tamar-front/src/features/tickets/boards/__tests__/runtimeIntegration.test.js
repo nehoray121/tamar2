@@ -119,5 +119,5 @@ test('RTI-ARCH-003 no production Room environment fallback or fake token was int
     const source = (await Promise.all(files.map((file) => readFile(resolve(process.cwd(), file), 'utf8')))).join('\n');
     assert.doesNotMatch(source, /VITE_TAMAR_ROOM_ID|configuredRoomId/);
     assert.doesNotMatch(source, /eyJ[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]{8,}/);
-    assert.doesNotMatch(source, /personalNumber\s*:/);
+    assert.doesNotMatch(source, /personalNumber\s*:\s*(?:['"][A-Za-z0-9]+['"]|\d)/);
 });

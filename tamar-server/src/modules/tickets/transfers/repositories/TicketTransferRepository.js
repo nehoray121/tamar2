@@ -40,6 +40,10 @@ class TicketTransferRepository {
         return TicketTransfer.find({ _id: { $in: ids } }).session(session || null).lean().exec();
     }
 
+    latestForTicket(ticketId) {
+        return TicketTransfer.findOne({ ticketId }).sort({ sequence: -1 }).lean().exec();
+    }
+
     async findPendingByTicketId(ticketId, { session } = {}) {
         return TicketTransfer.findOne({ ticketId, status: TRANSFER_STATUSES.PENDING_ACCEPTANCE })
             .session(session || null).lean().exec();

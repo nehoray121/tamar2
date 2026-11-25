@@ -143,6 +143,7 @@ test('workload projection counts valid breached open tickets in the existing fac
         '../sla/slaAnalytics.js': { ...analytics, summary: async () => ({}) },
         '../../shared/errors/AppError.js': class extends Error {}, '../tickets/models/Ticket.js': Ticket,
         '../tickets/models/TicketHistory.js': {}, '../users/models/User.js': User,
+        '../tickets/transfers/models/TicketTransfer.js': { distinct() { throw Error('Room dashboard workload must not query transfer history'); } },
         '../memberships/models/OrganizationMembership.js': { find: () => emptyQuery }, '../organization/models/System.js': {},
         '../organization/models/Environment.js': {}, '../organization/models/SubEnvironment.js': {}, '../organization/models/Room.js': {},
         '../../shared/auth/policy/constants.js': { ROLES: { ROOM_USER: 'ROOM_USER' } },
@@ -156,7 +157,7 @@ test('workload projection counts valid breached open tickets in the existing fac
         }
     };
     const Service = mockedModule('tamar-server/src/modules/analytics/AnalyticsService.js', deps);
-    const service = new Service({});
+    const service = new Service({ historyRepository: { withTicketActors: async rows => rows } });
     service.resolveMatch = async () => ({ match: { currentRoomId: 'r1' }, access: {} });
     const result = await service.aggregate('u1');
     assert.equal(userQueries.length, 1);
@@ -290,7 +291,7 @@ test('exactly two hours and one minute is excluded for time alone, but urgency s
 });
 test('workload facet has no page limit; red count is a subset, not urgent-plus-breached',()=>{
     const source=read('tamar-server/src/modules/analytics/AnalyticsService.js');
-    const facet=source.slice(source.indexOf('                workload: ['),source.indexOf('                inquiries: ['));
+    const facet=source.slice(source.indexOf('                workload: ['),source.indexOf('                environmentLoad: ['));
     assert.doesNotMatch(facet,/\$limit|\$skip/);assert.match(facet,/slaBreached:/);
     assert.match(facet,/status: 'OPEN'/);assert.match(facet,/\$setUnion/);
     assert.ok(source.indexOf('{ $match: match }') < source.indexOf('                workload: ['));

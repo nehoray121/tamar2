@@ -22,13 +22,12 @@ const userSchema = new mongoose.Schema({
         select: false,
         required: true,
         validate: {
-            validator: (value) => value === undefined || (typeof value === 'string'
-                && value.length > 0 && value.length <= 128 && !/[\u0000-\u001F\u007F]/u.test(value)),
+            validator: (value) => value === undefined || require('../../../shared/auth/userIdentifier.js').isUserIdentifier(value),
             message: 'Personal number has an invalid storage format'
         }
     },
     displayName: { type: String, trim: true, required: true },
-    email: { type: String, trim: true, lowercase: true },
+    email: { type: String, trim: true },
     isActive: { type: Boolean, default: true, required: true },
     // Never accepted by user/membership APIs. Trusted operator workflow only.
     globalAdminGrant: { type: globalAdminGrantSchema, default: undefined },

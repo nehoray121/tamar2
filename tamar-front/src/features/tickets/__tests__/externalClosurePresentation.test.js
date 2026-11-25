@@ -21,7 +21,7 @@ test('closed external requester without a local user shows safe actor, exact tim
 });
 test('staff close uses available safe display name or staff fallback; reopened ticket has no stale close card', () => {
     const staff = { ...external, closure: { closedBy: 'staff-id', closedAt, summary: 'טופל בידי הצוות' } };
-    assert.match(render(staff), /משתמש תמר/); assert.doesNotMatch(render(staff), /IT-Zi|staff-id/);
+    assert.match(render(staff), /פרטי המבצע לא נשמרו/); assert.doesNotMatch(render(staff), /IT-Zi|staff-id/);
     assert.match(render({ ...staff, closure: { ...staff.closure, actor: { displayName: 'טכנאי בדיקה' } } }), /טכנאי בדיקה/);
     assert.equal(render({ ...external, status: 'OPEN' }), ''); assert.equal(render({ status: 'CLOSED', closure: null }), '');
 });

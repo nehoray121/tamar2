@@ -22,6 +22,9 @@ const runtimeSchema = new mongoose.Schema({
     processed: { type: Number, default: 0 }, backlog: { type: Boolean, default: false }, errorCode: { type: String, default: null }
 }, { collection: 'slaRuntime', versionKey: false, strict: 'throw' });
 const { registerModel } = require('../../infrastructure/database/modelFactory.js');
+const installSettingsKeyEncoding = require('../../infrastructure/database/settingsKeyEncoding.js');
+installSettingsKeyEncoding(policySchema, 'policy');
+installSettingsKeyEncoding(eventSchema, 'details');
 const SlaPolicy = registerModel('TamarSlaPolicy', policySchema, { database: 'environment', collection: 'slaPolicies', route: 'room' });
 const SlaEvent = registerModel('TamarSlaEvent', eventSchema, { database: 'environment', collection: 'events', recordKind: 'SLA_EVENT', route: 'ticket' });
 const SlaRuntime = registerModel('TamarSlaRuntime', runtimeSchema, { database: 'environment', collection: 'runtime', recordKind: 'SLA_WORKER', route: 'storage' });

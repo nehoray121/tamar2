@@ -1,3 +1,5 @@
+require('./config/loadActiveEnv.js');
+
 const { createServer } = require('node:http');
 const createApp = require('./app.js');
 const { connectToDatabase, disconnectFromDatabase } = require('./infrastructure/database/database.js');
@@ -17,6 +19,29 @@ let logger;
 let httpServer;
 let io;
 let shuttingDown = false;
+const httpRequests = new Map();
+
+// Node's closeIdleConnections leaves browser preconnects (no first request)
+// open. Drain those as well, while allowing in-flight responses to finish.
+const trackHttpConnections = (server) => {
+    server.on('connection', socket => {
+        if (shuttingDown) { socket.destroy(); return; }
+        httpRequests.set(socket, 0);
+        socket.once('close', () => httpRequests.delete(socket));
+    });
+    server.prependListener('upgrade', (_request, socket) => httpRequests.delete(socket));
+    server.prependListener('request', (request, response) => {
+        const socket = request.socket;
+        if (!httpRequests.has(socket)) return;
+        httpRequests.set(socket, httpRequests.get(socket) + 1);
+        response.once('close', () => {
+            if (!httpRequests.has(socket)) return;
+            const remaining = httpRequests.get(socket) - 1;
+            httpRequests.set(socket, remaining);
+            if (shuttingDown && !remaining) socket.end();
+        });
+    });
+};
 
 const listen = (server, port) => new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -44,7 +69,7 @@ const shutdown = async (reason, exitCode = 0) => {
     shuttingDown = true;
 
     const activeLogger = logger || createLogger('info');
-    activeLogger.info('shutdown.started', { reason });
+    activeLogger.info('shutdown.started', { reason, pid: process.pid });
 
     const timeout = setTimeout(() => {
         activeLogger.error('shutdown.timeout', { reason });
@@ -53,9 +78,12 @@ const shutdown = async (reason, exitCode = 0) => {
     timeout.unref();
 
     try {
-        const httpClose = stopHttpServer(httpServer);
-        await closeSocket(io);
-        await httpClose;
+        for (const [socket, active] of httpRequests) {
+            if (!active) socket.destroy();
+        }
+        // Socket.IO closes its attached HTTP server as part of close().
+        if (io) await closeSocket(io);
+        else await stopHttpServer(httpServer);
         await customerNotificationWorker?.stop();
         await itziOperations?.activity.stop();
         itziOperations?.realtimePublisher.stop();
@@ -73,7 +101,7 @@ const shutdown = async (reason, exitCode = 0) => {
 
 const start = async () => {
     try {
-        config = loadEnvironment();
+        config = loadEnvironment({ loadDotenv: false });
         const slaWorkerMode = process.env.TAMAR_SLA_WORKER_MODE || 'embedded';
         if (!['embedded', 'external'].includes(slaWorkerMode)) throw new Error('TAMAR_SLA_WORKER_MODE must be embedded or external');
         logger = createLogger(config.logLevel, { includeStack: config.nodeEnv !== 'production' });
@@ -91,6 +119,7 @@ const start = async () => {
         const app = createApp({ config, logger, services });
         httpServer = createServer(app);
         io = initializeSocket({ httpServer, config, logger, services });
+        trackHttpConnections(httpServer);
         services.realtimePublisher?.setIo(io);
 services.organizationRealtimePublisher?.setIo(io);
         services.tickets?.realtimePublisher?.setIo(io);
@@ -102,15 +131,16 @@ services.organizationRealtimePublisher?.setIo(io);
 
         await listen(httpServer, config.port);
         if (config.itzi?.enabled) itziOperations?.activity.start();
-        customerNotificationWorker = new CustomerNotificationWorker({ config: config.customerEmail, logger });
+        customerNotificationWorker = new CustomerNotificationWorker({ logger });
         customerNotificationWorker.start();
-        logger.info('customer_email.runtime.ready', { mode: config.customerEmail.mode, intervalMs: config.customerEmail.pollMs });
+        logger.info('customer_email.runtime.ready', { mode: customerNotificationWorker.config.mode, intervalMs: customerNotificationWorker.config.pollMs });
         if (slaWorkerMode === 'embedded') {
             slaWorker = new SlaWorker({ logger });
             slaWorker.start();
         }
         logger.info('sla.runtime.ready', { intervalMs: 300000, mode: slaWorkerMode });
         logger.info('server.listening', {
+            pid: process.pid,
             port: config.port,
             environment: config.nodeEnv
         });

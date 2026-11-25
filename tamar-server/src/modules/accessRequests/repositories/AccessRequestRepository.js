@@ -4,12 +4,21 @@ const AppError = require('../../../shared/errors/AppError.js');
 const { ACCESS_REQUEST_STATUSES } = require('../../../shared/auth/policy/constants.js');
 const AccessRequest = require('../models/AccessRequest.js');
 const { identityKey } = require('../../../shared/contracts/identity.js');
+const { isPersonalNumberSnapshot } = require('../../../shared/auth/PersonalNumberIdentityService.js');
 
 const duplicatePendingError = (cause) => new AppError({ statusCode: 409, code: 'ACCESS_REQUEST_DUPLICATE', message: 'An equivalent pending Access Request already exists', cause });
 const identityQuery = ({ provider, subject }) => ({
     'requesterIdentitySnapshot.provider': provider,
     'requesterIdentitySnapshot.subject': subject
 });
+const identityClauses = identity => {
+    const clauses = [identityQuery(identity)];
+    // Preserve a pending request from the previous signed mode without changing
+    // its saved identity or binding. Only number-only mode uses this correlation.
+    if (isPersonalNumberSnapshot(identity)) clauses.push({ 'requesterIdentitySnapshot.personalNumber': identity.subject });
+    if (identity.requesterUserId) clauses.push({ requesterUserId: identity.requesterUserId });
+    return clauses;
+};
 const SCOPE_FIELDS = ['requestedRole', 'requestedScopeType', 'requestedScopeId', 'systemId', 'environmentId', 'subEnvironmentId', 'roomId'];
 const REVIEW_BATCH_SIZE = 100;
 const REVIEW_SCOPE_ERRORS = new Set(['VALIDATION_ERROR', 'INVALID_SCOPE_HIERARCHY', 'ACCESS_REQUEST_REVIEW_FORBIDDEN']);
@@ -29,18 +38,17 @@ class AccessRequestRepository {
         if (options.includeIdentityProtection) query = query.select('+requesterKey +requesterIdentitySnapshot.personalNumber');
         return query.exec();
     }
-    async findPendingEquivalent({ provider, subject, requestedRole, requestedScopeType, requestedScopeId }, options = {}) {
-        return AccessRequest.findOne({ ...identityQuery({ provider, subject }), requestedRole, requestedScopeType, requestedScopeId, status: ACCESS_REQUEST_STATUSES.PENDING })
+    async findPendingEquivalent({ requestedRole, requestedScopeType, requestedScopeId, ...identity }, options = {}) {
+        const clauses = isPersonalNumberSnapshot(identity) ? identityClauses(identity) : [identityQuery(identity)];
+        return AccessRequest.findOne({ $or: clauses, requestedRole, requestedScopeType, requestedScopeId, status: ACCESS_REQUEST_STATUSES.PENDING })
             .select('+requesterKey').session(options.session || null).lean().exec();
     }
-    async findCurrentPendingForIdentity({ provider, subject, requesterUserId }, options = {}) {
-        const query = { status: ACCESS_REQUEST_STATUSES.PENDING, $or: [identityQuery({ provider, subject })] };
-        if (requesterUserId) query.$or.push({ requesterUserId });
+    async findCurrentPendingForIdentity(identity, options = {}) {
+        const query = { status: ACCESS_REQUEST_STATUSES.PENDING, $or: identityClauses(identity) };
         return AccessRequest.findOne(query).sort({ createdAt: -1 }).session(options.session || null).lean().exec();
     }
-    async listForIdentity({ provider, subject, requesterUserId }, options = {}) {
-        const query = { $or: [identityQuery({ provider, subject })] };
-        if (requesterUserId) query.$or.push({ requesterUserId });
+    async listForIdentity(identity, options = {}) {
+        const query = { $or: identityClauses(identity) };
         return AccessRequest.find(query).sort({ createdAt: -1 }).session(options.session || null).lean().exec();
     }
     async listReviewable(effectiveAccess, { status = ACCESS_REQUEST_STATUSES.PENDING, page = 1, limit = 25 } = {}, { validateScope } = {}) {

@@ -1,9 +1,11 @@
 const { TICKET_HISTORY_EVENTS, TICKET_MUTABLE_FIELDS, TICKET_STATUSES, TICKET_VIEWS } = require('../domain/constants.js');
 const { ticketError, ticketNotFound } = require('../domain/errors.js');
 const { toHistoryDto, toTicketDto } = require('./ticketDto.js');
+const { transferActionSummary } = require('../transfers/domain/transfer.dto.js');
 const { slaMatch } = require('../../sla/slaCore.js');
+const { withDatabaseContext } = require('../../../infrastructure/database/modelFactory.js');
 const { requireString, validationError } = require('../../../shared/validation/strictValidation.js');
-const { normalizeExternalClosureActor, EXTERNAL_REQUESTER_ROLE, EXTERNAL_PROFESSIONAL_ROLE, externalActorRole, externalActorSource } = require('../domain/ticketClosureActor.js');
+const { normalizeExternalClosureActor, EXTERNAL_REQUESTER_ROLE, EXTERNAL_PROFESSIONAL_ROLE, EXTERNAL_CONNECTION_ROLE, externalActorRole, externalActorSource } = require('../domain/ticketClosureActor.js');
 
 const sameId = (left, right) => String(left ?? '') === String(right ?? '');
 const escapedRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -118,6 +120,8 @@ class TicketService {
             subEnvironmentId: ticket.subEnvironmentId,
             roomId: ticket.currentRoomId,
             eventType,
+            ...(eventType === TICKET_HISTORY_EVENTS.CREATED ? { createdAt: ticket.createdAt } : {}),
+            ...(eventType === TICKET_HISTORY_EVENTS.CLOSED ? { createdAt: ticket.closedAt } : {}),
             actorUserId,
             actorRoleContext,
             versionBefore,
@@ -132,11 +136,59 @@ class TicketService {
         return this.creationAssignmentService.recommend(userId, roomId);
     }
 
+    async authorizedCreationRoom(access, roomId, session) {
+        const lineage = await this.operationalRoomLineage(roomId, session, { missingForbidden: true });
+        if (!this.authorizationService.canCreate(access, lineage)) {
+            throw ticketError(403, 'TICKET_CREATE_FORBIDDEN', 'You cannot create a ticket in this room');
+        }
+        return lineage;
+    }
+
+    async creationTargets(userId, roomId) {
+        const access = await this.authorizationService.resolveAccess(userId);
+        const { systemId } = await this.authorizedCreationRoom(access, roomId);
+        const { environmentRepository, subEnvironmentRepository, roomRepository } = this.organization;
+        const summarize = ({ _id, name }) => ({ id: String(_id), name });
+        const byName = (left, right) => left.name.localeCompare(right.name, 'he') || left.id.localeCompare(right.id);
+        return withDatabaseContext({ systemTask: 'TRANSFER_TARGET_LOOKUP', systemIds: [String(systemId)] }, async () => {
+            const options = { operationalOnly: true };
+            const environments = await environmentRepository.findBySystemId(systemId, options);
+            const environmentIds = environments.map(environment => environment._id);
+            const subs = await subEnvironmentRepository.findByEnvironmentIds(environmentIds, options);
+            const subById = new Map(subs.map(sub => [String(sub._id), sub]));
+            const rooms = await roomRepository.findBySubEnvironmentIds(subs.map(sub => sub._id), options);
+            return {
+                environments: environments.map(summarize).sort(byName),
+                subEnvironments: subs.map(sub => ({ ...summarize(sub), environmentId: String(sub.environmentId) })).sort(byName),
+                rooms: rooms.filter(room => sameId(subById.get(String(room.subEnvironmentId))?.environmentId, room.environmentId))
+                    .map(room => ({ ...summarize(room), environmentId: String(room.environmentId),
+                        subEnvironmentId: String(room.subEnvironmentId), systemId: String(systemId) })).sort(byName)
+            };
+        });
+    }
+
+    async creationTargetSettings(userId, roomId, destinationRoomId) {
+        const access = await this.authorizationService.resolveAccess(userId);
+        const { systemId } = await this.authorizedCreationRoom(access, roomId);
+        const destination = await this.transferService.operationalLineage(destinationRoomId, { systemId, target: true });
+        return this.transferService.destinationForm(destination);
+    }
+
     async create(userId, payload) {
-        const created = await this.transactionRunner.run(session => this.createWithinTransaction(userId, payload, session));
+        const created = await this.transactionRunner.run(async session => {
+            const result = await this.createWithinTransaction(userId, payload, session);
+            if (!payload.destinationRoomId || result.replayed) return result;
+            const sent = await this.transferService.initiateInSession(userId, result.ticket._id, result.ticket.version, {
+                destinationRoomId: payload.destinationRoomId, reason: 'שליחת פנייה חדשה לחדר'
+            }, session);
+            return { ...result, ticket: sent.ticket, sent };
+        });
         this.publishCreated(created);
+        if (created.sent) this.transferService.publishInitiated(created.sent);
+        if (payload.destinationRoomId) return this.get(userId, created.ticket._id);
         const summaries=this.assigneeSummaryService ? await this.assigneeSummaryService.forTicket(created.ticket) : [];
-        return toTicketDto(created.ticket, this.capabilityService.forTicket(created.access, created.ticket),summaries);
+        const [ticket] = await this.historyRepository.withTicketActors([created.ticket]);
+        return toTicketDto(ticket, this.capabilityService.forTicket(created.access, created.ticket),summaries);
     }
 
     // Shared command: the caller owns the session and publishes after commit.
@@ -144,15 +196,21 @@ class TicketService {
             if (!session) throw new Error('Ticket creation command requires a transaction session');
             await this.lifecycleLock?.(session);
             const access = await this.authorizationService.resolveAccess(userId, { session });
-            const lineage = await this.operationalRoomLineage(payload.roomId, session, { missingForbidden: true });
-            if (!this.authorizationService.canCreate(access, lineage)) {
-                throw ticketError(403, 'TICKET_CREATE_FORBIDDEN', 'You cannot create a ticket in this room');
-            }
+            const lineage = await this.authorizedCreationRoom(access, payload.roomId, session);
             const consent = this.creationAssignmentService ? await this.creationAssignmentService.prepare(userId, payload, session) : {};
             if (consent.previous) return {ticket: consent.previous, access, replayed:true};
             payload = require('../domain/typedFieldValidation.js').validateTicketCreateContract(payload);
-            const fieldValues = this.validateFieldValues ? await this.validateFieldValues(lineage.roomId, payload.fieldValues || {}, session, undefined,
-                { priority: payload.priority, publishAndClose: payload.publishAndClose === true }) : payload.fieldValues || {};
+            const destination = payload.destinationRoomId ? await this.transferService.operationalLineage(payload.destinationRoomId, {
+                systemId: lineage.systemId, session, target: true
+            }) : null;
+            let fieldValidationPolicy;
+            const validate = () => this.validateFieldValues ? this.validateFieldValues(destination?.room._id || lineage.roomId, payload.fieldValues || {}, session, undefined,
+                { priority: payload.priority, publishAndClose: payload.publishAndClose === true, sending: Boolean(destination),
+                    capturePolicy: policy => { fieldValidationPolicy = policy; } }) : payload.fieldValues || {};
+            // The exact target was resolved above. Read its rules without extending the actor's routing scope for any other operation.
+            const fieldValues = destination ? await withDatabaseContext({
+                systemTask: 'TRANSFER_TARGET_LOOKUP', environmentIds: [String(destination.environment._id)], session
+            }, validate) : await validate();
             let sequenceNumber;
             let ticketNumber;
 
@@ -198,6 +256,7 @@ class TicketService {
                 description: payload.description,
                 priority: payload.priority,
                 fieldValues,
+                ...(fieldValidationPolicy ? { fieldValidationPolicy } : {}),
                 status: TICKET_STATUSES.OPEN,
                 ...(consent.requestKey ? {creationRequestKey:consent.requestKey,creationFingerprint:consent.fingerprint} : {}),
                 createdBy: userId,
@@ -259,22 +318,8 @@ class TicketService {
                 ...(query[from] ? { $gte: query[from] } : {}), ...(query[to] ? { $lte: query[to] } : {})
             } });
         }
-        if (query.search) {
-            const regex = new RegExp(escapedRegex(query.search), 'iu');
-            conditions.push({ $or: [{ ticketNumber: regex }, { subject: regex }, { description: regex }] });
-        }
+        if (query.search) conditions.push(require('../domain/ticketSearch.js').ticketSearch(query.search, query.searchMode));
         return { $and: conditions };
-    }
-
-    async withReopenMarkers(tickets) {
-        const ids = tickets.filter((ticket) => ticket.status === 'OPEN').map((ticket) => String(ticket._id));
-        const history = ids.length && this.historyRepository?.latestReopenByTicketIds
-            ? await this.historyRepository.latestReopenByTicketIds(ids) : new Map();
-        return tickets.map((ticket) => {
-            const reopened = history.get(String(ticket._id));
-            return { ...ticket, reopenedAt: ticket.status === 'OPEN' && reopened
-                && reopened.versionAfter <= ticket.version ? reopened.reopenedAt : null };
-        });
     }
 
     async list(userId, query) {
@@ -282,13 +327,16 @@ class TicketService {
         const now = new Date();
         const filter = this.buildListFilter(access, userId, query, now);
         const sort = { [query.sortBy]: query.sortDirection === 'asc' ? 1 : -1, _id: query.sortDirection === 'asc' ? 1 : -1 };
-        const result = await this.ticketRepository.list(filter, { page: query.page, limit: query.limit, sort });
+        const { decodeCursor, encodeCursor } = require('../domain/ticketPagination.js');
+        const cursorMode = query.paginationMode === 'cursor';
+        const result = await this.ticketRepository.list(filter, { page: query.page, limit: query.limit, sort,
+            cursorMode, afterFilter: decodeCursor(query) });
         const activeTransfers = await this.transferRepository.findManyByIds(
             result.items.map((ticket) => ticket.activeTransferId).filter(Boolean)
         );
         const transfersById = new Map(activeTransfers.map((transfer) => [String(transfer._id), transfer]));
         const summaries = await this.assigneeSummaryService.forTickets(result.items);
-        const projectedTickets = await this.withReopenMarkers(result.items);
+        const projectedTickets = await this.historyRepository.withTicketActors(result.items);
         return {
             items: projectedTickets.map((ticket) => {
                 const activeTransfer = ticket.activeTransferId ? transfersById.get(String(ticket.activeTransferId)) : null;
@@ -299,7 +347,9 @@ class TicketService {
                     now
                 );
             }),
-            pagination: pagination(query.page, query.limit, result.totalItems),
+            pagination: cursorMode ? { mode: 'cursor', limit: query.limit, hasNextPage: result.hasNextPage,
+                nextCursor: result.hasNextPage ? encodeCursor(query, result.items.at(-1)) : null }
+                : pagination(query.page, query.limit, result.totalItems),
             appliedFilters: { ...query, search: query.search || undefined },
             sort: { sortBy: query.sortBy, sortDirection: query.sortDirection }
         };
@@ -314,7 +364,12 @@ class TicketService {
             this.assigneeSummaryService.forTicket(ticket),
             ticket.activeTransferId ? this.transferRepository.findById(ticket.activeTransferId) : null
         ]);
-        const [projectedTicket] = await this.withReopenMarkers([ticket]);
+        const [projectedTicket] = await this.historyRepository.withTicketActors([ticket]);
+        const latest = activeTransfer || await this.transferRepository.latestForTicket(ticketId);
+        if (latest) {
+            const [transfer] = await this.historyRepository.withTransferActors([latest]);
+            projectedTicket.latestTransfer = transferActionSummary(transfer);
+        }
         return toTicketDto(projectedTicket, this.capabilityService.forTicket(access, ticket, activeTransfer), summaries);
     }
 
@@ -326,10 +381,11 @@ class TicketService {
             if (ticket.status !== TICKET_STATUSES.OPEN) throw ticketError(409, 'TICKET_NOT_OPEN', 'Only an open ticket can be edited');
             if (!this.authorizationService.canEdit(access, ticket)) throw ticketError(403, 'TICKET_EDIT_FORBIDDEN', 'You cannot edit this ticket');
             if (ticket.version !== expectedVersion) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket version is stale');
-            if ((updates.fieldValues !== undefined || updates.priority !== undefined) && this.validateFieldValues) updates = {
+            if (this.validateFieldValues) updates = {
                 ...updates,
-                fieldValues: await this.validateFieldValues(ticket.currentRoomId, updates.fieldValues ?? ticket.fieldValues ?? {}, session,
-                    ticket.fieldValues || {}, { priority: updates.priority ?? ticket.priority, previousPriority: ticket.priority })
+                fieldValues: await this.validateFieldValues(ticket.currentRoomId, updates.fieldValues === undefined ? ticket.fieldValues || {} : updates.fieldValues, session,
+                    ticket.fieldValues || {}, { priority: updates.priority ?? ticket.priority, previousPriority: ticket.priority,
+                        fieldValidationPolicy: ticket.fieldValidationPolicy })
             };
             const changedFields = TICKET_MUTABLE_FIELDS.filter((field) => updates[field] !== undefined && changed(ticket[field], updates[field]));
             if (!changedFields.length) throw ticketError(400, 'EMPTY_UPDATE', 'At least one ticket field must change');
@@ -349,7 +405,7 @@ class TicketService {
         this.realtimePublisher.publish('ticket:updated', result.ticket);
         this.realtimePublisher.publish('ticket:history:created', result.ticket);
         const summaries = await this.assigneeSummaryService.forTicket(result.ticket);
-        const [projectedTicket] = await this.withReopenMarkers([result.ticket]);
+        const [projectedTicket] = await this.historyRepository.withTicketActors([result.ticket]);
         return toTicketDto(projectedTicket, this.capabilityService.forTicket(result.access, result.ticket), summaries);
     }
 
@@ -367,7 +423,7 @@ class TicketService {
     // Internal domain command. Its caller must authorize the staff member or
     // verified requester against the same transaction and fence that authority.
     // There is deliberately no HTTP-controlled authorization-bypass argument.
-    async closeAuthorizedWithinTransaction({ ticket, expectedVersion, closureSummary, treatmentReport, actorUserId, actorRoleContext, externalActor, professionalClose }, session) {
+    async closeAuthorizedWithinTransaction({ ticket, expectedVersion, closureSummary, treatmentReport, actorUserId, actorRoleContext, externalActor, externalDisplayName, professionalClose }, session) {
         if (!session) throw new Error('Ticket closure command requires a transaction session');
         if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw validationError('expectedVersion must be a positive integer');
         closureSummary = requireString(closureSummary, 'closureSummary', { maxLength: 5000 });
@@ -380,7 +436,7 @@ class TicketService {
         const selectedReport = await require('../../itzi/operationsReportLifecycle.js').bindTreatmentReportForClose(ticket, treatmentReport, { session });
         const verifiedActor = externalActor ? normalizeExternalClosureActor(externalActor) : null;
         if (verifiedActor ? (actorUserId != null || actorRoleContext !== externalActorRole(verifiedActor))
-            : (!actorUserId || !actorRoleContext || [EXTERNAL_REQUESTER_ROLE, EXTERNAL_PROFESSIONAL_ROLE].includes(actorRoleContext))) {
+            : (!actorUserId || !actorRoleContext || [EXTERNAL_REQUESTER_ROLE, EXTERNAL_PROFESSIONAL_ROLE, EXTERNAL_CONNECTION_ROLE].includes(actorRoleContext))) {
             throw ticketError(500, 'INVALID_TICKET_CLOSURE_ACTOR', 'Ticket closure actor is invalid');
         }
         if ((actorRoleContext === EXTERNAL_PROFESSIONAL_ROLE && !professionalClose) || (professionalClose && (actorRoleContext !== EXTERNAL_PROFESSIONAL_ROLE || professionalClose.expectedVersion !== expectedVersion
@@ -399,7 +455,7 @@ class TicketService {
             actorRoleContext, expectedVersion, ['status', 'closedBy', 'closedAt', 'closureSummary', ...(verifiedActor ? ['closedByExternal'] : [])],
             { status: { before: TICKET_STATUSES.OPEN, after: TICKET_STATUSES.CLOSED } },
             verifiedActor ? { source: externalActorSource(verifiedActor) } : {});
-        if (verifiedActor) history.externalActor = verifiedActor;
+        if (verifiedActor) { history.externalActor = verifiedActor; history.actorDisplayName = externalDisplayName; }
         if (professionalClose) history.metadata.professionalClose = { expectedVersion, payloadFingerprint: professionalClose.payloadFingerprint };
         if (selectedReport) history.metadata.treatmentReport = selectedReport;
         const closureEvent = await this.historyRepository.append(history, { session });
@@ -416,7 +472,8 @@ class TicketService {
         this.realtimePublisher.publish('ticket:closed', result.ticket);
         this.realtimePublisher.publish('ticket:history:created', result.ticket);
         const summaries = await this.assigneeSummaryService.forTicket(result.ticket);
-        return toTicketDto(result.ticket, this.capabilityService.forTicket(result.access, result.ticket), summaries);
+        const [ticket] = await this.historyRepository.withTicketActors([result.ticket]);
+        return toTicketDto(ticket, this.capabilityService.forTicket(result.access, result.ticket), summaries);
     }
 
     async reopen(userId, ticketId, expectedVersion) {
@@ -551,7 +608,7 @@ class TicketService {
             result.ticket
         );
 
-        const [projectedTicket] = await this.withReopenMarkers([result.ticket]);
+        const [projectedTicket] = await this.historyRepository.withTicketActors([result.ticket]);
         return toTicketDto(
             projectedTicket,
             this.capabilityService.forTicket(

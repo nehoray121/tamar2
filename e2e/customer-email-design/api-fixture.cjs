@@ -7,7 +7,6 @@ const AuthenticatedIdentityService = require('../../tamar-server/src/shared/auth
 const IdentityClaimsMapper = require('../../tamar-server/src/shared/auth/IdentityClaimsMapper.js');
 const ScopeResolver = require('../../tamar-server/src/shared/auth/authorization/ScopeResolver.js');
 const { initializeAuthKeys, createTestConfig, createVerifier, createPersonalNumberService, signToken } = require('../../tamar-server/tests/helpers/authFixture.js');
-const { readCustomerEmailConfig } = require('../../tamar-server/src/modules/customerNotifications/config.js');
 const logger = { info() {}, warn() {}, error() {} };
 const roomId = '000000000000000000000101', foreignRoomId = '000000000000000000000102', systemId = '000000000000000000000100';
 
@@ -40,14 +39,17 @@ async function createFixture({ from = 'notifications@example.test' } = {}) {
         getActiveSubEnvironmentIdsForEnvironments: async () => [],
         getActiveRoomIdsForSystems: async ids => ids.includes(systemId) ? [roomId] : [foreignRoomId] };
     const scopeResolver = new ScopeResolver({ userRepository, membershipRepository, hierarchyIntegrityService });
-    const organization = { integrityService: { resolveRoom: async id => ({ room: { _id: id }, system: { _id: id === roomId ? systemId : foreignRoomId } }) } };
+    const organization = { integrityService: { resolveRoom: async id => ({
+        room: { _id: id }, system: { _id: id === roomId ? systemId : foreignRoomId },
+        environment: { emailSettings: { fromAddress: from } }
+    }) } };
     const settingsService = new SettingsService({ organization, scopeResolver });
     settingsService.get = forbidden('settingsReads'); settingsService.save = forbidden('writes');
     const controller = new Proxy({}, { get: () => forbidden('ticketReads') });
     const services = { organization, scopeResolver, settingsService,
         auth: { accessTokenVerifier: createVerifier(config.auth), claimsMapper: new IdentityClaimsMapper({ authConfig: config.auth, personalNumberService: createPersonalNumberService(config.auth) }),
             authenticatedIdentityService: new AuthenticatedIdentityService({ userRepository, scopeResolver }) },
-        tickets: { customerNotifications: { config: readCustomerEmailConfig({ SMTP_FROM: from }), enqueue: forbidden('jobs') },
+        tickets: { customerNotifications: { config: { mode: 'disabled' }, enqueue: forbidden('jobs') },
             controller, assignmentController: controller, boardController: controller, messageController: controller, transferController: controller }
     };
     const tokens = Object.fromEntries(await Promise.all(users.map(async (user, i) => [roles[i], await signToken({ subject: roles[i], personalNumber: user.personalNumber, email: 'synthetic@example.test' })])));

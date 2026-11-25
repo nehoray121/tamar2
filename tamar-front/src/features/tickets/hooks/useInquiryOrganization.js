@@ -9,6 +9,7 @@ import {
     updateSelectedBoardRows
 } from '../services/bulkTableSelectionService.js';
 import { useMyTasks } from './useMyTasks.js';
+import { useTicketListRoute } from './useTicketListRoute.js';
 
 const objectIdPattern = /^[0-9a-f]{24}$/iu;
 
@@ -77,7 +78,7 @@ export const useInquiryOrganization = ({
     });
     const taskView = viewType === 'my_tasks';
 
-    const [selectedCategoryId, setSelectedCategoryId] = useState('all');
+    const [selectedCategoryId, setSelectedCategoryId] = useTicketListRoute().field('Category', 'all');
     const [selectedIds, setSelectedIds] = useState([]);
     const [selectedRows, setSelectedRows] = useState([]);
     const [selectionMode, setSelectionMode] = useState(false);
@@ -151,7 +152,6 @@ export const useInquiryOrganization = ({
     };
 
     useEffect(() => {
-        setSelectedCategoryId('all');
         clearSelection();
     }, [roomId, boardType]);
 

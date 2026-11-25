@@ -8,7 +8,9 @@ const { io: realIo } = require(path.join(root, 'tamar-front/node_modules/socket.
 const { Server } = require(path.join(root, 'tamar-server/node_modules/socket.io'));
 const modulePath = path.join(root, 'tamar-front/src/features/tickets/boards/realtime/boardSocket.js');
 const original = fs.readFileSync(modulePath, 'utf8');
-assert.equal((original.match(/^import /gm) || []).length, 3);
+assert.equal((original.match(/^import /gm) || []).length, 5);
+const localTransferEvent = fs.readFileSync(path.join(root, 'tamar-front/src/features/tickets/boards/realtime/localTransferResolution.js'), 'utf8')
+  .match(/export const LOCAL_TRANSFER_RESOLVED_EVENT = '([^']+)'/)[1];
 const source = original.replace(/^import .*;\r?\n/gm, '').replaceAll('import.meta.env', '({})').replaceAll('export const ', 'const ');
 const names = [...original.matchAll(/export const (\w+)/g)].map(match => match[1]);
 const ports = new Set(), connect = net.Socket.prototype.connect;
@@ -47,6 +49,7 @@ async function fixture({ holdAck = false, manualMicrotasks = false, tokenProvide
   await bound(new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); }), 'Owned listener');
   port = server.address().port; ports.add(port);
   const scope = {
+    getApiBaseUrl: () => 'http://127.0.0.1:' + port,
     io: (_url, options) => {
       client = realIo('http://127.0.0.1:' + port, options);
       const originalConnect = client.connect;
@@ -54,10 +57,11 @@ async function fixture({ holdAck = false, manualMicrotasks = false, tokenProvide
       client.on('connect', () => connected.resolve());
       return client;
     },
-    getAccessToken: () => { stats.authCalls++; return tokenProvider(); },
+    getSocketAuthentication: async () => { stats.authCalls++; return { accessToken: await tokenProvider() }; },
     BOARD_TYPES: { OPEN: 'OPEN', CLOSED: 'CLOSED', EXTERNAL_SENT: 'EXTERNAL_SENT', EXTERNAL_RECEIVED: 'EXTERNAL_RECEIVED' },
     setTimeout, clearTimeout, queueMicrotask: manualMicrotasks ? callback => microtasks.push(callback) : queueMicrotask,
-    window: { dispatchEvent() {} }, CustomEvent: class { constructor(type) { this.type = type; } }, module: { exports: {} }
+    LOCAL_TRANSFER_RESOLVED_EVENT: localTransferEvent,
+    window: new EventTarget(), CustomEvent: class extends Event { constructor(type) { super(type); } }, module: { exports: {} }
   };
   vm.runInNewContext(source + '\nmodule.exports={' + names.join(',') + '};', scope, { filename: modulePath, timeout: 1000 });
   api = scope.module.exports;

@@ -8,6 +8,7 @@ const {
     parseTransferHistoryQuery,
     parseTransferId,
     parseTransferListQuery,
+    parseTransferTargetRoom,
     parseTransferTargetsQuery
 } = require('../../modules/tickets/transfers/domain/transfer.validators.js');
 
@@ -29,6 +30,7 @@ function createTicketTransferRoutes({
     const protectedRoute = [authenticateAccessToken, requireActiveUser, requireEffectiveMembership];
 
     router.get('/tickets/:id/transfer-targets', ...protectedRoute, parseTicketId, parseTransferTargetsQuery, asyncHandler(controller.targets));
+    router.get('/tickets/:id/transfer-targets/:destinationRoomId/settings', ...protectedRoute, parseTicketId, parseTransferTargetRoom, asyncHandler(controller.targetSettings));
     router.post('/tickets/:id/transfers', ...protectedRoute, parseTicketId, parseIfMatch, parseInitiateTransfer, asyncHandler(controller.initiate));
     router.get('/tickets/:id/transfers', ...protectedRoute, parseTicketId, parseTransferHistoryQuery, asyncHandler(controller.history));
     router.get('/ticket-transfers', ...protectedRoute, parseTransferListQuery, asyncHandler(controller.list));

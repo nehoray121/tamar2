@@ -98,6 +98,7 @@ for (const board of ['EXTERNAL_SENT', 'EXTERNAL_RECEIVED']) {
     test(board + ': authorization and category access still run before the query', async () => {
         const steps = [];
         const service = new Service({
+            historyRepository: { withTicketActors: async rows => rows, withTransferActors: async rows => rows },
             authorizationService: { async authorize(actor, room, type) { steps.push('authorize'); assert.equal(room, roomId); assert.equal(type, board); return { access: { global: false, managedRoomIds: [] } }; } },
             categoryRepository: { async findScoped(id, room, type) { steps.push('category'); assert.equal(id, categoryId); assert.equal(room, roomId); assert.equal(type, board); return { id }; } },
             queryRepository: { async aggregateTransfers(pipeline) { steps.push('query'); assert.ok(pipeline.some(s => s.$match?.['_ticket.priority'] === 'LOW')); return [{ items: [], total: [{ count: 4 }] }]; } },

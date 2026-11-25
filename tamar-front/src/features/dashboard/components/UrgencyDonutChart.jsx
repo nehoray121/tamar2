@@ -70,7 +70,6 @@ export default function UrgencyDonutChart({ data = [], onSegmentClick, isExpande
                     return <g key={item.id} className="dashboard-chart-sector">
                         {item.degrees >= 359.999999 ? <circle {...props} cx={center} cy={center} r={radius} />
                             : <path {...props} d={arc(item)} />}
-                        {selectedId === item.id && cue(item, 'selection', isPie ? radius * 0.86 : radius - strokeWidth / 2 + 4)}
                         {cue(item, 'focus', isPie ? radius - 3 : radius)}
                         {isPie && !dense && <g pointerEvents="none" aria-hidden="true">
                             {item.external && <path d={`M ${point((item.start + item.end) / 2).x} ${point((item.start + item.end) / 2).y} L ${item.x < center ? item.x + 19 : item.x - 19} ${item.y}`}

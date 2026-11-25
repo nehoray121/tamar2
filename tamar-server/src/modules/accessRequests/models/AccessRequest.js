@@ -10,13 +10,16 @@ const {
 } = require('../../../shared/auth/policy/constants.js');
 const { assertApprovedRoleNotHigher, assertHierarchyReferences, assertRequestRoleScopeCompatibility, normalizeExternalIdentity } = require('../../../shared/auth/policy/validators.js');
 const { identityKey } = require('../../../shared/contracts/identity.js');
+const { isPersonalNumberSnapshot } = require('../../../shared/auth/PersonalNumberIdentityService.js');
 
 const identityRequired = function () { return !this.ownerDocument().requesterDeletedAt; };
 const identitySnapshotSchema = new mongoose.Schema({
     provider: { type: String, trim: true, lowercase: true, required: identityRequired },
-    subject: { type: String, trim: true, required: identityRequired },
-    // Kept only while a verified initial request needs to provision an account.
-    personalNumber: { type: String, cast: [false, 'Personal number must be a string'], select: false, maxlength: 128 },
+    subject: { type: String, required: identityRequired },
+    // Explicitly distinguish a client assertion from a legacy signed-provider identity.
+    identityAssurance: { type: String, enum: ['client-asserted', 'signed-token'] },
+    // Kept only while an initial request needs to provision an account.
+    personalNumber: { type: String, cast: [false, 'Personal number must be a string'], select: false },
     displayName: { type: String, trim: true },
     email: { type: String, trim: true, lowercase: true }
 }, { _id: false, toJSON: { transform: (_document, value) => {
@@ -66,7 +69,12 @@ accessRequestSchema.pre('validate', function validateAccessRequest() {
         if (this.status === ACCESS_REQUEST_STATUSES.PENDING) throw new Error('Deleted requester cannot retain a pending access request');
         this.requesterKey = `deleted:${this.requesterUserId}`;
     } else {
-        const identity = normalizeExternalIdentity(this.requesterIdentitySnapshot);
+        const snapshot = this.requesterIdentitySnapshot;
+        const personalAssertion = snapshot?.provider === 'personal-number' && snapshot.identityAssurance === 'client-asserted';
+        if (personalAssertion && !isPersonalNumberSnapshot(snapshot)) throw new Error('Invalid requester identifier');
+        const identity = personalAssertion
+            ? { provider: snapshot.provider, subject: snapshot.subject }
+            : normalizeExternalIdentity(snapshot);
         this.requesterIdentitySnapshot.provider = identity.provider;
         this.requesterIdentitySnapshot.subject = identity.subject;
         this.requesterKey = identityKey(identity);

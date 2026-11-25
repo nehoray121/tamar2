@@ -35,6 +35,9 @@ class UserDeletionService {
     requestQuery(user) {
         return { $or: [
             { requesterUserId: user._id },
+            ...(user.personalNumber ? [{ 'requesterIdentitySnapshot.identityAssurance': 'client-asserted',
+                'requesterIdentitySnapshot.provider': 'personal-number',
+                'requesterIdentitySnapshot.subject': user.personalNumber }] : []),
             ...(user.externalIdentity?.provider && user.externalIdentity?.subject
                 ? [{ 'requesterIdentitySnapshot.provider': user.externalIdentity.provider,
                     'requesterIdentitySnapshot.subject': user.externalIdentity.subject }]

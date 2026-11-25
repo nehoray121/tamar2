@@ -103,7 +103,8 @@ function plan(pipeline, inheritedSort = null) {
             }
             if (operation === '$avg') {
                 localGroup[`__merge_sum_${name}`] = { $sum: accumulator.$avg };
-                localGroup[`__merge_count_${name}`] = { $sum: { $cond: [{ $isNumber: accumulator.$avg }, 1, 0] } };
+                const numeric = { $in: [{ $type: accumulator.$avg }, ['double', 'int', 'long', 'decimal']] };
+                localGroup[`__merge_count_${name}`] = { $sum: { $cond: [numeric, 1, 0] } };
             }
         }
         if (sort && accumulators.some(([, accumulator]) => accumulator.$first !== undefined || accumulator.$last !== undefined)) {

@@ -1,0 +1,200 @@
+תמר — תיקון הפעלה והתחברות, מהדורה 2026-11-02-r2
+
+קובץ ההחלה: Repair-Tamar-Run-And-Auth.ps1.
+זהו קובץ עצמאי: כל תוכן התיקון משובץ בו; אין צורך בקובצי המנוע או המחולל,
+ZIP, אינטרנט או הורדת תוכן. נדרש Node קיים 20.11.1 ומעלה.
+מעטפת הסקריפט מיועדת ל־Windows PowerShell 5.1 ול־PowerShell 7.
+מדריך זה מחליף את הוראות הדוגמאות והאימות של המסירה הקודמת.
+
+שני התיקונים במהדורה זו — מסקנות מקריאת הקוד
+
+1. מסמך זה מתאר מסירה קודמת. ניהול משתני הסביבה העדכני מופיע ב־ENV-GUIDE.md.
+
+2. נאספים VITE_API_BASE_URL, VITE_API_PROXY_TARGET ו־VITE_SOCKET_URL מכל
+   קובצי הפרונט המיועדים לאיחוד ומ־.env.tamar.local, כולל כפילויות והמקור
+   של כל ערך (קובץ, שורה ומשתנה). השוואת כתובות מתבצעת רק לאחר האיסוף.
+   כתובת VITE_API_BASE_URL קיימת נשמרת. בהיעדרה, כתובת ישנה מוסכמת
+   מומרת אליה. כתובות שקולות לאחר נרמול URL, כגון פורט ברירת מחדל
+   או לוכסן מסיים, נחשבות להסכמה; הכתובת הקיימת אינה מוחלפת לשם כך.
+   כתובות שונות או לא תקינות גורמות לעצירה לפני כתיבה לקובצי הפרויקט,
+   עם שמות הקבצים והמשתנים וללא הדפסת הערכים. אם אין כתובת בשום מקור,
+   יש להגדיר אותה במפורש: אין ברירת מחדל אוטומטית של localhost.
+   המשתנים הישנים של הכתובות נשמרים בזמן האיחוד ומוסרים רק בעת כתיבת
+   ENV מאוחד. ערכי ENV אחרים ממשיכים לפי כללי השימור של התיקון הקודם.
+
+גרסת קוד ומבנה נתמכים
+
+זהו תיקון למימוש תמר שנקרא ונמסר במשימה מ־2 בנובמבר 2026, לא עדכון
+אוניברסלי לכל גרסה של תמר. אין מזהה commit נקי שמייצג את העותק הזה;
+הוא הכיל שינויים מקומיים. תיקוני קוד האפליקציה נשמרו מתוך ה־payload
+המקורי, ולא חושבו מחדש מתוך שינויים מאוחרים במאגר.
+
+TamarPath חייב להכיל tamar-front ו־tamar-server עם package.json בכל צד.
+נדרש מימוש PersonalNumberIdentityService.js בנתיב
+tamar-server/src/shared/auth/PersonalNumberIdentityService.js,
+עם כותרת x-tamar-personal-number, ומבנה React/Vite והקבצים המפורטים להלן.
+התאמת מקטעי הקוד מתקבלת למצב שלפני התיקון המקורי או למצב שתוקן בו,
+כולל שינויים לא קשורים מחוץ למקטעים. קובץ קוד חדש שכבר קיים בתוכן אחר,
+מקטע ששונה או התאמה עמומה גורמים לעצירה; לא משחזרים קבצים בכוח.
+גרסה קודמת של התיקון שהוחלה במלואה אינה נחסמת בגלל הדוח הישן או
+הדוגמאות הישנות: שמות התוצרים החדשים נפרדים.
+
+קובצי קוד/סקריפטים שההחלה עשויה לשנות או ליצור (יחסית ל־TamarPath)
+tamar-front/src/features/auth/runtimeAuthentication.js
+tamar-front/src/features/auth/local/localDevelopmentAuth.js
+tamar-front/src/features/tickets/boards/api/authenticatedHttpClient.js
+tamar-front/src/features/tickets/boards/realtime/boardSocket.js
+tamar-front/src/store/session.store.js
+tamar-front/src/components/layout/AppShell.jsx
+tamar-front/vite.config.js
+tamar-front/scripts/build-production.mjs
+tamar-server/src/server.js
+tamar-server/src/config/env.js
+scripts/dev-tamar.cjs
+scripts/package-split-deployment.cjs
+tamar-front/src/config/runtimeConfiguration.js
+tamar-server/src/config/loadActiveEnv.js
+tamar-server/package.json — שינוי dev/start בלבד, כשהפקודות הקיימות מוכרות.
+tamar-front/.env — איחוד, בחירת כניסה והמרת כתובת מוסכמת.
+tamar-server/.env — AUTH_MODE=personal_number ושימור הגדרות קיימות.
+Tamar-Run-And-Auth-v2.txt
+
+קובצי scripts/ הם אופציונליים ומעודכנים רק אם הם קיימים ומתאימים.
+ארבעת קובצי הדוגמה המקוריים, deploy/frontend ודוחות/תיעוד קודמים
+אינם יעדי כתיבה במהדורה זו. אין קובצי בדיקה או node_modules ביעדי התיקון.
+
+קובצי ENV נוספים בכל צד, למשל .env.local, .env.development,
+.env.production וגרסאות .local שלהם, מועברים לגיבוי לאחר איחוד בטוח.
+קבצים המסתיימים ב־.example או .bak אינם נחשבים פעילים ואינם מאוחדים.
+גם .env.tamar.local מהשורש מועבר לגיבוי לאחר עיבודו. עבור כתובות API
+אין לקובץ השורש קדימות שקטה או התעלמות שקטה: כל כתובותיו נבדקות להסכמה.
+ליתר הגדרות השורש נשמר כלל הקדימות הקודם של קובצי הצדדים הפעילים.
+ערכים חסרים שימושיים מועתקים; הבדלים מדווחים בשמות מפתחות בלבד.
+
+גיבוי והחלה
+
+הסקריפט מכין את כל השינויים בזיכרון לפני כתיבה. כשהתכנון מצליח, הוא
+מגבה את הקבצים הקיימים שישתנו או יועברו אל:
+<TamarPath>/.tamar-backups/run-and-auth-<UTC timestamp>-<random id>/
+מיקום הגיבוי מודפס, ו־manifest.json מפרט קבצים והחלטות. גיבוי ENV כולל
+ערכים מקוריים ולכן יש לשמור אותו מקומית. בכשל כתיבה יש ניסיון שחזור;
+אם השחזור נחסם מוצגים הקבצים שדורשים שחזור מהגיבוי. אין שינוי במסד הנתונים.
+
+הפעלה לאחר שמירת הסקריפט ב־Downloads:
+
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\Repair-Tamar-Run-And-Auth.ps1" -TamarPath "$env:USERPROFILE\Desktop\tamar"
+
+ל־PowerShell 7 אפשר להחליף powershell.exe ב־pwsh.exe.
+אין צורך בקובצי בדיקה להפעלת התיקון. הסקריפט אינו מפעיל את הפרונט,
+השרת, מנפיק זהות, MongoDB או npm, ואינו מבצע התקנה, seed, reset או פריסה.
+
+קבצים פעילים ודרך ההתחברות
+
+עורכים רק tamar-front/.env ו־tamar-server/.env. קובצי הדוגמה נשארים תיעוד.
+VITE_TAMAR_LOGIN_MODE=LOCAL או PROD בוחר את מקור המספר האישי.
+VITE_API_BASE_URL בוחר בנפרד את כתובת שרת תמר, ללא /api או נתיב אחר.
+LOCAL מציג את הטופס; PROD משתמש ב־SharePoint JSOM הקיים ובשדה USER_ID
+שנמצא בקוד המקורי. שם המאפיין נמצא ב־normalizeSharePointCurrentUser
+בתוך tamar-front/src/features/auth/sharepoint/sharePointCurrentUser.js.
+
+שני המקורות שולחים POST /api/auth/me עם X-Tamar-Personal-Number
+וגוף JSON המכיל personalNumber כמחרוזת. HTTP ו־Socket.IO משתמשים
+בכתובת API אחת; JSOM ממשיך לפנות ל־SharePoint. רק השרת קובע פעילות
+חשבון, שיוכים, תפקידים ו־AUTHORIZED. מספר אישי אינו יוצר הרשאות
+ואינו הוכחת זהות חתומה. אין fallback מקבלת משתמש ב־SharePoint לטופס.
+
+LOCAL מוגבל ל־Vite development ולכתובת דפדפן loopback, כגון 127.0.0.1
+או localhost. הוא אינו נתמך בבנייה או ב־preview. PROD אינו NODE_ENV:
+הוא בוחר את מקור הזהות, ויכול להיבחר גם ב־Vite development, אבל דורש
+סביבת JSOM מתאימה. כתובת API מרוחקת אפשרית באופן עצמאי, בכפוף ל־CORS.
+מדיניות השרת הקיימת מחייבת ב־NODE_ENV=production מקורות CLIENT_ORIGINS
+של HTTPS שאינם loopback; לצורך פיתוח יש להתאים את סביבת השרת ומקורותיו.
+
+דוגמת פרונט מקומית — tamar-front/.env
+
+VITE_TAMAR_LOGIN_MODE=LOCAL
+VITE_API_BASE_URL=http://127.0.0.1:4000
+
+דוגמת שרת מקומית — tamar-server/.env
+
+NODE_ENV=development
+PORT=4000
+CLIENT_ORIGINS=http://127.0.0.1:5173,http://localhost:5173
+LOG_LEVEL=info
+MONGODB_URI=mongodb://127.0.0.1:27017
+MONGODB_DATABASE=tamar_management
+AUTH_MODE=personal_number
+PERSONAL_NUMBER_PATTERN=^[A-Za-z0-9]{1,10}$
+IDENTITY_SIGNING_KEY=REPLACE_WITH_YOUR_EXISTING_PRIVATE_KEY_AT_LEAST_32_BYTES
+
+אלה דוגמאות בלבד. בהתקנה קיימת אין להחליף URI או מפתח במצייני המקום:
+שומרים את כתובת MongoDB, המפתח האמיתי וכל הגדרות הדואר, ITZI והתפעול
+הקיימות. tamar_management נשאר. TAMAR_AUTH_MODE ומשתני המנפיק הישן
+אינם דרושים למסלול personal_number ומוסרים לַגיבוי.
+
+מקומי — חלון שרת:
+Set-Location "$env:USERPROFILE\Desktop\tamar\tamar-server"
+npm run dev
+
+מקומי — חלון פרונט נפרד:
+Set-Location "$env:USERPROFILE\Desktop\tamar\tamar-front"
+npm run dev
+
+פותחים http://127.0.0.1:5173. MongoDB הקיים ממשיך לפעול כרגיל.
+כל פקודה מפעילה רק את הצד שלה; אין תלות ב־dev:tamar או במנפיק על 4100.
+השרת טוען .env לפני מודולי האפליקציה; Vite טוען את קובץ הפרונט.
+אחרי שינוי ENV מפעילים מחדש את הצד שנערך ומרעננים את הדפדפן.
+
+דוגמת פרונט לפרודקשן — tamar-front/.env
+
+VITE_TAMAR_LOGIN_MODE=PROD
+VITE_API_BASE_URL=https://tamar-api.example.org
+
+דוגמת שרת לפרודקשן — tamar-server/.env
+
+NODE_ENV=production
+PORT=4000
+CLIENT_ORIGINS=https://sharepoint.example.org
+LOG_LEVEL=info
+MONGODB_URI=mongodb://your-existing-mongodb-host:27017
+MONGODB_DATABASE=tamar_management
+AUTH_MODE=personal_number
+PERSONAL_NUMBER_PATTERN=^[A-Za-z0-9]{1,10}$
+IDENTITY_SIGNING_KEY=REPLACE_WITH_YOUR_EXISTING_PRIVATE_KEY_AT_LEAST_32_BYTES
+
+מחליפים את כתובת API לדומיין האמיתי של שרת תמר ואת CLIENT_ORIGINS
+למקור SharePoint האמיתי (origin ללא נתיב). שומרים את URI המסד והמפתח
+הקיימים. הדומיינים לעיל הם מצייני מקום ולא יעד שנבדק או נפרס.
+
+מתוך tamar-server: npm start
+מתוך tamar-front: npm run build
+
+תוצר הפרונט הוא tamar-front/dist/. מעלים את תוכנו, כולל index.html
+וכל assets/, למיקום ההפעלה הקיים ב־SharePoint, ושומרים את חיבור עמוד
+האירוח, טעינת JSOM והניתוב הקיימים. אין יצירה אוטומטית של עמוד ASPX.
+שינוי משתני Vite לאחר הבנייה דורש בנייה ופריסה מחדש. npm run preview
+מיועד לתצוגה מקומית של תוצר הבנייה בלבד, ואינו מספק SharePoint.
+
+מה בוצע כעת ומה לא אומת
+
+במהדורה r2 בוצעו קריאת קוד, עריכת מנוע התיקון והמחולל, ויצירת PS1,
+מדריך ודוגמאות. הרצת המחולל היא אריזה של טקסט/JSON/Base64 בלבד.
+לא הורצו הסקריפט המתוקן, בדיקות מכל סוג, בדיקות תחביר, build,
+שירותים, התקנות, seed, reset או פריסה. לא שונו קובצי ENV פעילים
+או קוד האפליקציה במסגרת תיקון r2. ההתנהגות המתוארת למעלה מוסקת
+מקריאת הקוד; אין כאן טענה לאימות הרצה של שני התיקונים החדשים.
+
+הרצות היסטוריות בלבד — מהמסירה הקודמת, אינן אימות של r2
+
+במסירה הקודמת הורצו תחביר/תצורה, סקריפט קודם ב־PowerShell 5.1 ו־7
+על העותקים שנבחרו אז, ובניית דוגמת פרודקשן בעותק נפרד. נצפו ידנית
+כניסה עם חשבון קיים מול ה־API המקומי, רענון, יציאה, דחיית מספר לא קיים,
+שגיאת API לא זמין, שגיאת PROD בהיעדר ספריות SharePoint, CORS ו־WebSocket.
+הרצות אלה לא כיסו את שני הליקויים שתוקנו כעת, ולא מוכיחות שה־r2 רץ.
+בודק הפרודקשן הייעודי דחה אז את סביבת הפיתוח: הוא דורש בדיוק Node
+20.11.1 ו־ENV של production, בעוד האימות המקומי נעשה עם Node 24.21.0.
+לא נוספה או הורצה אז סוויטת בדיקה אוטומטית ולא בוצעה פריסה.
+
+לא הייתה ואין כאן גישה ל־SharePoint הארגוני. קבלת המשתמש הארגוני
+בפועל, הפריסה והאירוח הארגוני לא אומתו. בדיקת שגיאה בהיעדר JSOM
+אינה בדיקה של התחברות מוצלחת ל־SharePoint.

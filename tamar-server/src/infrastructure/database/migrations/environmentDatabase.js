@@ -18,7 +18,12 @@ async function inventory(db, directory) {
             hashes.push(hash(raw));
             if (directory) rawDocuments.push(raw);
         }
-        const indexes = (await db.collection(info.name).indexes()).sort((a,b)=>a.name.localeCompare(b.name));
+        // 4.2 listIndexes includes the physical namespace. Verify it here
+        // and compare the portable index definitions across database names.
+        const indexes = (await db.collection(info.name).indexes()).map(({ ns, ...spec }) => {
+            if (ns !== undefined && ns !== db.databaseName + '.' + info.name) throw failure('INDEX_NAMESPACE_MISMATCH');
+            return spec;
+        }).sort((a,b)=>a.name.localeCompare(b.name));
         const row = { name: info.name, options: info.options, indexes, count: hashes.length, documentsSha256: hash(hashes.sort().join('\n')) };
         collections.push(row);
         if (directory) fs.writeFileSync(path.join(directory, info.name+'.bson'), Buffer.concat(rawDocuments), { flag: 'wx' });
@@ -61,7 +66,7 @@ async function migrateEnvironmentDatabase({ client, environmentId, expectedSourc
             if(batch.length===100){await target.collection(collection.name).insertMany(batch);batch=[];}
         }
         if(batch.length)await target.collection(collection.name).insertMany(batch);
-        const indexes=collection.indexes.filter(i=>i.name!=='_id_').map(({v,ns,...index})=>index);
+        const indexes=collection.indexes.filter(i=>i.name!=='_id_').map(({v,...index})=>index);
         if(indexes.length)await target.collection(collection.name).createIndexes(indexes);
     }
     const copied = await inventory(target);

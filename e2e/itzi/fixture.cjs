@@ -11,23 +11,28 @@ let serial = 0;
 const id = value => String(value?._id || value);
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 
-async function application() {
+async function application({ liveDashboardMode = 'OPEN_ONLY', authMode = 'access_token', itziWindowsTrust } = {}) {
     await auth.initializeAuthKeys();
     const config = auth.createTestConfig();
+    if (!['access_token', 'personal_number'].includes(authMode)) throw Error('Unsupported fixture auth mode');
+    config.auth.mode = authMode;
+    if (!['OPEN_ONLY', 'PENDING_APPROVALS'].includes(liveDashboardMode)) throw Error('Invalid test live dashboard mode');
+    config.liveDashboardMode = liveDashboardMode;
     config.itzi = {
         enabled: true, rateLimitPerMinute: 10000,
         identity: { issuer: identityIssuer, audience: identityAudience, providerKey: 'itzi-test',
             allowedAlgorithms: ['RS256'], jwks: auth.getAuthKeys().jwks, clockToleranceSeconds: 0 }
     };
     const services = createServiceContainer({ config, logger });
-    services.auth.accessTokenVerifier = auth.createVerifier(config.auth);
+    if (itziWindowsTrust) services.itziWindowsTrust = itziWindowsTrust;
+    if (authMode === 'access_token') services.auth.accessTokenVerifier = auth.createVerifier(config.auth);
     const server = createApp({ config, logger, services }).listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
-    return { config, services, server, baseUrl, logger };
+    return { config, services, server, baseUrl, logger, fixtureActorNumbers: new Map() };
 }
 
-async function createFixture(runtime, { foreign = false } = {}) {
+async function createFixture(runtime, { foreign = false, legacyActorTokens = true, roomFields = 'legacy' } = {}) {
     const { services, config } = runtime;
     const sequence = ++serial;
     const management = services.organization.managementService;
@@ -59,8 +64,10 @@ async function createFixture(runtime, { foreign = false } = {}) {
                 ...(['SUB_ENVIRONMENT', 'ROOM'].includes(scopeType) ? { subEnvironmentId: targetGraph.subEnvironment._id } : {}),
                 ...(scopeType === 'ROOM' ? { roomId: room._id } : {}), isActive: true, assignedBy: user._id });
         }
-        const token = await auth.signToken({ subject, personalNumber, displayName: user.displayName, expiresIn: '2h' });
-        return users[name] = { user, id: id(user), token };
+        const token = config.auth.mode === 'access_token' || legacyActorTokens
+            ? await auth.signToken({ subject, personalNumber, displayName: user.displayName, expiresIn: '2h' }) : undefined;
+        if (token) runtime.fixtureActorNumbers.set(token, personalNumber);
+        return users[name] = { user, id: id(user), personalNumber, ...(token ? { token } : {}) };
     }
     await actor('super', 'SUPER_ADMIN');
     await actor('manager', 'ROOM_MANAGER');
@@ -68,6 +75,28 @@ async function createFixture(runtime, { foreign = false } = {}) {
     await actor('ordinary', 'ROOM_USER');
     await actor('environmentAdmin', 'ENVIRONMENT_ADMIN');
     await actor('subAdmin', 'SYSTEM_ADMIN');
+    // Historical managed definitions are fixture data, never provisioned by the
+    // integration. New-room mapping tests explicitly request roomFields: 'none'.
+    if (roomFields === 'legacy') {
+        const Setting = require('../../tamar-server/src/modules/settings/models/OrganizationSetting.js');
+        const { TEMPLATE, TEMPLATE_VERSION, TEMPLATE_HASH } = require('../../tamar-server/src/modules/itzi/managedFields.js');
+        const { createDefaultRoomSettings } = require('../../tamar-server/src/modules/settings/services/defaultRoomSettings.js');
+        const { ensureInquiryDetailLayout } = require('../../tamar-server/src/modules/settings/services/inquiryDetailLayout.js');
+        for (const graph of graphs) for (const room of graph.rooms) {
+            const value = createDefaultRoomSettings(room._id);
+            value.fields = TEMPLATE.map((template, index) => ({ id: `legacy-itzi-${index}`, name: template.name, type: template.type,
+                typeLabel: template.type === 'longtext' ? 'טקסט חופשי' : 'טקסט קצר', group: 'room', scope: 'room', required: false, locked: true,
+                active: true, visible: true, showInNewInquiry: true, showInRow: false, showInDetails: true, width: 'חצי רוחב',
+                placeholder: '', helpText: '', options: [], dependencyMap: {}, linkConfig: {}, maxLength: template.maxLength,
+                ownerIntegration: 'ITZI', protectedSourceKey: template.sourceKey, cannotDelete: true, templateVersion: TEMPLATE_VERSION }));
+            value.itziManagedFields = { templateVersion: TEMPLATE_VERSION, templateHash: TEMPLATE_HASH,
+                bindings: Object.fromEntries(TEMPLATE.map((template, index) => [template.sourceKey, `legacy-itzi-${index}`])) };
+            value.sections.push({ id: 'legacy-itzi', title: 'נתוני מקור קיימים', fields: value.fields.map(field => ({ id: field.id, visible: true, width: field.width })) });
+            await Setting.create({ scopeType: 'ROOM', scopeId: room._id, namespace: 'room-settings', systemId: graph.system._id,
+                environmentId: graph.environment._id, subEnvironmentId: graph.subEnvironment._id, roomId: room._id,
+                value: ensureInquiryDetailLayout(value), version: 1, updatedBy: users.super.id });
+        }
+    }
     const registration = await services.itziService.registerClient(users.super.id, {
         name: 'חיבור בדיקות סינתטי ' + sequence,
         environmentIds: graphs.slice(0, 2).map(g => id(g.environment)),
@@ -93,9 +122,16 @@ async function person(subject = 'person-a', overrides = {}) {
         extraClaims: { scope: 'itzi:self' }, ...overrides });
 }
 
-async function request(runtime, pathname, { token, credential, personToken, method = 'GET', body: payload, rawBody, headers = {} } = {}) {
+async function request(runtime, pathname, { token, personalNumber, credential, personToken, method = 'GET', body: payload, rawBody, headers = {} } = {}) {
+    // Older Node-side browser scenarios identify fixture actors by their token
+    // handle. In number mode resolve only registered handles here and send the
+    // current number protocol; neither a JWT nor a token provider reaches the UI.
+    const mappedActor = runtime.config.auth.mode === 'personal_number' && token
+        ? runtime.fixtureActorNumbers?.get(token) : undefined;
+    const actorNumber = personalNumber === undefined ? mappedActor : personalNumber;
     const response = await fetch(runtime.baseUrl + pathname, { method, signal: AbortSignal.timeout(30000), headers: {
-        ...(token || credential ? { Authorization: `Bearer ${token || credential}` } : {}),
+        ...((token && mappedActor === undefined) || credential ? { Authorization: `Bearer ${credential || token}` } : {}),
+        ...(actorNumber === undefined ? {} : { 'X-Tamar-Personal-Number': actorNumber }),
         ...(personToken ? { 'X-ITZI-User-Token': personToken } : {}),
         ...(payload !== undefined || rawBody !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers
     }, ...(rawBody !== undefined ? { body: rawBody } : payload !== undefined ? { body: JSON.stringify(payload) } : {}) });
@@ -113,7 +149,8 @@ function configInput(fixture, expectedVersion = 0, roomIndex = 0) {
     return { roomId: id(fixture.rooms[roomIndex]), subEnvironmentId: id(fixture.subEnvironment), expectedVersion };
 }
 function configure(runtime, fixture, expectedVersion = 0, roomIndex = 0) {
-    return request(runtime, configPath(fixture), { token: fixture.users.super.token, method: 'PUT', body: configInput(fixture, expectedVersion, roomIndex) });
+    const actor = runtime.config.auth.mode === 'personal_number' ? { personalNumber: fixture.users.super.personalNumber } : { token: fixture.users.super.token };
+    return request(runtime, configPath(fixture), { ...actor, method: 'PUT', body: configInput(fixture, expectedVersion, roomIndex) });
 }
 function detail(runtime, fixture, receipt, actor = 'super') {
     return request(runtime, `/api/itzi/intake-requests/${receipt.intakeRequestId || receipt.id}`, { token: fixture.users[actor].token });

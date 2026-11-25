@@ -70,6 +70,7 @@ test('missing route and network failures remain errors with unknown counts; expl
     [...h.subscriptions][0].onInvalidate();
     h.requests[2].reject(Object.assign(Error('network unavailable'), { status: 0 })); await h.settle();
     assert.equal(h.current.status, 'error'); assert.equal(h.current.enabled, true); assert.equal(h.current.pendingCount, null);
+    assert.equal(h.current.lastVerified, true);
     h.unmount();
 });
 
@@ -79,6 +80,7 @@ test('permission revocation removes availability and its previous count without 
     [...h.subscriptions][0].onInvalidate();
     h.requests[1].reject(Object.assign(Error('not authorized'), { status: 403, code: 'ITZI_REVIEW_FORBIDDEN' })); await h.settle();
     assert.equal(h.current.enabled, false); assert.equal(h.current.pendingCount, null); assert.equal(h.current.status, 'error');
+    assert.equal(h.current.lastVerified, false);
     assert.equal(h.current.error.status, 403); h.unmount();
 });
 

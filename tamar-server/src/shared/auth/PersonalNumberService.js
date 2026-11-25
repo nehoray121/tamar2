@@ -7,6 +7,8 @@ const invalidPersonalNumber = () => new AppError({
     message: 'The verified personal-number claim is invalid'
 });
 
+const { isUserIdentifier: isPersonalNumber } = require('./userIdentifier.js');
+
 class PersonalNumberService {
     constructor({ signingKey, pattern }) {
         this.signingKey = signingKey;
@@ -14,12 +16,10 @@ class PersonalNumberService {
     }
 
     normalize(value) {
-        if (typeof value !== 'string') throw invalidPersonalNumber();
-        const normalized = value.normalize('NFKC').trim();
-        if (!normalized || normalized.length > 128 || /[\u0000-\u001F\u007F]/u.test(normalized)) throw invalidPersonalNumber();
-        this.pattern.lastIndex = 0;
-        if (!this.pattern.test(normalized)) throw invalidPersonalNumber();
-        return normalized;
+        // Identity values are opaque, case-sensitive strings. Do not trim,
+        // normalize Unicode, cast numbers, or truncate the provider's value.
+        if (!isPersonalNumber(value)) throw invalidPersonalNumber();
+        return value;
     }
 
     mask(personalNumber) {
@@ -36,3 +36,4 @@ class PersonalNumberService {
 }
 
 module.exports = PersonalNumberService;
+module.exports.isPersonalNumber = isPersonalNumber;

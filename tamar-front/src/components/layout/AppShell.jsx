@@ -1,4 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { flushSync } from 'react-dom';
+import { hasApplicationAccess, mayRequestApplicationAccess } from '../../features/auth/applicationAccess.js';
+import AccessRequestsPage from '../../pages/AccessRequestsPage/AccessRequestsPage.jsx';
 import AppRoutes from '../../app/AppRoutes.jsx';
 import {
     loadLocalAuthenticationUi
@@ -7,6 +11,7 @@ import {
     EnvironmentSelectionModal
 } from '../../pages/HierarchyPage/index.js';
 import { useSessionStore } from '../../store/session.store.js';
+import { useServerConnection } from '../../features/tickets/boards/realtime/useServerConnection.js';
 import ThemeControl from '../../features/theme/ThemeControl.jsx';
 import {
     closeBoardSocket,
@@ -18,9 +23,15 @@ import {
     useExternalReceivedBadge
 } from '../../features/tickets/hooks/useExternalReceivedBadge.js';
 import ResponsiveNavigation from './ResponsiveNavigation.jsx';
-import GlobalToastViewport from '../../features/notifications/GlobalToastViewport.jsx';
 import useHierarchyDropdownPolish from '../../features/inquiries/hooks/useHierarchyDropdownPolish.js';
 import { useItziAvailability } from '../../features/itzi/hooks/useItziAvailability.js';
+import LiveDashboard from '../../features/dashboard/live/LiveDashboard.jsx';
+import DashboardModeSwitch from '../../features/dashboard/live/DashboardModeSwitch.jsx';
+import DataModePlacement from '../../features/dashboard/live/DataModePlacement.jsx';
+import '../../features/dashboard/live/dashboardViewMode.css';
+import LearningTour from '../../features/learning/LearningTour.jsx';
+import LearningRequest, { WelcomeOffer } from '../../features/learning/LearningPage.jsx';
+import { clearGuidance, openLearningCenter, useLearningStore } from '../../features/learning/learning.store.js';
 
 const navItemsBase = [
     {
@@ -37,6 +48,7 @@ const navItemsBase = [
     { id: 'intake_requests', icon: 'inbox', label: 'קבלת בקשות', intakeOnly: true },
     { id: 'history', icon: 'clock', label: 'היסטוריית פניות' },
     { id: 'external', icon: 'users', label: 'פניות חיצוניות' },
+    { id: 'learning', icon: 'info', label: 'הדרכה' },
     {
         id: 'settings',
         icon: 'edit',
@@ -58,7 +70,7 @@ const LoadingGate = () => (
         dir="rtl"
     >
         <div className="rounded-2xl border border-slate-200 bg-white px-8 py-6 font-bold shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            מאמת את ההתחברות למערכת…
+            בודק גישה לתמר…
         </div>
     </div>
 );
@@ -90,7 +102,15 @@ function AppShell() {
 
     useEffect(() => {
         initializeRuntimeContext();
+        return () => useSessionStore.getState().markBrowserSessionStale();
     }, [initializeRuntimeContext]);
+    useEffect(() => {
+        const hide = event => {
+            if (event.persisted) flushSync(() => useSessionStore.getState().markBrowserSessionStale());
+        };
+        window.addEventListener('pagehide', hide);
+        return () => window.removeEventListener('pagehide', hide);
+    }, []);
 
     // Remount every session-owned hook (including Room subscriptions) when the
     // authenticated identity changes, even when its selected Room is unchanged.
@@ -108,7 +128,7 @@ function SessionShell() {
     const hasSelectedRoom = useSessionStore(
         (state) => state.hasSelectedRoom
     );
-    const currentView = useSessionStore((state) => state.currentView);
+    const workingView = useSessionStore((state) => state.currentView);
     const showEnvModal = useSessionStore((state) => state.showEnvModal);
     const organizationHierarchy = useSessionStore(
         (state) => state.organizationHierarchy
@@ -117,6 +137,10 @@ function SessionShell() {
         (state) => state.authRuntimeMode
     );
     const authStatus = useSessionStore((state) => state.authStatus);
+    const authorizationStatus = useSessionStore(state => state.authorizationStatus);
+    const connection = useServerConnection(hasApplicationAccess({ authStatus, authorizationStatus }));
+    const accessRefreshError = useSessionStore(state => state.accessRefreshError);
+    const roomAccessPending = useSessionStore(state => state.roomAccessPending);
     const authError = useSessionStore((state) => state.authError);
     const hierarchyStatus = useSessionStore(
         (state) => state.hierarchyStatus
@@ -151,6 +175,28 @@ function SessionShell() {
     );
     const externalReceivedCount = useExternalReceivedBadge();
     const intakeAvailability = useItziAvailability();
+    const guideRoom = useSessionStore(state => state.selectedRoom);
+    const selectedRoomId = guideRoom?.id;
+    useEffect(() => clearGuidance, []);
+    const [routeParams, setRouteParams] = useSearchParams();
+    const dashboardMode = routeParams.get('display') === 'live' ? 'live' : 'data';
+    const setDashboardMode = mode => setRouteParams(previous => {
+        const next = new URLSearchParams(previous);
+        if (mode === 'live') next.set('display', 'live'); else next.delete('display');
+        return next;
+    });
+    const [modeInitialPosition, setModeInitialPosition] = useState(null);
+    useEffect(() => {
+        const resetPosition = () => setModeInitialPosition(null);
+        window.addEventListener('resize', resetPosition);
+        return () => window.removeEventListener('resize', resetPosition);
+    }, []);
+    const guidedStep = useLearningStore(state => state.tour?.step);
+    const currentView = guidedStep?.view || workingView;
+    const learningRequest = useLearningStore(state => state.request);
+    const activeDashboardMode = guidedStep ? (guidedStep.tab === 'live' ? 'live' : 'data') : dashboardMode;
+    const liveDashboard = currentView === 'dashboard' && activeDashboardMode === 'live';
+    useEffect(() => { setModeInitialPosition(null); }, [currentView, selectedRoomId]);
 
 
     const isSuperAdmin = capabilities.manageSystem || memberships.some(
@@ -163,6 +209,8 @@ function SessionShell() {
 
     const navItems = useMemo(() => navItemsBase
         .filter((item) => (
+            (selectedRoomId || ['hierarchy', 'learning', 'super_admin'].includes(item.id))
+            &&
             (!item.superAdminOnly || isSuperAdmin)
             && (!item.intakeOnly || intakeAvailability.enabled)
             && (
@@ -186,6 +234,7 @@ function SessionShell() {
         intakeAvailability.pendingCount,
         intakeAvailability.error,
         isSuperAdmin
+        , selectedRoomId
     ]);
 
     useEffect(() => () => closeBoardSocket(), []);
@@ -206,6 +255,22 @@ function SessionShell() {
             }
         };
 
+        const localSessionChanged = () => {
+            useSessionStore.getState().markBrowserSessionStale();
+            closeBoardSocket();
+            initializeRuntimeContext({ force: true });
+        };
+        const recheckAuthorization = () => {
+            const session = useSessionStore.getState();
+            if (session.authorizationStatus !== 'CHECKING') {
+                // Only an explicit session-wide refusal emits this event. A pending
+                // successful check from before that refusal cannot restore access.
+                session.markBrowserSessionStale();
+                initializeRuntimeContext({ force: true });
+            }
+        };
+        window.addEventListener('tamar:authorization-recheck', recheckAuthorization);
+        window.addEventListener('tamar:local-session-changed', localSessionChanged);
         window.addEventListener(
             'tamar:socket-auth-expired',
             handleSocketAuthExpired
@@ -213,6 +278,8 @@ function SessionShell() {
 
         return () => {
             active = false;
+            window.removeEventListener('tamar:authorization-recheck', recheckAuthorization);
+            window.removeEventListener('tamar:local-session-changed', localSessionChanged);
             window.removeEventListener(
                 'tamar:socket-auth-expired',
                 handleSocketAuthExpired
@@ -224,7 +291,7 @@ function SessionShell() {
         let active = true;
         loadLocalAuthenticationUi().then((module) => {
             if (active && module) setLocalUi(module);
-        });
+        }).catch(() => { /* The session store displays the configuration error. */ });
         return () => {
             active = false;
         };
@@ -257,23 +324,27 @@ function SessionShell() {
             }
         };
 
+        const refreshVisible = () => {
+            if (document.visibilityState === 'visible') initializeRuntimeContext({ preserveAuthenticatedView: true });
+        };
+        window.addEventListener('focus', refreshVisible);
+        document.addEventListener('visibilitychange', refreshVisible);
+        const timer = window.setInterval(() => initializeRuntimeContext({ preserveAuthenticatedView: true }), 60000);
         const unsubscribeAccess = subscribeAccessRequestRealtime({
-            onPermissionsUpdated: refreshPermissions,
-            onInvalidate: (payload) => {
-                if (payload?.eventType === 'socket:reconnect') {
-                    initializeRuntimeContext({ force: true, preserveAuthenticatedView: true });
-                }
-            }
+            onPermissionsUpdated: refreshPermissions
         });
         const unsubscribeOrganization = subscribeOrganizationRealtime({
-            onInvalidate: () => initializeRuntimeContext({
-                force: true,
+            onInvalidate: (payload) => initializeRuntimeContext({
+                force: payload?.eventType !== 'socket:reconnect',
                 preserveAuthenticatedView: true
             })
         });
 
         return () => {
             active = false;
+            window.clearInterval(timer);
+            window.removeEventListener('focus', refreshVisible);
+            document.removeEventListener('visibilitychange', refreshVisible);
             unsubscribeAccess?.();
             unsubscribeOrganization?.();
         };
@@ -304,12 +375,25 @@ function SessionShell() {
         return (
             <ErrorGate
                 message={authError || 'ההתחברות אינה זמינה.'}
-                onRetry={() => initializeRuntimeContext({ force: true })}
+                onRetry={() => authRuntimeMode === 'organizational-sso'
+                    ? useSessionStore.getState().restoreOrganizationalSession()
+                    : initializeRuntimeContext({ force: true })}
             />
         );
     }
+    // Independent of the current route, history state, room selection or UI
+    // navigation. Only the server's effective access decision admits the shell.
+    const access = { authStatus, authorizationStatus };
+    if (authorizationStatus === 'CHECKING') return <LoadingGate />;
+    if (mayRequestApplicationAccess(access)) return (
+        <div data-testid="application-access-gate" className="inquiry-page-surface h-screen overflow-hidden" dir="rtl">
+            <AccessRequestsPage />
+            {localUi?.LocalSessionResetButton && <localUi.LocalSessionResetButton onReset={resetLocalSession} />}
+        </div>
+    );
+    if (!hasApplicationAccess(access)) return <ErrorGate message="למשתמש המחובר אין הרשאה פעילה במערכת תמר." onRetry={() => initializeRuntimeContext({ force: true })} />;
 
-    const showSidebar = hasSelectedRoom && ![
+    const showSidebar = hasSelectedRoom && !liveDashboard && ![
         'hierarchy',
         'user_management',
         'access_requests'
@@ -317,13 +401,15 @@ function SessionShell() {
     const isSuperAdminView = currentView === 'super_admin';
     const contextLoading = hierarchyStatus === 'loading';
     const LocalSessionResetButton = localUi?.LocalSessionResetButton;
+    const modeSwitch = <DashboardModeSwitch mode={activeDashboardMode} initialPosition={modeInitialPosition} onChange={(mode, position) => { if (position) setModeInitialPosition(position); setDashboardMode(mode); }} />;
+    const dashboardModeControl = liveDashboard ? modeSwitch : <DataModePlacement initialPosition={modeInitialPosition}>{modeSwitch}</DataModePlacement>;
 
     return (
         <div
             className={`tamar-v22-app-viewport inquiry-page-surface flex h-screen w-full overflow-hidden font-sans`}
             dir="rtl"
         >
-            {showEnvModal && (
+            {showEnvModal && !guidedStep && (
                 <EnvironmentSelectionModal
                     environments={organizationHierarchy.environments}
                     rooms={organizationHierarchy.rooms}
@@ -341,20 +427,20 @@ function SessionShell() {
                 <ResponsiveNavigation
                     currentView={currentView}
                     navItems={navItems}
-                    onNavigate={(view) => view === 'hierarchy' ? browseEnvironmentRooms({ preserveRoomScope: true }) : navigate(view)}
+                    onNavigate={(view) => view === 'learning' ? openLearningCenter() : view === 'hierarchy' ? browseEnvironmentRooms({ preserveRoomScope: true }) : navigate(view)}
                     variant={isSuperAdminView ? 'superAdmin' : 'default'}
                     onReturnToEnvironment={returnFromSuperAdmin}
                     currentUser={currentUser}
                 />
             )}
 
-            {!showSidebar && currentView !== 'hierarchy' && (
+            {!showSidebar && !liveDashboard && currentView !== 'hierarchy' && (
                 <div className="app-shell-theme-control">
                     <ThemeControl />
                 </div>
             )}
 
-            <main className={`tamar-v22-app-main flex-1 flex h-full min-w-0 flex-col overflow-hidden bg-transparent relative ${showSidebar ? 'tamar-v22-shell-main' : ''}`}>
+            <main data-tamar-working-surface className={`tamar-v22-app-main flex-1 flex h-full min-w-0 flex-col overflow-hidden bg-transparent relative ${showSidebar ? 'tamar-v22-shell-main' : ''} ${liveDashboard ? 'tamar-live-dashboard-main' : ''}`}>
                 {hasSelectedRoom && intakeAvailability.error && intakeAvailability.error.status !== 403 && (
                     <div role="alert" data-testid="itzi-availability-error" className="m-2 flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-amber-400/40 bg-[var(--color-surface-raised)] px-3 py-2 text-xs text-[var(--color-text-primary)]">
                         <span>לא ניתן לבדוק את זמינות קבלת בקשות IT‑Zi. {intakeAvailability.error.message}</span>
@@ -368,21 +454,33 @@ function SessionShell() {
                             onReset={resetLocalSession}
                         />
                     )}
-                <AppRoutes
+                {connection.api === 'down' || (connection.api === 'ready' && !connection.realtime) ? <div role="status" data-testid="server-connection" className="shrink-0 px-3 py-1 text-xs bg-amber-100 text-amber-950">
+                    {connection.api === 'down' ? 'החיבור לשרת נותק — מנסה להתחבר מחדש. מוצגים הנתונים מהעדכון האחרון.' : 'העדכונים בזמן אמת מנותקים. הנתונים מתרעננים דרך השרת.'}
+                </div> : null}
+                {accessRefreshError && connection.api !== 'down' && <div role="status" className="p-2 text-sm">{accessRefreshError} <button type="button" className="underline" onClick={() => initializeRuntimeContext({ preserveAuthenticatedView: true })}>ניסיון נוסף</button></div>}
+                {roomAccessPending ? <p role="status" className="p-4">מאמת את הגישה לתצוגה שנבחרה…</p> : liveDashboard ? <LiveDashboard apiDown={connection.api === 'down'} availability={intakeAvailability} modeControl={dashboardModeControl} /> : <AppRoutes key={selectedRoomId || 'directory'}
+                    dashboardModeControl={dashboardModeControl}
+                    guidedStep={guidedStep}
+                    guideRoom={guideRoom}
                     currentView={currentView}
                     isSuperAdmin={isSuperAdmin}
                     canManageUsers={canManageUsers}
                     canManageSettings={canManageSettings}
                     onOpenAccessRequests={capabilities.reviewAccessRequests ? () => navigate('access_requests') : undefined}
+                    onOpenLearning={openLearningCenter}
                     onOpenEnvModal={openEnvironmentModal}
                     onOpenUserManagement={() => navigate(
                         'user_management'
                     )}
                     onRoomSelect={selectRoom}
-                />
+                />}
             </main>
 
-            <GlobalToastViewport />
+            <LearningTour />
+            <LearningRequest />
+            {hierarchyStatus === 'ready' && !roomAccessPending && currentUser?.id && !liveDashboard
+                && !guidedStep && !learningRequest && <WelcomeOffer key={JSON.stringify([currentUser.id, workingView, selectedRoomId])}
+                    userId={currentUser.id} view={workingView} />}
         </div>
     );
 }

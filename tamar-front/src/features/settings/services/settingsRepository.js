@@ -1,3 +1,4 @@
+import { inquiryTableFields, normalizeTableFieldIds, normalizeTableColumnSettings } from '../../inquiries/layout/inquiryTableLayout.js';
 import {
     createDefaultSections,
     createDefaultSettings,
@@ -13,6 +14,7 @@ import {
 import { settingsApi } from '../api/settingsApi.js';
 import { removeRetiredSystemFields } from '../utils/retiredSystemFields.js';
 import { inquiryDetailFields, isDefaultInquiryDetailField, normalizeInquiryDetailSections } from '../../inquiries/layout/inquiryDetailLayout.js';
+import { normalizeInquiryDetailPresentation } from '../../inquiries/layout/inquiryDetailReadLayout.js';
 
 
 const TEMPLATE_PREVIEW_MAX = 80;
@@ -129,7 +131,8 @@ const normalizeIncidentDescriptionSettings = (value, fallbackField) => ({
 // Preserve the submitted mapping, including intentional removals. Defaults are
 // used only for a missing legacy map in normalizeFieldShell, never per option.
 const normalizeDependencyMap = (field, fields) => {
-    const parent = fields.find((item) => item.id === field.parentId);
+    const parent = fields.find((item) => item.id === field.parentId)
+        || (field.parentId === 'priority' ? fallbackById.get('priority') : null);
     if (!parent || !isSelectorField(parent) || !isSelectorField(field) || parent.type === 'checkboxes' || field.type === 'checkboxes') return {};
     const source = field.dependencyMap && typeof field.dependencyMap === 'object'
         && !Array.isArray(field.dependencyMap) ? field.dependencyMap : {};
@@ -235,7 +238,8 @@ const normalizeFields = (storedFields, incidentSettings) => {
     return firstPass.map((field) => {
         if (field?.ownerIntegration === 'ITZI') return field;
         let parentId = sanitizeDisplayString(field.parentId, '');
-        if (field.type === 'checkboxes' || byId.get(parentId)?.type === 'checkboxes' || !parentId || parentId === field.id || !byId.has(parentId) || !isSelectorField(byId.get(parentId)) || !isSelectorField(field)) {
+        const parent = byId.get(parentId) || (parentId === 'priority' ? fallbackById.get('priority') : null);
+        if (field.type === 'checkboxes' || parent?.type === 'checkboxes' || parentId === field.id || !isSelectorField(parent) || !isSelectorField(field)) {
             parentId = undefined;
         }
         const nextField = { ...field, parentId };
@@ -244,17 +248,10 @@ const normalizeFields = (storedFields, incidentSettings) => {
     });
 };
 
-const normalizeTableFields = (storedTableFields, fields, fallback) => {
-    const validIds = new Set(fields.map((field) => field.id));
-    const source = Array.isArray(storedTableFields) ? storedTableFields : fallback.tableFields;
-    const seen = new Set();
-    const normalized = source.filter((id) => {
-        if (!validIds.has(id) || seen.has(id)) return false;
-        seen.add(id);
-        return true;
-    });
-    return Array.isArray(storedTableFields) ? normalized : fields.filter((field) => field.showInRow !== false).slice(0, 6).map((field) => field.id);
-};
+const normalizeTableFields = (storedTableFields, fields) => normalizeTableFieldIds(
+    Array.isArray(storedTableFields) ? storedTableFields : fields.filter(field => field.showInRow !== false).slice(0, 6).map(field => field.id),
+    inquiryTableFields({ fields })
+);
 
 const normalizeSections = (storedSections, fields) => {
     const validIds = new Set(fields.map((field) => field.id));
@@ -285,7 +282,7 @@ export const normalizeSettings = (stored) => {
     const incidentDescription = normalizeIncidentDescriptionSettings(stored?.general?.incidentDescription, canonicalFallbackField);
     const fields = normalizeFields(stored?.fields, incidentDescription);
     const incidentDescriptionTemplates = normalizeIncidentDescriptionTemplates(stored?.general, stored);
-    const tableFields = normalizeTableFields(stored?.tableFields, fields, fallback);
+    const tableFields = normalizeTableFields(stored?.tableFields, fields);
     const detailFields = inquiryDetailFields({ fields, general: { incidentDescription } });
     const sourceSections = stored?.sections ?? createDefaultSections(fields.filter(field => !isDefaultInquiryDetailField(field) && field.id !== 'customerEmail'));
     const sections = normalizeInquiryDetailSections(normalizeSections(sourceSections, detailFields), detailFields);
@@ -301,7 +298,12 @@ export const normalizeSettings = (stored) => {
         },
         fields,
         tableFields,
+        tableLayoutVersion: 1,
+        tableColumnSettings: normalizeTableColumnSettings(stored?.tableColumnSettings),
         sections,
+        ...(Array.isArray(stored?.inquiryDetailSections) ? {
+            inquiryDetailSections: normalizeInquiryDetailPresentation(stored.inquiryDetailSections, fields)
+        } : {}),
         general: {
             ...defaultGeneralSettings,
             ...(stored?.general || {}),
@@ -329,9 +331,22 @@ export const settingsRepository = {
         };
     },
 
-    async save(roomId, settings, version, options = {}) {
+    async loadForTicketCreation(roomId, destinationRoomId, options = {}) {
+        const { data } = await settingsApi.getTicketCreationSettings(roomId, destinationRoomId, options);
+        if (data?.value?.roomId !== destinationRoomId || !Array.isArray(data.value.fields)) {
+            throw new TypeError('טעינת הגדרות חדר היעד החזירה נתונים לא תקינים.');
+        }
+        return { settings: normalizeSettings(data.value) };
+    },
+
+    async save(roomId, settings, version, { baseline, ...options } = {}) {
         if (!roomId) throw new Error('יש לבחור חדר לפני שמירת הגדרות משותפות.');
-        const payload = normalizeSettings(settings);
+        const { inquiryDetailSections, ...shared } = settings;
+        const { inquiryDetailSections: previousDetail, ...previousShared } = baseline ?? {};
+        const detailOnly = Array.isArray(inquiryDetailSections)
+            && JSON.stringify(inquiryDetailSections) !== JSON.stringify(previousDetail)
+            && JSON.stringify(shared) === JSON.stringify(previousShared);
+        const payload = detailOnly ? { inquiryDetailSections: normalizeInquiryDetailPresentation(inquiryDetailSections, settings.fields || []) } : normalizeSettings(settings);
         const response = await settingsApi.saveRoomSettings(roomId, payload, version, options);
         return {
             capabilities: response.data?.capabilities || {},

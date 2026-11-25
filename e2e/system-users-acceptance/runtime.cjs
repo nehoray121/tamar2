@@ -200,7 +200,7 @@ async function main() {
     delete env.TAMAR_LEGACY_HMAC_KEY;
     delete env.IDENTITY_LOOKUP_HMAC_KEY;
     for(const key of Object.keys(env)) if(key.startsWith('SMTP_') || key.startsWith('CUSTOMER_EMAIL_')) delete env[key];
-    Object.assign(env, { CUSTOMER_EMAIL_MODE:'capture', SMTP_HOST:'127.0.0.1', SMTP_PORT:String(smtp.port), SMTP_TLS_MODE:'plain', SMTP_FROM:'tamar-audit@example.invalid' });
+    Object.assign(env, { TAMAR_EMAIL_DOMAIN:'@example.invalid', CUSTOMER_EMAIL_MODE:'capture', SMTP_HOST:'127.0.0.1', SMTP_PORT:String(smtp.port), SMTP_TLS_MODE:'plain', SMTP_FROM:'tamar-audit@example.invalid' });
     appEnv = env;
     start('backend', process.execPath, ['tamar-server/src/server.js'], env);
     await waitHttp(`http://127.0.0.1:${ports.backend}/api/health`);

@@ -49,6 +49,7 @@ const DashboardKpiCard = ({
 
     return (
         <article
+            data-learning-anchor="dashboard-metric"
             className={`tamar-claude-kpi ${
                 isModal ? 'tamar-claude-kpi--modal' : ''
             }`}

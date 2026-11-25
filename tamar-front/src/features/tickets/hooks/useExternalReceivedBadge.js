@@ -55,7 +55,7 @@ export const useExternalReceivedBadge = () => {
                 + (Number(processing.data?.pagination?.totalItems) || 0)
             );
         } catch (error) {
-            if (error?.name !== 'AbortError'
+            if ([401, 403, 404].includes(error?.status)
                 && sequence === sequenceRef.current) {
                 setCount(0);
             }
@@ -64,8 +64,9 @@ export const useExternalReceivedBadge = () => {
 
     useEffect(() => {
         const controller = new AbortController();
+        setCount(0);
         load({ signal: controller.signal });
-        return () => controller.abort();
+        return () => { sequenceRef.current++; controller.abort(); };
     }, [load]);
 
     useEffect(() => {

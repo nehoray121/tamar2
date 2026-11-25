@@ -32,11 +32,15 @@ test('central Ticket and Assignment routers preserve Phase 4 and Phase 5 routes 
         'get /:id/assignable-users', 'get /:id/assignments'
     ]);
     assert.deepEqual(calls(ticketSource), [
-        'get /', 'post /', 'post /assignment-recommendation', 'post /number-reservations', 'get /:id', 'patch /:id',
+        'get /', 'post /', 'post /assignment-recommendation', 'post /number-reservations',
+        'get /creation-targets', 'get /creation-targets/:destinationRoomId/settings',
+        'get /:id', 'patch /:id',
         'post /:id/close', 'post /:id/reopen', 'get /:id/history',
         'get /:id/customer-notifications', 'post /:id/customer-notifications/:notificationId/retry'
     ]);
     assert.match(ticketSource, /authenticateAccessToken/);
+    assert.match(ticketSource, /router\.get\('\/creation-targets', \.\.\.protectedRoute, parseCreationTarget,/);
+    assert.match(ticketSource, /router\.get\('\/creation-targets\/:destinationRoomId\/settings', \.\.\.protectedRoute, parseCreationTarget,/);
     assert.match(ticketSource, /router\.post\('\/assignment-recommendation', \.\.\.protectedRoute, parseReserveTicketNumber/);
     assert.match(assignmentSource, /authenticateAccessToken/);
     assert.doesNotMatch(ticketSource + assignmentSource, /assign-me|transfer|message|attachment|category|delete/i);

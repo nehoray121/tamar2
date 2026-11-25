@@ -26,7 +26,7 @@ const errorText = error => error?.status === 409
         : error?.status === 422 ? 'יש להשלים או לתקן את השדות לפני האישור.'
             : error?.message || 'לא ניתן להשלים את הפעולה. אפשר לנסות שוב.';
 
-function IntakeReviewContent({ intakeId, onClose, onChanged }) {
+function IntakeReviewContent({ intakeId, onClose, onChanged, guided }) {
     const operationsTarget = { type: 'intake', id: intakeId };
     const operationsReports = useOperationsReports(operationsTarget);
     const [reportUploading, setReportUploading] = useState(false);
@@ -100,7 +100,7 @@ function IntakeReviewContent({ intakeId, onClose, onChanged }) {
 
     useEffect(() => {
         const previous = document.activeElement;
-        if (linkedTicket || operationsReports.previewOpen) return undefined;
+        if (guided || linkedTicket || operationsReports.previewOpen) return undefined;
         const focusable = () => [...(root.current?.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),summary,[tabindex="0"]') || [])]
             .filter(element => element.getClientRects().length > 0);
         if (!root.current?.contains(document.activeElement)) focusable()[0]?.focus();
@@ -113,7 +113,7 @@ function IntakeReviewContent({ intakeId, onClose, onChanged }) {
         };
         document.addEventListener('keydown', trap);
         return () => { document.removeEventListener('keydown', trap); previous?.focus?.(); };
-    }, [linkedTicket, operationsReports.previewOpen]);
+    }, [guided, linkedTicket, operationsReports.previewOpen]);
 
     const fields = useMemo(() => intakeReviewFields(intake?.fields || []), [intake?.fields]);
     const byId = useMemo(() => new Map(fields.map(field => [field.id, field])), [fields]);
@@ -130,7 +130,7 @@ function IntakeReviewContent({ intakeId, onClose, onChanged }) {
     };
 
     const mutate = async action => {
-        if (!intake || busy || bindingBusy || stale || loading) return;
+        if (guided || !intake || busy || bindingBusy || stale || loading) return;
         if (action === 'approve') {
             const validation = intakeDraftError(draft, fields);
             if (validation) { setError(validation); return; }
@@ -174,7 +174,7 @@ function IntakeReviewContent({ intakeId, onClose, onChanged }) {
                         {intake?.linkedInquiryId && intake.capabilities?.canOpenLinkedInquiry && <button type="button" className={buttonClass} disabled={busy || bindingBusy} onClick={openLinked} data-testid="intake-open-linked">פתיחת פנייה {intake.linkedInquiryNumber}</button>}
                         {intake?.status === 'PENDING' && <>
                             {intake.capabilities?.canReject && <button type="button" className={buttonClass} disabled={busy || bindingBusy || stale || loading} onClick={() => setRejecting(value => !value)} data-testid="intake-reject">דחייה</button>}
-                            {intake.capabilities?.canReview && <button type="button" className={buttonClass} disabled={!canEdit} onClick={() => mutate('save')} data-testid="intake-save-draft">שמירת טיוטה</button>}
+                            {intake.capabilities?.canReview && <button type="button" data-learning-anchor="intake-review" className={buttonClass} disabled={!canEdit} onClick={() => mutate('save')} data-testid="intake-save-draft">שמירת טיוטה</button>}
                             {intake.capabilities?.canApprove && <button type="button" className={`${buttonClass} !bg-blue-600 !text-white`} disabled={!canEdit || intake.routeStatus !== 'RESOLVED'} onClick={() => mutate('approve')} data-testid="intake-approve"><Icon name="check" className="h-4 w-4" />אישור ויצירת פנייה</button>}
                         </>}
                     </div>
@@ -212,6 +212,13 @@ function IntakeReviewContent({ intakeId, onClose, onChanged }) {
                     {preservedLocalDraft && <details className="mt-3 rounded-xl border border-amber-400/40 p-3" open><summary className="cursor-pointer text-xs font-black">שינויים מקומיים שלא הוחלו</summary><pre className="mt-2 whitespace-pre-wrap break-words text-xs">{JSON.stringify(preservedLocalDraft, null, 2)}</pre></details>}
                     <details className="mt-3 rounded-xl border border-[var(--color-border)] p-3"><summary className="cursor-pointer text-xs font-black">נתוני המקור המלאים</summary><pre className="mt-2 whitespace-pre-wrap break-words text-xs" dir="auto">{JSON.stringify(intake.rawPayload, null, 2)}</pre></details>
                     {Boolean(intake.preservedDrafts?.length) && <details className="mt-3 rounded-xl border border-[var(--color-border)] p-3"><summary className="cursor-pointer text-xs font-black">טיוטות ושדות שנשמרו מחדרים קודמים ({intake.preservedDrafts.length})</summary><pre className="mt-2 whitespace-pre-wrap break-words text-xs" dir="auto">{JSON.stringify(intake.preservedDrafts, null, 2)}</pre></details>}
+                    {Boolean(intake.audit?.length) && <details className="mt-3 rounded-xl border p-3"><summary>היסטוריית פעולות</summary>
+                        <ol>{intake.audit.map((entry, index) => <li key={entry.version || index}>
+                            {{ RECEIVED: 'קליטה מ־IT-Zi', DRAFT: 'עדכון טיוטה', APPROVE: 'אישור בקשה', REJECT: 'דחיית בקשה',
+                                REQUESTER_BINDING_REVOKED: 'ביטול שיוך פונה', REQUESTER_BINDING_VERIFIED: 'אימות שיוך פונה' }[entry.action] || entry.action}
+                            {' · '}{entry.action === 'RECEIVED' ? 'מערכת' : entry.actorDisplayName || 'פרטי המבצע לא נשמרו'}
+                            {' · '}{new Date(entry.at).toLocaleString('he-IL')}
+                        </li>)}</ol></details>}
                     {Boolean(intake.routeHistory?.length) && <details className="mt-3 rounded-xl border border-[var(--color-border)] p-3"><summary className="cursor-pointer text-xs font-black">היסטוריית שינוי יעד</summary><pre className="mt-2 whitespace-pre-wrap break-words text-xs" dir="auto">{JSON.stringify(intake.routeHistory, null, 2)}</pre></details>}
                     {intake.rejectionReason && <p className="mt-3 whitespace-pre-wrap break-words text-xs font-bold">סיבת דחייה: {intake.rejectionReason}</p>}
                 </>}
@@ -223,5 +230,5 @@ function IntakeReviewContent({ intakeId, onClose, onChanged }) {
 }
 
 export default function IntakeReviewDialog(props) {
-    return <OperationsActivityProvider targets={[{ type: 'intake', id: props.intakeId }]}><IntakeReviewContent key={props.intakeId} {...props} /></OperationsActivityProvider>;
+    return <OperationsActivityProvider targets={props.guided ? [] : [{ type: 'intake', id: props.intakeId }]}><IntakeReviewContent key={props.intakeId} {...props} /></OperationsActivityProvider>;
 }

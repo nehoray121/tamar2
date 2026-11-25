@@ -64,15 +64,13 @@ test('retained autosave drafts keep the original precondition across conflicts',
     queue.enqueue({}, 4); await queue.whenIdle();
     assert.deepEqual(versions, [7, 7, 7, 8]);
 });
-test('canonical identity remains case-sensitive, preserves leading zeros, and uses its configured format', () => {
-    const identity = new PersonalNumberService({ signingKey: 'synthetic-unit-test-only', pattern: /^[\p{L}\p{N}._/-]{1,128}$/u });
+test('canonical identity preserves exact nonempty strings, including case and leading zeros', () => {
+    const identity = new PersonalNumberService({ signingKey: 'synthetic-unit-test-only' });
     assert.notEqual(identity.normalize('S001234'), identity.normalize('s001234'));
     assert.equal(identity.normalize('001234'), '001234');
     assert.notEqual(identity.normalize('001234'), identity.normalize('1234'));
     assert.equal(identity.normalize('Q001234'), 'Q001234');
-    assert.throws(() => identity.normalize('a'.repeat(129)));
-    assert.throws(() => identity.normalize('12\u000034'));
-    const numeric = new PersonalNumberService({ signingKey: 'synthetic-unit-test-only', pattern: /^(?:\d{7}|\d{9})$/u });
-    assert.throws(() => numeric.normalize('s001234'));
-    assert.equal(numeric.normalize('0012345'), '0012345');
+    assert.equal(identity.normalize('a'.repeat(129)), 'a'.repeat(129));
+    assert.equal(identity.normalize(' שם, 001 '), ' שם, 001 ');
+    for (const invalid of ['', '   ', 1234, null]) assert.throws(() => identity.normalize(invalid));
 });

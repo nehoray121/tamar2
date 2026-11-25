@@ -1,21 +1,24 @@
-import {firstTypedFieldError} from '../domain/typedFieldValues.js';
+import useAppDialog from '../../../components/common/useAppDialog.js';
+import { buildEnvironmentOptions } from '../domain/inquiryDestinationOptions.js';
+import { isNewInquiryVisibleField, normalizeIncidentDescriptionSettings, firstCreationFieldError } from '../domain/inquiryFormFields.js';
 import { pruneDependentValues } from '../domain/fieldDependencies.js';
 import { createInquiryWorkflowGuard, customerHistoryItem, historyLoadError } from '../domain/inquiryWorkflow.js';
-import { requiredInquiryFieldIds, reconcileDependentDraft } from '../domain/dependentRequiredness.js';
+import { requiredInquiryFieldIds, reconcileDependentDraft, isDependencyUnavailable } from '../domain/dependentRequiredness.js';
 import { normalizePersonalNumberSearch } from '../../../utils/personalNumberSearch.js';
 import { closureSummaryError } from '../../tickets/domain/closureSummary.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSessionStore } from '../../../store/session.store.js';
-import { defaultIncidentDescriptionSettings, defaultIncidentDescriptionTemplates, isCanonicalIncidentDescriptionField } from '../../settings/constants/settingsDefaults.js';
+import { defaultIncidentDescriptionTemplates } from '../../settings/constants/settingsDefaults.js';
 import { settingsRepository } from '../../settings/services/settingsRepository.js';
-import { isRetiredSystemField, removeRetiredInquiryDraftValues } from '../../settings/utils/retiredSystemFields.js';
+import { removeRetiredInquiryDraftValues } from '../../settings/utils/retiredSystemFields.js';
 import { ticketMessagesApi } from '../../tickets/chat/api/ticketMessagesApi.js';
 import { ticketsApi } from '../../tickets/api/ticketsApi.js';
 import { buildInquiryDraftKey, inquiryDraftRepository } from '../services/inquiryDraftRepository.js';
 import { createDraftAutosaver } from '../services/draftAutosaver.js';
-import { restoreInquiryDraftValues } from '../domain/inquiryDraftValues.js';
+import { inquiryFieldDefault, fieldsForDestination } from '../domain/inquiryDraftValues.js';
 import { personalAssignmentService } from '../../tickets/services/personalAssignmentService.js';
 import { notifyError, notifySuccess } from '../../notifications/notificationBus.js';
+import { customerContactService } from '../services/customerContactService.js';
 
 const baseInitialFields = {
     personalId: '',
@@ -24,9 +27,11 @@ const baseInitialFields = {
     phone: '',
     priority: 'נמוכה-3',
     description: '',
-    treatmentMode: '',
-    location: ''
+    treatmentMode: ''
 };
+
+const emptyFields = [];
+const emptySettings = {};
 
 const priorityValues = Object.freeze({
     'גבוהה-1': 'HIGH',
@@ -40,49 +45,6 @@ const priorityLabels = Object.freeze({
     MEDIUM: 'בינונית',
     LOW: 'נמוכה'
 });
-
-const handledSettingsFieldIds = new Set([
-    'priority', 'customerId', 'customerEmail', 'treatment', 'description', 'phone', 'status',
-    'openDate', 'closingDate'
-]);
-
-const isNewInquiryVisibleField = (field) => (
-    field?.active !== false &&
-    field?.visible !== false &&
-    field?.showInNewInquiry !== false &&
-    !handledSettingsFieldIds.has(field.id) &&
-    !isRetiredSystemField(field)
-);
-
-const buildEnvironmentOptions = (hierarchy) => hierarchy.environments.map((environment) => ({
-    ...environment,
-    subEnvironments: hierarchy.subEnvironments
-        .filter((subEnvironment) => subEnvironment.environmentId === environment.id)
-        .map((subEnvironment) => ({
-            ...subEnvironment,
-            rooms: hierarchy.rooms.filter((room) => room.subEnvironmentId === subEnvironment.id)
-        }))
-}));
-
-const getCanonicalIncidentDescriptionField = (settingsFields) => settingsFields.find((field) => isCanonicalIncidentDescriptionField(field) || field.id === 'description');
-
-const normalizeIncidentDescriptionSettings = (generalSettings, settingsFields) => {
-    const canonicalField = getCanonicalIncidentDescriptionField(settingsFields);
-
-    return {
-        ...defaultIncidentDescriptionSettings,
-        ...(canonicalField ? {
-            label: canonicalField.name || defaultIncidentDescriptionSettings.label,
-            placeholder: canonicalField.placeholder || defaultIncidentDescriptionSettings.placeholder,
-            required: canonicalField.required ?? defaultIncidentDescriptionSettings.required
-        } : {}),
-        ...(generalSettings?.incidentDescription || {}),
-        label: String(generalSettings?.incidentDescription?.label || canonicalField?.name || defaultIncidentDescriptionSettings.label).trim() || defaultIncidentDescriptionSettings.label,
-        placeholder: String(generalSettings?.incidentDescription?.placeholder || canonicalField?.placeholder || defaultIncidentDescriptionSettings.placeholder).trim() || defaultIncidentDescriptionSettings.placeholder,
-        helpText: String(generalSettings?.incidentDescription?.helpText || '').trim(),
-        required: generalSettings?.incidentDescription?.required ?? canonicalField?.required ?? defaultIncidentDescriptionSettings.required
-    };
-};
 
 const normalizeTemplates = (generalSettings) => {
     const templates = Array.isArray(generalSettings?.incidentDescriptionTemplates)
@@ -105,7 +67,7 @@ const getInitialFields = (dynamicFields, generalSettings) => {
         priority: generalSettings?.defaultPriority || baseInitialFields.priority
     };
     dynamicFields.forEach((field) => {
-        values[field.id] = field.type === 'checkboxes' ? [] : '';
+        values[field.id] = inquiryFieldDefault(field);
     });
     return values;
 };
@@ -115,7 +77,7 @@ const createClientMessageId = () => {
     throw new Error('הדפדפן אינו תומך ביצירת מזהה הודעה מאובטח.');
 };
 
-export function useInquiryForm() {
+export function useInquiryForm({ guided = false } = {}) {
     const memberships=useSessionStore(state=>state.memberships);
     const globalAdministration=useSessionStore(state=>state.capabilities.globalAdministration);
     const [assignmentRecommendation,setAssignmentRecommendation]=useState(null);
@@ -123,25 +85,37 @@ export function useInquiryForm() {
     const creationAttempt=useRef(null);
     const chooseRecommendedAssignment=useMemo(()=>choice=>{recommendationResolver.current?.(choice);recommendationResolver.current=null;setAssignmentRecommendation(null);},[]);
     const currentUser = useSessionStore((state) => state.currentUser);
-    const sessionEnvironment = useSessionStore((state) => state.selectedEnvironment);
-    const sessionRoom = useSessionStore((state) => state.selectedRoom);
-    const hierarchy = useSessionStore((state) => state.organizationHierarchy);
+    const contactWrites = useRef(new Set());
+    useEffect(() => () => {
+        for (const controller of contactWrites.current) controller.abort();
+        contactWrites.current.clear();
+    }, [currentUser?.id]);
+    const activeRoom = useSessionStore((state) => state.selectedRoom);
+    const askDialog = useAppDialog(`${currentUser?.id}:${activeRoom?.backendId || activeRoom?.id}`);
     const navigate = useSessionStore((state) => state.navigate);
-    const environments = useMemo(() => buildEnvironmentOptions(hierarchy), [hierarchy]);
+    const [catalog, setCatalog] = useState(null);
+    const [catalogLoading, setCatalogLoading] = useState(false);
+    const [catalogError, setCatalogError] = useState('');
+    const environments = useMemo(() => buildEnvironmentOptions(catalog), [catalog]);
 
     const [activeTab, setActiveTab] = useState('form');
-    const [settingsFields, setSettingsFields] = useState([]);
-    const [generalSettings, setGeneralSettings] = useState({});
+    const [configuration, setConfiguration] = useState(null);
+    const sourceSettings = useRef(null);
+    const settingsFields = configuration?.settings.fields ?? emptyFields;
+    const generalSettings = configuration?.settings.general ?? emptySettings;
     const dynamicFields = useMemo(() => settingsFields.filter(isNewInquiryVisibleField), [settingsFields]);
     const treatmentFieldForClosure = settingsFields.find(field => field.id === 'treatment' && field.active !== false && field.visible !== false);
     const treatmentRequiredForClosure = Boolean(treatmentFieldForClosure?.required);
     const incidentDescriptionSettings = useMemo(() => normalizeIncidentDescriptionSettings(generalSettings, settingsFields), [generalSettings, settingsFields]);
     const templates = useMemo(() => normalizeTemplates(generalSettings), [generalSettings]);
-    const dynamicFieldKey = useMemo(() => dynamicFields.map((field) => `${field.id}:${field.type}:${field.required ? '1' : '0'}:${field.parentId || ''}:${(field.options || []).join(',')}`).join('|'), [dynamicFields]);
     const [fields, setFields] = useState(() => getInitialFields([], {}));
-    const [environmentId, setEnvironmentIdState] = useState(sessionEnvironment?.id || '');
-    const [subEnvironmentId, setSubEnvironmentIdState] = useState(sessionRoom?.subEnvironmentId || '');
-    const [roomId, setRoomIdState] = useState(sessionRoom?.id || '');
+    const latestFields = useRef(fields);
+    latestFields.current = fields;
+    const priorityEdited = useRef(false);
+    const [pendingTarget, setPendingTarget] = useState(null);
+    const [targetError, setTargetError] = useState('');
+    const [selection, setSelection] = useState(null);
+    const targetRequest = useRef(null);
     const [createdTicket, setCreatedTicket] = useState(null);
     const [numberReservation, setNumberReservation] = useState(null);
     const [numberReservationError, setNumberReservationError] = useState('');
@@ -155,10 +129,7 @@ export function useInquiryForm() {
     const [isPublishConfirmOpen, setIsPublishConfirmOpen] = useState(false);
     const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false);
     const [draftNotice, setDraftNotice] = useState('');
-    const [settingsLoaded, setSettingsLoaded] = useState(false);
-    const [settingsLoadError, setSettingsLoadError] = useState(null);
-    const [draftLoaded, setDraftLoaded] = useState(false);
-    const [draftLoadError, setDraftLoadError] = useState(null);
+    const [initialState, setInitialState] = useState(null);
     const [loadRevision, setLoadRevision] = useState(0);
     const [reservationRevision, setReservationRevision] = useState(0);
     const [assignmentRevision, setAssignmentRevision] = useState(0);
@@ -168,36 +139,37 @@ export function useInquiryForm() {
     const [publishing, setPublishing] = useState(false);
     const publishingRef = useRef(false);
     const workflowGuard = useRef(createInquiryWorkflowGuard());
-    const draftReadyRef = useRef(false);
     const draftAutosaverRef = useRef(null);
-    if (!draftAutosaverRef.current) {
+    if (!guided && !draftAutosaverRef.current) {
         draftAutosaverRef.current = createDraftAutosaver((key, payload, updatedAt) => {
             inquiryDraftRepository.saveSync(key, payload, updatedAt);
         });
     }
 
-    useEffect(() => {
-        const canonicalRoom = hierarchy.rooms.find((room) => room.id === roomId)
-            || hierarchy.rooms.find((room) => room.id === sessionRoom?.id)
-            || hierarchy.rooms[0];
-        if (!canonicalRoom) return;
-        setRoomIdState(canonicalRoom.id);
-        setSubEnvironmentIdState(canonicalRoom.subEnvironmentId);
-        setEnvironmentIdState(canonicalRoom.environmentId);
-    }, [hierarchy.rooms, roomId, sessionRoom?.id]);
-
-    const selectedEnvironment = environments.find((item) => item.id === environmentId) || null;
-    const selectedSubEnvironment = selectedEnvironment?.subEnvironments.find((item) => item.id === subEnvironmentId) || null;
-    const selectedRoom = selectedSubEnvironment?.rooms.find((item) => item.id === roomId) || null;
-    const currentRoomName = selectedRoom?.name || sessionRoom?.name || '';
+    const availableRooms = useMemo(() => new Map(environments.flatMap(environment =>
+        environment.subEnvironments.flatMap(sub => sub.rooms.map(room => [room.id, room])))), [environments]);
+    const latestAvailableRooms = useRef(availableRooms);
+    latestAvailableRooms.current = availableRooms;
+    const committedRoom = configuration?.room || activeRoom;
+    const targetRoom = availableRooms.get(committedRoom?.id) || committedRoom;
+    const { id: roomId = '', environmentId = '', subEnvironmentId = '' } = targetRoom || {};
+    const selectedEnvironment = environments.find((item) => item.id === environmentId);
+    const selectedSubEnvironment = selectedEnvironment?.subEnvironments.find((item) => item.id === subEnvironmentId);
+    const destinationUnavailable = Boolean(catalog && roomId && roomId !== activeRoom?.id && !availableRooms.has(roomId));
+    const selectionEnvironment = environments.find((item) => item.id === selection?.environmentId);
+    const selectionSubEnvironment = selectionEnvironment?.subEnvironments.find((item) => item.id === selection?.subEnvironmentId);
+    const selectedDestination = selectionSubEnvironment?.rooms.find((item) => item.id === selection?.id);
+    const sourceRoomId = activeRoom?.id;
+    const sending = Boolean(sourceRoomId && roomId && sourceRoomId !== roomId);
+    const currentRoomName = activeRoom?.name || '';
     const ticketId = createdTicket?.id || '';
     const inquiryNumber = numberReservation?.ticketNumber || null;
-    const inquiryId = inquiryNumber || 'מקצה מספר...';
-    const assignmentEnabled = generalSettings.userAssignmentEnabled !== false;
+    const inquiryId = guided ? 'הדרכה' : inquiryNumber || 'מקצה מספר...';
+    const assignmentEnabled = Boolean(createdTicket) || (sending ? sourceSettings.current?.settings.general : generalSettings)?.userAssignmentEnabled !== false;
     const managesCreationRoom=globalAdministration || memberships.some(m=>m.isActive!==false && (
-        (m.role==='SUPER_ADMIN' && m.systemId===selectedRoom?.systemId) ||
-        (m.role==='ENVIRONMENT_ADMIN' && m.environmentId===selectedRoom?.environmentId) ||
-        (m.role==='SYSTEM_ADMIN' && m.subEnvironmentId===selectedRoom?.subEnvironmentId) ||
+        (m.role==='SUPER_ADMIN' && m.systemId===targetRoom?.systemId) ||
+        (m.role==='ENVIRONMENT_ADMIN' && m.environmentId===targetRoom?.environmentId) ||
+        (m.role==='SYSTEM_ADMIN' && m.subEnvironmentId===targetRoom?.subEnvironmentId) ||
         (m.role==='ROOM_MANAGER' && m.roomId===roomId)
     ));
     const loadAssignmentRecommendation=async()=>{
@@ -207,32 +179,12 @@ export function useInquiryForm() {
         try { const response=await ticketsApi.recommendAssignment(roomId);if(resolver && recommendationResolver.current === resolver && workflowGuard.current.isCurrent(scope))setAssignmentRecommendation(response.data); }
         catch(error){if(resolver && recommendationResolver.current === resolver && workflowGuard.current.isCurrent(scope))setAssignmentRecommendation({error:error?.message||'לא ניתן לקבל המלצה כעת. ניתן לנסות שוב או לפרסם ללא שיוך.'});}
     };
-    useEffect(()=>()=>{recommendationResolver.current?.({cancel:true});recommendationResolver.current=null;},[roomId]);
-    useEffect(()=>{setAssignmentRecommendation(null);creationAttempt.current=null;},[roomId]);
+    useEffect(() => () => { recommendationResolver.current?.({cancel:true}); recommendationResolver.current = null; }, []);
     const assignmentReady = Boolean(ticketId);
     const currentUserId = String(currentUser?.id || 'anonymous');
 
     useEffect(() => {
-        if (!roomId) return undefined;
-        let alive = true;
-        setSettingsLoaded(false);
-        setSettingsLoadError(null);
-        settingsRepository.load(roomId).then((result) => {
-            if (!alive) return;
-            setSettingsFields(result.settings.fields || []);
-            setGeneralSettings(result.settings.general || {});
-            setSettingsLoaded(true);
-        }).catch((error) => {
-            if (!alive) return;
-            setSettingsLoadError(error);
-        });
-        return () => {
-            alive = false;
-        };
-    }, [loadRevision, roomId]);
-
-    useEffect(() => {
-        if (!roomId) {
+        if (guided || !sourceRoomId) {
             setNumberReservation(null);
             setNumberReservationError('');
             return undefined;
@@ -242,7 +194,7 @@ export function useInquiryForm() {
         setNumberReservation(null);
         setNumberReservationError('');
 
-        ticketsApi.reserveNumber(roomId, { signal: controller.signal })
+        ticketsApi.reserveNumber(sourceRoomId, { signal: controller.signal })
             .then((response) => { if (!controller.signal.aborted) setNumberReservation(response.data || null); })
             .catch((error) => {
                 if (error?.name === 'AbortError') return;
@@ -250,14 +202,20 @@ export function useInquiryForm() {
             });
 
         return () => controller.abort();
-    }, [loadRevision, reservationRevision, roomId]);
+    }, [guided, loadRevision, reservationRevision, sourceRoomId]);
 
-    const draftKey = useMemo(() => buildInquiryDraftKey({
+    const draftKey = buildInquiryDraftKey({
         userId: currentUserId,
-        environmentId,
-        subEnvironmentId,
-        roomId
-    }), [currentUserId, environmentId, roomId, subEnvironmentId]);
+        environmentId: activeRoom?.environmentId,
+        subEnvironmentId: activeRoom?.subEnvironmentId,
+        roomId: sourceRoomId
+    });
+    const initialKey = JSON.stringify([draftKey, loadRevision, guided]);
+    const targetBlocked = Boolean(pendingTarget || destinationUnavailable);
+    const destinationOpen = activeTab === 'destination';
+    const activeDraftKey = buildInquiryDraftKey({ userId: currentUserId });
+    const attemptKey = [sourceRoomId, roomId].join('/');
+    const draftMemory = useRef({ rooms: {}, attempts: {} });
     workflowGuard.current.enter(draftKey);
 
     useEffect(() => {
@@ -266,55 +224,95 @@ export function useInquiryForm() {
         setActiveTab('form');
         setIsHistoryOpen(false);
         setIsTemplateOpen(false);
+        setIsPublishConfirmOpen(false);
         return () => workflowGuard.current.invalidate();
     }, [draftKey]);
 
     useEffect(() => {
+        if (guided) return;
         const saver = draftAutosaverRef.current;
-        const flush = () => saver.flush(draftKey);
+        const flush = () => saver.flush(activeDraftKey);
         window.addEventListener('pagehide', flush);
         return () => {
             window.removeEventListener('pagehide', flush);
             flush();
         };
-    }, [draftKey]);
+    }, [activeDraftKey, draftKey, guided]);
 
     useEffect(() => {
-        if (!settingsLoaded || !roomId) return undefined;
-        let alive = true;
-        draftReadyRef.current = false;
-        setDraftLoaded(false);
-        setDraftLoadError(null);
-        const defaults = getInitialFields(dynamicFields, generalSettings);
-
-        inquiryDraftRepository.load(draftKey).then((draft) => {
-            if (!alive) return;
-            creationAttempt.current=draft?.payload?.creationAttempt || null;
-            if (draft?.payload?.fields) {
-                setFields(reconcileDependentDraft(dynamicFields, restoreInquiryDraftValues(defaults, removeRetiredInquiryDraftValues(draft.payload.fields))));
-                setChatDraft(draft.payload.chatDraft || '');
-                setChatMessages(Array.isArray(draft.payload.chatMessages) ? draft.payload.chatMessages : []);
-                setDraftNotice('טיוטה שוחזרה');
-            } else {
-                setFields(defaults);
-                setChatDraft('');
-                setChatMessages([]);
-                setDraftNotice('');
+        if (!destinationOpen || !sourceRoomId) return undefined;
+        const controller = new AbortController();
+        ticketsApi.getCreationTargets(sourceRoomId, { signal: controller.signal }).then(({ data }) => {
+            if (controller.signal.aborted) return;
+            if (!Array.isArray(data?.environments) || !Array.isArray(data.subEnvironments) || !Array.isArray(data.rooms)) {
+                throw new TypeError('Invalid destination catalog');
             }
-            draftReadyRef.current = true;
-            setDraftLoaded(true);
+            setCatalog(data);
+        }).catch(() => {
+            if (!controller.signal.aborted) setCatalogError('לא ניתן לטעון את יעדי השליחה. אפשר לסגור את החלונית ולפתוח אותה מחדש.');
+        }).finally(() => {
+            if (!controller.signal.aborted) setCatalogLoading(false);
+        });
+        return () => controller.abort();
+    }, [destinationOpen, draftKey, sourceRoomId]);
+
+    useEffect(() => {
+        if (!sourceRoomId) return undefined;
+        const controller = new AbortController();
+        const { signal } = controller;
+        setPendingTarget(null);
+        setTargetError('');
+        setSelection(null);
+        setCatalog(null);
+
+        const loadDraft = async () => {
+            if (guided) return null;
+            const active = await inquiryDraftRepository.load(activeDraftKey);
+            if (active) return active;
+            const legacy = await inquiryDraftRepository.load(draftKey);
+            if (!signal.aborted && legacy && inquiryDraftRepository.saveSync(activeDraftKey, legacy.payload)) {
+                await inquiryDraftRepository.clear(draftKey);
+            }
+            return legacy;
+        };
+        Promise.all([settingsRepository.load(sourceRoomId, { signal }), loadDraft()]).then(([{ settings }, draft]) => {
+            if (signal.aborted) return;
+            const payload = draft?.payload || {};
+            const definitions = (settings.fields || []).filter(isNewInquiryVisibleField);
+            const defaults = getInitialFields(definitions, settings.general);
+            const rooms = { ...payload.rooms };
+            if (payload.context?.roomId && payload.fields && !rooms[payload.context.roomId]) {
+                rooms[payload.context.roomId] = payload.fields;
+            }
+            draftMemory.current = { rooms, attempts: { ...payload.attempts } };
+            const sourceAttemptKey = [sourceRoomId, sourceRoomId].join('/');
+            creationAttempt.current = payload.attempts?.[sourceAttemptKey]
+                || (!payload.attempts && payload.context?.roomId === sourceRoomId ? payload.creationAttempt : null);
+            priorityEdited.current = payload.priorityEdited ?? Boolean(payload.fields?.priority);
+            setFields(reconcileDependentDraft(definitions, fieldsForDestination(defaults, definitions, {
+                ...payload, rooms, priorityEdited: priorityEdited.current,
+                fields: removeRetiredInquiryDraftValues(payload.fields || {})
+            }, sourceRoomId)));
+            setChatDraft(payload.chatDraft || '');
+            setChatMessages(Array.isArray(payload.chatMessages) ? payload.chatMessages : []);
+            setDraftNotice(payload.fields ? 'טיוטה שוחזרה' : '');
+            const initialConfiguration = { room: activeRoom, settings };
+            sourceSettings.current = initialConfiguration;
+            setConfiguration(initialConfiguration);
+            setInitialState({ key: initialKey });
         }).catch((error) => {
-            if (!alive) return;
-            setDraftLoadError(error);
+            if (!signal.aborted) setInitialState({ key: initialKey, error });
         });
 
         return () => {
-            alive = false;
+            controller.abort();
+            targetRequest.current?.abort();
+            targetRequest.current = null;
         };
-    }, [draftKey, dynamicFieldKey, generalSettings.defaultPriority, loadRevision, roomId, settingsLoaded]);
+    }, [activeDraftKey, draftKey, guided, initialKey, sourceRoomId]);
 
     useEffect(() => {
-        if (!isHistoryOpen || !fields.personalId.trim()) {
+        if (!isHistoryOpen || !fields.personalId.trim() || fields.personalId.length > 10) {
             setOpenCustomerInquiries([]);
             setHistoryStatus('idle');
             setHistoryError('');
@@ -366,20 +364,20 @@ export function useInquiryForm() {
         return () => window.clearTimeout(timer);
     }, [draftNotice]);
 
+    const draftPayload = () => ({
+        context: { userId: currentUserId, environmentId, subEnvironmentId, roomId },
+        ...draftMemory.current, rooms: { ...draftMemory.current.rooms, [roomId]: fields },
+        attempts: { ...draftMemory.current.attempts, [attemptKey]: creationAttempt.current },
+        fields, chatDraft, chatMessages, priorityEdited: priorityEdited.current, creationAttempt: creationAttempt.current
+    });
     useEffect(() => {
-        if (!draftReadyRef.current) return;
-        draftAutosaverRef.current.schedule(draftKey, {
-            context: { userId: currentUserId, environmentId, subEnvironmentId, roomId },
-            fields,
-            chatDraft,
-            chatMessages,
-            creationAttempt:creationAttempt.current
-        }, () => setDraftNotice('שגיאה בשמירת טיוטה'));
-    }, [chatDraft, chatMessages, currentUserId, draftKey, environmentId, fields, roomId, subEnvironmentId]);
+        if (guided || initialState?.key !== initialKey || initialState.error) return;
+        draftAutosaverRef.current.schedule(activeDraftKey, draftPayload(), () => setDraftNotice('שגיאה בשמירת טיוטה'));
+    }, [chatDraft, chatMessages, currentUserId, initialState, initialKey, environmentId, fields, guided, roomId, subEnvironmentId]);
 
     const requiredKeys = useMemo(() => {
         const keys = ['personalId', 'customerName', 'phone', 'priority'];
-        if (incidentDescriptionSettings.required) keys.splice(4, 0, 'description');
+        if (incidentDescriptionSettings.required) keys.push('description');
         keys.push(...requiredInquiryFieldIds(dynamicFields, fields));
         return keys;
     }, [dynamicFields, fields, incidentDescriptionSettings.required]);
@@ -401,31 +399,93 @@ export function useInquiryForm() {
 
     const setField = (name, value) => {
         if (createdTicket || publishingRef.current) discardCreatedContext();
+        if (['personalId', 'phone'].includes(name) && (typeof value !== 'string' || value.length > 10)) {
+            const message = 'מספר אישי וטלפון של לקוח מוגבלים לעד 10 תווים. יש להזין את הערך הנכון.';
+            setDraftNotice(message); notifyError(message);
+            return;
+        }
+        if (name === 'priority') priorityEdited.current = true;
         setFields(current => pruneDependentValues(dynamicFields, { ...current, [name]: value }, name));
     };
 
-    const setEnvironmentId = (nextEnvironmentId) => {
-        const nextEnvironment = environments.find((item) => item.id === nextEnvironmentId);
-        if (!nextEnvironment) return;
-        discardCreatedContext();
-        const nextSubEnvironment = nextEnvironment.subEnvironments[0] || null;
-        setEnvironmentIdState(nextEnvironment.id);
-        setSubEnvironmentIdState(nextSubEnvironment?.id || '');
-        setRoomIdState(nextSubEnvironment?.rooms[0]?.id || '');
+    const openDestination = () => {
+        if (guided || publishingRef.current) return;
+        setSelection(pendingTarget || targetRoom);
+        setCatalogLoading(true);
+        setCatalogError('');
+        setIsTemplateOpen(false);
+        setIsPublishConfirmOpen(false);
+        setIsClearConfirmOpen(false);
+        setIsShortcutsOpen(false);
+        setActiveTab('destination');
     };
 
-    const setSubEnvironmentId = (nextSubEnvironmentId) => {
-        const nextSubEnvironment = selectedEnvironment?.subEnvironments.find((item) => item.id === nextSubEnvironmentId);
-        if (!nextSubEnvironment) return;
-        discardCreatedContext();
-        setSubEnvironmentIdState(nextSubEnvironment.id);
-        setRoomIdState(nextSubEnvironment.rooms[0]?.id || '');
+    const closeDestination = () => {
+        setSelection(null);
+        setActiveTab('form');
     };
 
-    const setRoomId = (nextRoomId) => {
-        if (nextRoomId === roomId) return;
-        discardCreatedContext();
-        setRoomIdState(nextRoomId);
+    const setSelectionEnvironment = (id) => {
+        const environment = environments.find(item => item.id === id);
+        if (!environment) return;
+        const sub = environment.subEnvironments[0];
+        setSelection({ environmentId: id, subEnvironmentId: sub?.id, id: sub?.rooms[0]?.id });
+    };
+
+    const setSelectionSubEnvironment = (id) => {
+        const sub = selectionEnvironment?.subEnvironments.find(item => item.id === id);
+        if (!sub) return;
+        setSelection({ environmentId: selectionEnvironment.id, subEnvironmentId: id, id: sub.rooms[0]?.id });
+    };
+
+    const changeDestination = async (nextRoom) => {
+        if (guided || publishingRef.current || !nextRoom) return;
+        closeDestination();
+        targetRequest.current?.abort();
+        targetRequest.current = null;
+        setTargetError('');
+        if (nextRoom.id === roomId) {
+            setPendingTarget(null);
+            return;
+        }
+
+        const controller = new AbortController();
+        targetRequest.current = controller;
+        setPendingTarget(nextRoom);
+        try {
+            const returning = nextRoom.id === sourceRoomId;
+            const options = { signal: controller.signal };
+            const { settings } = returning ? await settingsRepository.load(sourceRoomId, options)
+                : await settingsRepository.loadForTicketCreation(sourceRoomId, nextRoom.id, options);
+            if (targetRequest.current !== controller) return;
+            const room = returning ? activeRoom : latestAvailableRooms.current.get(nextRoom.id);
+            if (!room || (settings.roomId && settings.roomId !== room.id)) {
+                throw new Error('Destination settings are unavailable');
+            }
+
+            const values = latestFields.current;
+            const definitions = (settings.fields || []).filter(isNewInquiryVisibleField);
+            const defaults = getInitialFields(definitions, settings.general);
+            const rooms = { ...draftMemory.current.rooms, [roomId]: values };
+            const attempts = { ...draftMemory.current.attempts, [attemptKey]: creationAttempt.current };
+            draftMemory.current = { rooms, attempts };
+            creationAttempt.current = attempts[[sourceRoomId, room.id].join('/')] || null;
+            setFields(reconcileDependentDraft(definitions, fieldsForDestination(defaults, definitions, {
+                fields: values, rooms, priorityEdited: priorityEdited.current
+            }, room.id)));
+            const nextConfiguration = { room, settings };
+            if (room.id === sourceRoomId) sourceSettings.current = nextConfiguration;
+            setConfiguration(nextConfiguration);
+        } catch {
+            if (targetRequest.current === controller) {
+                setTargetError('לא ניתן לטעון את הגדרות חדר היעד. אפשר לבחור את היעד ולנסות שוב.');
+            }
+        } finally {
+            if (targetRequest.current === controller) {
+                targetRequest.current = null;
+                setPendingTarget(null);
+            }
+        }
     };
 
     const selectTemplate = (template) => {
@@ -436,6 +496,7 @@ export function useInquiryForm() {
     };
 
     const sendChatMessage = () => {
+        if (guided) return;
         const text = chatDraft.trim();
         if (!text) return;
         if (createdTicket || publishingRef.current) discardCreatedContext();
@@ -453,8 +514,10 @@ export function useInquiryForm() {
         setChatDraft('');
     };
 
-    const resetFormInputs = () => {
-        setFields(getInitialFields(dynamicFields, generalSettings));
+    const resetFormInputs = (nextConfiguration = configuration) => {
+        const definitions = (nextConfiguration.settings.fields || []).filter(isNewInquiryVisibleField);
+        priorityEdited.current = false;
+        setFields(reconcileDependentDraft(definitions, getInitialFields(definitions, nextConfiguration.settings.general)));
         setChatDraft('');
         setChatMessages([]);
         setDraftNotice('');
@@ -462,26 +525,35 @@ export function useInquiryForm() {
     };
 
     const resetFormContent = async () => {
-        if (publishingRef.current) return;
+        if (guided || publishingRef.current || targetRequest.current) return;
         discardCreatedContext();
         const scope = workflowGuard.current.capture();
         creationAttempt.current = null;
-        draftAutosaverRef.current.discard(draftKey);
-        await inquiryDraftRepository.clear(draftKey);
-        if (workflowGuard.current.isCurrent(scope)) {
+        draftAutosaverRef.current.discard(activeDraftKey);
+        await inquiryDraftRepository.clear(activeDraftKey);
+        if (workflowGuard.current.isCurrent(scope) && !targetRequest.current) {
+            delete draftMemory.current.rooms[roomId];
+            delete draftMemory.current.attempts[attemptKey];
             resetFormInputs();
             setActiveTab('form');
         }
     };
 
     const publishInquiry = async ({closeAfter = false} = {}) => {
-        if (publishingRef.current) return null;
+        if (guided || publishingRef.current) return null;
+        if (initialState?.key !== initialKey || initialState.error || !sourceRoomId || targetBlocked
+            || targetRequest.current || activeTab === 'destination') return null;
+        if (sending) closeAfter = false;
+        if (fields.personalId.length > 10 || fields.phone.length > 10) {
+            notifyError('מספר אישי וטלפון של לקוח מוגבלים לעד 10 תווים.');
+            return null;
+        }
         if (!roomId || requiredDone < requiredKeys.length) {
             setDraftNotice('יש להשלים את כל שדות החובה לפני הפרסום');
             notifyError('יש להשלים את כל שדות החובה לפני הפרסום');
             return null;
         }
-        const typedError = firstTypedFieldError(dynamicFields, fields);
+        const typedError = firstCreationFieldError(dynamicFields, fields);
         if (typedError) {setDraftNotice(typedError);notifyError(typedError);return null;}
         const summaryError = closeAfter ? closureSummaryError(fields.closureSummary) : '';
         if (summaryError) {
@@ -510,38 +582,14 @@ export function useInquiryForm() {
         setPublishing(true);
         const scope = workflowGuard.current.capture();
         const isCurrent = () => workflowGuard.current.isCurrent(scope);
-try {
-    if (
-        generalSettings.duplicateWarning === 'פעילה'
-        && fields.personalId.trim()
-    ) {
-        const duplicateResponse = await ticketsApi.list({
-            view: 'OPEN',
-            page: 1,
-            limit: 5,
-            roomId,
-            customerId: normalizePersonalNumberSearch(fields.personalId.trim()),
-            sortBy: 'updatedAt',
-            sortDirection: 'desc'
-        });
-        const duplicates = duplicateResponse.data?.items || [];
-        if (!isCurrent()) return null;
-        if (
-            duplicates.length > 0
-            && !window.confirm(
-                `קיימות ${duplicates.length} פניות פתוחות ללקוח זה בחדר. להמשיך וליצור פנייה נוספת?`
-            )
-        ) {
-            setDraftNotice('יצירת הפנייה בוטלה בעקבות זיהוי כפילות');
-            return null;
-        }
-    }
-
-    const reconciledFields = reconcileDependentDraft(dynamicFields, fields);
-    const dynamicValues = Object.fromEntries(dynamicFields.map((field) => [field.id, reconciledFields[field.id] ?? '']));
-    const input = {
-                roomId,
-
+        try {
+            const reconciledFields = reconcileDependentDraft(dynamicFields, fields);
+            const dynamicValues = Object.fromEntries(dynamicFields
+                .filter(field => field.type !== 'link' && !isDependencyUnavailable(field, reconciledFields))
+                .map(field => [field.id, reconciledFields[field.id]]));
+            const input = {
+                roomId: sourceRoomId,
+                ...(sending ? { destinationRoomId: roomId } : {}),
                 reservationId: numberReservation.id,
                 ...(closeAfter ? { publishAndClose: true, closureSummary: fields.closureSummary.normalize('NFKC').trim() } : {}),
                 subject: fields.customerName.trim() ? `פנייה עבור ${fields.customerName.trim()}` : fields.description.trim().slice(0, 200),
@@ -556,12 +604,38 @@ try {
                 }
             };
             const fingerprint=JSON.stringify({...input,reservationId:undefined});
-            if(!creationAttempt.current || creationAttempt.current.fingerprint!==fingerprint) creationAttempt.current={fingerprint,id:createClientMessageId()};
+            const retrying = creationAttempt.current?.fingerprint === fingerprint && creationAttempt.current.input;
+            if (
+                !sending && !retrying && generalSettings.duplicateWarning === 'פעילה'
+                && fields.personalId.trim()
+            ) {
+                const duplicateResponse = await ticketsApi.list({
+                    view: 'OPEN',
+                    page: 1,
+                    limit: 5,
+                    roomId,
+                    customerId: normalizePersonalNumberSearch(fields.personalId.trim()),
+                    sortBy: 'updatedAt',
+                    sortDirection: 'desc'
+                });
+                const duplicates = duplicateResponse.data?.items || [];
+                if (!isCurrent()) return null;
+                if (
+                    duplicates.length > 0
+                    && !await askDialog({ title: 'פניות פתוחות ללקוח', message: `קיימות ${duplicates.length} פניות פתוחות ללקוח זה בחדר. להמשיך וליצור פנייה נוספת?`, confirmLabel: 'יצירת פנייה נוספת' })
+                ) {
+                    setDraftNotice('יצירת הפנייה בוטלה בעקבות זיהוי כפילות');
+                    return null;
+                }
+            }
+
+            if (!isCurrent()) return null;
+            if (creationAttempt.current?.fingerprint !== fingerprint) creationAttempt.current = { fingerprint, id: createClientMessageId() };
             const attempt = creationAttempt.current;
             if(attempt.input)input.reservationId=attempt.input.reservationId;
             input.clientRequestId=attempt.id;
             if(attempt.confirmation)input.assignmentConfirmation=attempt.confirmation;
-            else if(!attempt.decided && assignmentEnabled && generalSettings.automaticAssignmentEnabled && managesCreationRoom && !assignedUsers.length){
+            else if(!sending && !attempt.decided && assignmentEnabled && generalSettings.automaticAssignmentEnabled && managesCreationRoom && !assignedUsers.length){
                 const choicePromise=new Promise(resolve=>{recommendationResolver.current=resolve;});
                 await loadAssignmentRecommendation();
                 const choice=await choicePromise;
@@ -571,28 +645,52 @@ try {
             }
             if (!isCurrent()) return null;
             attempt.input={...input};
-            draftAutosaverRef.current.schedule(draftKey,{context:{userId:currentUserId,environmentId,subEnvironmentId,roomId},fields,chatDraft,chatMessages,creationAttempt:creationAttempt.current});
-            draftAutosaverRef.current.flush(draftKey);
-            const response=await ticketsApi.create(input);
-            const ticket = response.data;
+            draftAutosaverRef.current.schedule(activeDraftKey, draftPayload());
+            draftAutosaverRef.current.flush(activeDraftKey);
+            const ticket = (await ticketsApi.create(input)).data;
+            if (!isCurrent()) return ticket;
+            if (!attempt.phoneWriteStarted) {
+                attempt.phoneWriteStarted = true;
+                const contactController = new AbortController();
+                contactWrites.current.add(contactController);
+                const unconfirmedPhone = () => {
+                    if (isCurrent() && !contactController.signal.aborted) notifyError('הפנייה נשמרה. שמירת הטלפון בספר הטלפונים לא אושרה.');
+                };
+                const contactDeadline = setTimeout(() => {
+                    unconfirmedPhone();
+                    contactController.abort();
+                    contactWrites.current.delete(contactController);
+                }, 10000);
+                void customerContactService.rememberPhone(input.fieldValues.customerId, input.fieldValues.phone, { signal: contactController.signal })
+                    .then(result => { if (!result.saved) unconfirmedPhone(); }, unconfirmedPhone)
+                    .finally(() => { clearTimeout(contactDeadline); contactWrites.current.delete(contactController); });
+            }
             const pendingMessages = [...chatMessages];
             if (chatDraft.trim()) {
-                pendingMessages.push({ id: createClientMessageId(), text: chatDraft.trim() });
+                if (attempt.lastChatDraft?.text !== chatDraft.trim()) {
+                    attempt.lastChatDraft = { id: createClientMessageId(), text: chatDraft.trim() };
+                }
+                pendingMessages.push(attempt.lastChatDraft);
             }
-            await Promise.allSettled(pendingMessages.map((message) => ticketMessagesApi.createTicketMessage({
-                ticketId: ticket.id,
-                clientMessageId: message.id,
-                content: message.text
-            })));
+            if (pendingMessages.length) {
+                draftAutosaverRef.current.schedule(activeDraftKey, draftPayload());
+                draftAutosaverRef.current.flush(activeDraftKey);
+                const results = await Promise.allSettled(pendingMessages.map(message => ticketMessagesApi.createTicketMessage({
+                    ticketId: ticket.id, clientMessageId: message.id, content: message.text
+                })));
+                if (results.some(result => result.status === 'rejected')) {
+                    if (isCurrent()) notifyError('הפנייה נשמרה, אך שליחת ההודעות לא אושרה. הטיוטה נשמרה לניסיון נוסף.');
+                    return null;
+                }
+            }
             if (!isCurrent()) return ticket;
-            draftAutosaverRef.current.discard(draftKey);
-        await inquiryDraftRepository.clear(draftKey);
+            draftAutosaverRef.current.discard(activeDraftKey);
+            await inquiryDraftRepository.clear(activeDraftKey);
             if (!isCurrent()) return ticket;
-            resetFormInputs();
+            draftMemory.current = { rooms: {}, attempts: {} };
+            resetFormInputs(sending ? sourceSettings.current : configuration);
             setIsPublishConfirmOpen(false);
-            const sentToAnotherRoom = Boolean(sessionRoom?.id)
-                && String(roomId) !== String(sessionRoom.id);
-            const successTitle = closeAfter ? 'הפנייה פורסמה ונסגרה בהצלחה' : sentToAnotherRoom
+            const successTitle = closeAfter ? 'הפנייה פורסמה ונסגרה בהצלחה' : sending
                 ? 'הפנייה נשלחה בהצלחה'
                 : 'הפנייה נפתחה בהצלחה';
 
@@ -602,9 +700,10 @@ try {
             );
 
             creationAttempt.current=null;
-            setCreatedTicket(assignmentEnabled && !closeAfter ? {
-                ...ticket, assignmentRoomId: roomId, assignmentRoomName: currentRoomName, scope
+            setCreatedTicket(!sending && assignmentEnabled && !closeAfter ? {
+                ...ticket, assignmentRoomId: roomId, assignmentRoomName: targetRoom?.name || currentRoomName, scope
             } : null);
+            if (sending) setConfiguration(sourceSettings.current);
             setAssignedUsers([]);
             // Retain the created ticket for an explicit assignment click, while
             // leaving the freshly reset form ready for the next inquiry.
@@ -615,7 +714,17 @@ try {
             return ticket;
         } catch (error) {
             if (!isCurrent()) return null;
-            if(error?.status===409 || error?.statusCode===409 || /STALE|DISABLED|FORBIDDEN/.test(error?.code||''))creationAttempt.current=null;
+            if (!error?.applicationDenied && (error?.status === 409 || error?.statusCode === 409 || /STALE|DISABLED|FORBIDDEN/.test(error?.code || ''))) {
+                creationAttempt.current = null;
+            }
+            if (error?.code === 'TICKET_NUMBER_RESERVATION_INVALID') {
+                setNumberReservation(null);
+                setReservationRevision(revision => revision + 1);
+                draftAutosaverRef.current.schedule(activeDraftKey, { ...draftPayload(), creationAttempt: null });
+                draftAutosaverRef.current.flush(activeDraftKey);
+                setDraftNotice(error.message);
+                return null;
+            }
             setDraftNotice(error?.message || 'לא ניתן לפרסם את הפנייה כעת');
             notifyError(error?.message || 'לא ניתן לפרסם את הפנייה כעת');
             return null;
@@ -628,9 +737,18 @@ try {
     const refreshAssignment = (id) => {
         if (id === createdTicket?.id && workflowGuard.current.isCurrent(createdTicket.scope)) setAssignmentRevision((revision) => revision + 1);
     };
-    const initialLoading = !roomId || !settingsLoaded || !draftLoaded;
-    const initialLoadError = settingsLoadError || draftLoadError;
+    const initialLoading = initialState?.key !== initialKey;
+    const initialLoadError = initialLoading ? null : initialState.error;
     const reloadInitialData = () => setLoadRevision((revision) => revision + 1);
+    useEffect(() => {
+        if (!initialLoadError && !numberReservationError) return;
+        const recover = () => {
+            if (initialLoadError) setLoadRevision(revision => revision + 1);
+            else setReservationRevision(revision => revision + 1);
+        };
+        window.addEventListener('tamar:api-recovered', recover);
+        return () => window.removeEventListener('tamar:api-recovered', recover);
+    }, [initialLoadError, numberReservationError]);
 
     const openChat = () => setActiveTab('chat');
     const closeChat = () => setActiveTab('form');
@@ -642,6 +760,7 @@ try {
     };
 
     return {
+        sending,
         assignmentRecommendation,chooseRecommendedAssignment,loadAssignmentRecommendation,
         initialLoading,
         initialLoadError,
@@ -657,7 +776,7 @@ try {
         numberReservationError,
         ticketId,
         assignmentRoomId: createdTicket?.assignmentRoomId || roomId,
-        assignmentRoomName: createdTicket?.assignmentRoomName || currentRoomName,
+        assignmentRoomName: createdTicket?.assignmentRoomName || targetRoom?.name || currentRoomName,
         currentUser,
         currentRoomName,
         fields,
@@ -665,20 +784,33 @@ try {
         treatmentFieldForClosure,
         dynamicFields,
         setField,
-        environments,
-        selectedEnvironment,
-        selectedSubEnvironment,
-        selectedRoom,
-        environmentId,
-        setEnvironmentId,
-        subEnvironmentId,
-        setSubEnvironmentId,
-        roomId,
-        setRoomId,
+        destination: {
+            room: targetRoom,
+            environment: selectedEnvironment,
+            subEnvironment: selectedSubEnvironment
+        },
+        pendingTarget,
+        returningToCurrent: pendingTarget?.id === sourceRoomId,
+        targetError: destinationUnavailable ? 'חדר היעד אינו זמין עוד לבחירה.' : targetError,
+        targetBlocked,
+        openDestination,
+        closeDestination,
+        returnToCurrentRoom: () => changeDestination(activeRoom),
+        destinationSelection: {
+            loading: catalogLoading,
+            error: catalogError,
+            environments,
+            selectedEnvironment: selectionEnvironment,
+            selectedSubEnvironment: selectionSubEnvironment,
+            selectedRoom: selectedDestination,
+            setEnvironmentId: setSelectionEnvironment,
+            setSubEnvironmentId: setSelectionSubEnvironment,
+            setRoomId: id => setSelection(selectionSubEnvironment?.rooms.find(room => room.id === id) || selection),
+            confirm: () => changeDestination(selectedDestination)
+        },
         requiredDone,
         requiredTotal: requiredKeys.length,
-        optionalTotal: dynamicFields.length + 3,
-        templates,
+        templates: pendingTarget ? [] : templates,
         isTemplateOpen,
         setIsTemplateOpen,
         selectTemplate,

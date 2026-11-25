@@ -1,5 +1,8 @@
+import useAppDialog from '../../components/common/useAppDialog.js';
+import useLocalFormDraft from '../../features/drafts/useLocalFormDraft.js';
+import DraftRecoveryNotice from '../../features/drafts/DraftRecoveryNotice.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import PersonalNumberSearchInput from '../../components/ui/PersonalNumberSearchInput.jsx';
+import CustomerContactLookup from '../../components/ui/CustomerContactLookup.jsx';
 import './userManagementContrast.css';
 import Icon from '../../components/common/Icon.jsx';
 import useDialogFocus from '../../components/common/useDialogFocus.js';
@@ -11,9 +14,6 @@ import { personalNumberHint, validateUserCreation } from '../../features/users/s
 import { notifySuccess } from '../../features/notifications/notificationBus.js';
 import DeleteUserDialog from './DeleteUserDialog.jsx';
 import { registerSettingsNavigationGuard } from '../../features/settings/services/settingsNavigationGuard.js';
-import { USER_EMAIL_DOMAINS } from '../../features/users/services/userEmailDefaults.js';
-import { useUserCreationEmail } from '../../features/users/hooks/useUserCreationEmail.js';
-import { organizationHierarchyApi } from '../../features/rooms/services/organizationHierarchyApi.js';
 
 const SYSTEM_ROLE_GUIDE = [
     {
@@ -70,7 +70,10 @@ const SYSTEM_ROLE_GUIDE = [
     }
 ];
 
-const scopeLabel = (scope = {}) => scope?.scopeLabel || 'לא הוגדר תחום';
+const SelectedScopeName = ({ options, value }) => {
+    const name = options.find((option) => option.id === value)?.name;
+    return name && <bdi aria-hidden="true" className="mt-1 block text-start text-[11px] font-bold text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">{name}</bdi>;
+};
 
 const scopeTypeLabel = (scope = {}) => ({
     SYSTEM: 'מערכת',
@@ -78,6 +81,46 @@ const scopeTypeLabel = (scope = {}) => ({
     SUB_ENVIRONMENT: 'תת־סביבה',
     ROOM: 'חדר'
 }[scope.scopeType] || 'תחום ארגוני');
+
+const findScopeEntity = (entities, id) => id ? entities?.find((item) => item.id === id) : undefined;
+
+const permissionLevels = (scope, options) => {
+    switch (scope.scopeType) {
+        case 'SYSTEM':
+            return [['מערכת', findScopeEntity(options.systems, scope.systemId || scope.scopeId)]];
+        case 'ENVIRONMENT':
+            return [['סביבה', findScopeEntity(options.environments, scope.environmentId || scope.scopeId)]];
+        case 'SUB_ENVIRONMENT':
+        case 'ROOM': {
+            const isRoom = scope.scopeType === 'ROOM';
+            const room = isRoom ? findScopeEntity(options.rooms, scope.roomId || scope.scopeId) : undefined;
+            const subId = scope.subEnvironmentId || (isRoom ? room?.subEnvironmentId : scope.scopeId);
+            const sub = findScopeEntity(options.subEnvironments, subId);
+            const env = findScopeEntity(options.environments, scope.environmentId || sub?.environmentId || room?.environmentId);
+            const levels = [['סביבה', env], ['תת־סביבה', sub]];
+            if (isRoom) levels.push(['חדר', room]);
+            return levels;
+        }
+        default:
+            return [['תחום ארגוני', undefined]];
+    }
+};
+
+export const PermissionHierarchy = ({ scope, options = {} }) => {
+    if (!scope) return 'לא הוגדר תחום';
+    return (
+        <span dir="rtl" className="permission-hierarchy grid min-w-0 gap-x-2 gap-y-2 text-right [grid-template-columns:repeat(auto-fit,minmax(min(100%,4.75rem),1fr))]">
+            {permissionLevels(scope, options).map(([label, entity]) => (
+                <span key={label} className="permission-hierarchy-pair flex min-w-0 flex-col items-start gap-0.5 text-start">
+                    <span className="permission-hierarchy-badge block w-fit max-w-full rounded-md bg-[var(--color-primary-soft)] px-1.5 py-0.5 text-[10px] font-black leading-tight text-[var(--color-primary)]">{label}</span>
+                    <bdi className="w-full pr-1.5 text-right text-[12px] font-bold text-[var(--color-text-primary)] [overflow-wrap:anywhere]">
+                        {entity?.name?.trim() || 'שם לא זמין'}
+                    </bdi>
+                </span>
+            ))}
+        </span>
+    );
+};
 
 const buildScope = (role, selection, options) => {
     const system = options.systems.find((item) => item.id === selection.systemId) || options.systems[0];
@@ -145,7 +188,7 @@ const RoleScopeForm = ({
         ? 'inquiry-input-surface h-10 w-full rounded-xl px-3 text-[12px] font-black disabled:cursor-not-allowed disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-text-muted)] disabled:opacity-80'
         : 'h-10 w-full rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] px-3 text-[12px] font-black disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-[var(--color-text-secondary)]';
     const fieldLabelClass = compact
-        ? 'mb-1.5 flex items-center justify-between gap-2 text-[11px] font-black text-[var(--color-text-muted)]'
+        ? 'mb-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] font-black text-[var(--color-text-muted)]'
         : 'mb-1.5 flex items-center justify-between gap-2 text-[11px] font-black text-[var(--color-text-secondary)]';
 
     const selectedRoleLabel = roleOptions.find(
@@ -259,11 +302,12 @@ const RoleScopeForm = ({
                             className={selectClass}
                         >
                             {environments.map((item) => (
-                                <option key={item.id} value={item.id}>
+                                <option key={item.id} value={item.id} dir="auto">
                                     {item.name}
                                 </option>
                             ))}
                         </select>
+                        {compact && <SelectedScopeName options={environments} value={scope.environmentId || environment?.id} />}
                     </label>
                 )}
 
@@ -290,11 +334,12 @@ const RoleScopeForm = ({
                             className={selectClass}
                         >
                             {subEnvironments.map((item) => (
-                                <option key={item.id} value={item.id}>
+                                <option key={item.id} value={item.id} dir="auto">
                                     {item.name}
                                 </option>
                             ))}
                         </select>
+                        {compact && <SelectedScopeName options={subEnvironments} value={scope.subEnvironmentId || subEnvironment?.id} />}
                     </label>
                 )}
 
@@ -318,11 +363,12 @@ const RoleScopeForm = ({
                             className={selectClass}
                         >
                             {rooms.map((item) => (
-                                <option key={item.id} value={item.id}>
+                                <option key={item.id} value={item.id} dir="auto">
                                     {item.name}
                                 </option>
                             ))}
                         </select>
+                        {compact && <SelectedScopeName options={rooms} value={scope.roomId || rooms[0]?.id} />}
                     </label>
                 )}
             </div>
@@ -509,31 +555,6 @@ const CreateUserForm = ({
     const [displayName, setDisplayName] = useState('');
     const [role, setRole] = useState('');
     const [scope, setScope] = useState({});
-    const [emailEnvironmentId, setEmailEnvironmentId] = useState('');
-    const [emailSettings, setEmailSettings] = useState({ environmentId: null, status: 'idle' });
-    const canonicalScope = buildScope(role, scope, api.options);
-    const emailEnvironments = (api.options.environments || []).filter((item) => item.systemId === canonicalScope?.systemId);
-    const emailEnvironment = emailEnvironments.find((item) => item.id === (canonicalScope?.environmentId || emailEnvironmentId));
-    const emailContextId = emailEnvironment?.id;
-    useEffect(() => {
-        const controller = new AbortController();
-        let active = true;
-        setEmailSettings({ environmentId: emailContextId, status: emailContextId ? 'loading' : 'idle' });
-        if (emailContextId) organizationHierarchyApi.getEmailSettings({ environmentId: emailContextId, signal: controller.signal }).then(({ data }) => {
-            if (active) setEmailSettings({ ...data, environmentId: emailContextId, status: 'ready' });
-        }).catch((error) => {
-            if (active && error.name !== 'AbortError') setEmailSettings({ environmentId: emailContextId, status: 'error', error: error.message });
-        });
-        return () => { active = false; controller.abort(); };
-    }, [emailContextId]);
-    const emailDraft = useUserCreationEmail({
-        scopeKey: emailContextId ? `environment:${emailContextId}` : `system:${canonicalScope?.systemId || ''}`,
-        personalNumber,
-        defaultDomain: emailSettings.environmentId === emailContextId && emailSettings.status === 'ready' ? emailSettings.defaultEmailDomain : null
-    });
-    const { email } = emailDraft;
-    const waitingForEmailSettings = emailDraft.mode === 'default' && emailContextId
-        && (emailSettings.environmentId !== emailContextId || emailSettings.status !== 'ready');
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
     const [fieldErrors, setFieldErrors] = useState({});
@@ -544,9 +565,8 @@ const CreateUserForm = ({
     const handleCreate = async (event) => {
         event?.preventDefault();
         if (submissionPending.current) return;
-        if (waitingForEmailSettings) return;
         const canonicalScope = buildScope(role, scope, api.options);
-        const errors = validateUserCreation({ personalNumber, displayName, email, role, scope: canonicalScope }, api.options.identity);
+        const errors = validateUserCreation({ personalNumber, displayName, role, scope: canonicalScope }, api.options.identity);
         setFieldErrors(errors);
         setError('');
         if (Object.keys(errors).length) {
@@ -556,7 +576,7 @@ const CreateUserForm = ({
         setSubmitting(true);
         onSubmittingChange?.(true);
         try {
-            const user = await api.createUser({ personalNumber, displayName: displayName.trim(), email: email.trim(), role, scope: canonicalScope });
+            const user = await api.createUser({ personalNumber, displayName: displayName.trim(), role, scope: canonicalScope });
             onCreated?.(user);
         } catch (createError) {
             setError(createError?.message || 'לא ניתן ליצור את המשתמש.');
@@ -577,25 +597,18 @@ const CreateUserForm = ({
             <fieldset disabled={submitting} className="min-w-0 space-y-3 px-1 py-1">
                 <div className="grid gap-3 md:grid-cols-2">
                     <label className="block text-xs font-black text-[var(--color-text-primary)]">שם מלא<input value={displayName} onChange={(event) => { setDisplayName(event.target.value); clearFieldError('displayName'); }} aria-invalid={Boolean(fieldErrors.displayName)} aria-describedby={fieldErrors.displayName ? 'create-name-error' : undefined} className="inquiry-input-surface mt-1 h-11 w-full rounded-xl px-3 text-sm font-bold" />{fieldErrors.displayName && <span id="create-name-error" role="alert" className="mt-1 block text-red-700 dark:text-red-300">{fieldErrors.displayName}</span>}</label>
-                    <label className="block text-xs font-black text-[var(--color-text-primary)]">מספר אישי<input type="text" dir="ltr" autoComplete="off" value={personalNumber} onChange={(event) => { setPersonalNumber(event.target.value); clearFieldError('personalNumber'); }} aria-invalid={Boolean(fieldErrors.personalNumber)} aria-describedby="create-personal-hint create-personal-error" className="inquiry-input-surface mt-1 h-11 w-full rounded-xl px-3 text-sm font-bold" /><span id="create-personal-hint" className="mt-1 block text-[var(--color-text-muted)]">{personalNumberHint(api.options.identity)}</span>{fieldErrors.personalNumber && <span id="create-personal-error" role="alert" className="mt-1 block text-red-700 dark:text-red-300">{fieldErrors.personalNumber}</span>}</label>
+                    <div>
+                        <label htmlFor="create-personal-number" className="block text-xs font-black text-[var(--color-text-primary)]">מספר אישי</label>
+                        <input id="create-personal-number" type="text" dir="auto" autoComplete="off" value={personalNumber}
+                            onChange={(event) => { setPersonalNumber(event.target.value); clearFieldError('personalNumber'); }}
+                            aria-invalid={Boolean(fieldErrors.personalNumber)} aria-describedby="create-personal-hint create-personal-error"
+                            className="inquiry-input-surface mt-1 h-11 w-full rounded-xl px-3 text-sm font-bold" />
+                        <span id="create-personal-hint" className="mt-1 block text-xs font-black text-[var(--color-text-muted)]">{personalNumberHint(api.options.identity)}</span>
+                        {fieldErrors.personalNumber && <span id="create-personal-error" role="alert" className="mt-1 block text-xs font-black text-red-700 dark:text-red-300">{fieldErrors.personalNumber}</span>}
+                        <CustomerContactLookup personalNumber={personalNumber} name={displayName}
+                            onName={value => { setDisplayName(value); clearFieldError('displayName'); }} />
+                    </div>
                 </div>
-                {!canonicalScope?.environmentId && <label className="block text-xs font-black text-[var(--color-text-primary)]">סביבת ברירת מחדל לדואר
-                    <select value={emailEnvironment?.id || ''} onChange={(event) => setEmailEnvironmentId(event.target.value)} className="inquiry-input-surface mt-1 h-10 w-full rounded-xl px-3">
-                        <option value="">בחרו סביבה או הזינו כתובת ידנית</option>
-                        {emailEnvironments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                    </select>
-                </label>}
-                <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                    <label className="block text-xs font-black text-[var(--color-text-primary)]">מקור כתובת הדואר
-                        <select aria-label="מקור כתובת הדואר" value={emailDraft.mode} onChange={(event) => { emailDraft.setMode(event.target.value); clearFieldError('email'); }} className="inquiry-input-surface mt-1 h-10 w-full rounded-xl px-3">
-                            <option value="default">ברירת המחדל של הסביבה</option>
-                            {USER_EMAIL_DOMAINS.map((domain) => <option key={domain.value} value={domain.value}>{domain.label}</option>)}
-                            <option value="manual">כתובת ידנית למשתמש זה</option>
-                        </select>
-                    </label>
-                    <label className="block text-xs font-black text-[var(--color-text-primary)]">דואר אלקטרוני (אופציונלי)<input type="email" dir="ltr" value={email} onChange={(event) => { emailDraft.setManual(event.target.value); clearFieldError('email'); }} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? 'create-email-error' : undefined} className="inquiry-input-surface mt-1 h-10 w-full rounded-xl px-3 text-sm font-bold" />{fieldErrors.email && <span id="create-email-error" role="alert" className="mt-1 block text-red-700 dark:text-red-300">{fieldErrors.email}</span>}</label>
-                </div>
-                {emailDraft.mode === 'default' && !email && <p role="status" className="text-xs text-[var(--color-text-muted)]">{emailSettings.status === 'loading' ? 'טוען את דומיין הסביבה…' : emailSettings.error || (emailSettings.defaultEmailDomain && !personalNumber ? 'הכתובת תיווצר לאחר הזנת המספר האישי.' : 'לא הוגדר דומיין לסביבה. אפשר לבחור דומיין מהרשימה או להזין כתובת ידנית.')}</p>}
                 <RoleScopeForm role={role} setRole={setRole} scope={scope} setScope={setScope} roleOptions={roleOptions} organizationOptions={api.options} compact />
                 {scopeError && <p role="alert" className="text-xs font-bold text-red-700 dark:text-red-300">{scopeError}</p>}
                 {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 dark:border-red-400/25 dark:bg-red-500/10 dark:text-red-300">{error}</div>}
@@ -603,7 +616,7 @@ const CreateUserForm = ({
             </div>
             <div className="mt-3 flex shrink-0 items-center justify-between gap-3 border-t border-[var(--color-border)] px-1 pt-3">
                 <button type="button" disabled={submitting} onClick={onCancel} className="inquiry-control inline-flex h-11 items-center justify-center rounded-xl px-5 text-[13px] font-black disabled:opacity-60">ביטול</button>
-                <button type="submit" disabled={submitting || !capabilities.canCreateUsers || !api.options.identity?.personalNumberPattern || waitingForEmailSettings} className="inline-flex h-11 items-center justify-center rounded-xl bg-[var(--color-primary)] px-5 text-[13px] font-black text-[var(--user-action-text)] disabled:cursor-not-allowed disabled:opacity-60">{submitting ? 'שומר...' : 'צור משתמש'}</button>
+                <button type="submit" disabled={submitting || !capabilities.canCreateUsers} className="inline-flex h-11 items-center justify-center rounded-xl bg-[var(--color-primary)] px-5 text-[13px] font-black text-[var(--user-action-text)] disabled:cursor-not-allowed disabled:opacity-60">{submitting ? 'שומר...' : 'צור משתמש'}</button>
             </div>
         </form>
     );
@@ -617,7 +630,7 @@ const StandaloneCreateUserPanel = (props) => {
 export const CreateUserPanel = (props) => props.managementApi
     ? <CreateUserForm {...props} />
     : <StandaloneCreateUserPanel {...props} />;
-const UserCard = ({ user, onOpen }) => (
+const UserCard = ({ user, onOpen, options }) => (
     <article className="rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-3 text-center shadow-sm">
         <span className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-blue-500"><Icon name="user" className="h-5 w-5" /></span>
         <h3 className="text-base font-black text-[var(--color-text-primary)]">{user.name}</h3>
@@ -626,17 +639,19 @@ const UserCard = ({ user, onOpen }) => (
             <span className={`rounded-lg px-2 py-1 text-xs font-black ${user.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>{user.status === 'active' ? 'פעיל' : 'מושבת'}</span>
             <span className="rounded-lg bg-blue-50 px-2 py-1 text-xs font-black text-blue-700">{roleLabels[user.primaryRole] || user.primaryScope?.roleLabel || 'ללא תפקיד'}</span>
         </div>
-        <p className="mt-2 min-h-[24px] text-xs font-bold text-[var(--color-text-secondary)]">{scopeLabel(user.primaryScope)}</p>
+        <div className="mt-2 min-h-[24px] text-xs font-bold text-[var(--color-text-secondary)]">
+            <PermissionHierarchy scope={user.primaryScope} options={options} />
+        </div>
         <button type="button" onClick={() => onOpen(user.id)} className="mt-3 h-9 w-full rounded-lg bg-[var(--color-primary)] px-3 text-xs font-black text-[var(--user-action-text)]">ניהול משתמש</button>
     </article>
 );
 
-export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onBusyChange, compact = false }) => {
+export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onBusyChange, compact = false, draftScope }) => {
+    const askDialog = useAppDialog(user.id);
     const initialRole = user.primaryRole || roleOptions[0]?.id || '';
     const [assignmentRole, setAssignmentRole] = useState(initialRole);
     const [assignmentScope, setAssignmentScope] = useState(user.primaryScope || {});
     const [displayName, setDisplayName] = useState(user.name || '');
-    const [email, setEmail] = useState(user.email || '');
     const [busyAction, setBusyAction] = useState('');
     const [operationError, setOperationError] = useState('');
     const [operationSuccess, setOperationSuccess] = useState('');
@@ -647,36 +662,29 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
     const actionPending = useRef(false);
     const [profileBaseline, setProfileBaseline] = useState(user);
     const profileSave = useRef(null);
-    const profileDraft = useRef({ displayName, email });
-    profileDraft.current = { displayName, email };
+    const profileDraft = useRef({ displayName });
+    profileDraft.current = { displayName };
     const currentUserId = useRef(user.id);
     currentUserId.current = user.id;
-    const profileDirty = displayName !== (profileBaseline.name || '') || email !== (profileBaseline.email || '');
+    const profileDirty = displayName !== (profileBaseline.name || '');
     const latestDraftState = useRef(null);
     latestDraftState.current = { dirty: profileDirty, busy: Boolean(busyAction) };
-    const leaveProfile = (action) => {
+    const leaveProfile = async (action) => {
         if (latestDraftState.current.busy) return false;
-        if (latestDraftState.current.dirty && !window.confirm('יש שינויים שלא נשמרו בפרופיל. לצאת ולוותר על השינויים?')) return false;
+        if (latestDraftState.current.dirty && !await askDialog({ title: 'שינויים שלא נשמרו', message: 'יש שינויים שלא נשמרו בפרופיל. לצאת ולוותר על השינויים?', confirmLabel: 'יציאה ללא שמירה' })) return false;
+        if (latestDraftState.current.dirty) latestDraftState.current.recovery.clear();
         return action();
     };
 
-    useEffect(() => registerSettingsNavigationGuard(leaveProfile), []);
-    useEffect(() => {
-        const beforeUnload = (event) => {
-            if (!latestDraftState.current.dirty && !latestDraftState.current.busy) return;
-            event.preventDefault(); event.returnValue = '';
-        };
-        window.addEventListener('beforeunload', beforeUnload);
-        return () => window.removeEventListener('beforeunload', beforeUnload);
-    }, []);
+    useEffect(() => registerSettingsNavigationGuard(leaveProfile), [askDialog]);
+
 
     useEffect(() => {
         if (profileBaseline.id === user.id && (profileDirty || profileSave.current)) return;
         setProfileBaseline(user);
         setDisplayName(user.name || '');
-        setEmail(user.email || '');
         if (profileBaseline.id !== user.id) { setOperationError(''); setOperationSuccess(''); }
-    }, [user.id, user.name, user.email, user.version]);
+    }, [user.id, user.name, user.version]);
 
     useEffect(() => {
         setAssignmentRole(user.primaryRole || roleOptions[0]?.id || '');
@@ -697,11 +705,29 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
             ...(Array.isArray(user.assignments) ? user.assignments : [])
         ].filter(Boolean);
 
-    const managementPermissions = api.options?.permissions || {};
-    const canEditProfile = managementPermissions.canEditUserProfile !== false;
+    const managementPermissions = { ...api.options?.permissions, ...user.permissions };
+    const canEditProfile = api.options?.permissions?.canEditUserProfile !== false
+        && user.permissions?.canEditUserProfile === true;
     const canDeleteUsers = Boolean(managementPermissions.canDeleteUsers);
     const canManageMemberships = managementPermissions.canManageMemberships !== false;
     const roomManagerOnly = Boolean(managementPermissions.roomManagerOnly);
+    const recovery = useLocalFormDraft({ form: 'user-profile', recordId: user.id, scope: draftScope, label: 'פרופיל המשתמש', ready: canEditProfile,
+        validate: data => data?.baseline?.id === user.id && Number.isFinite(data.baseline.version) && typeof data.values?.displayName === 'string',
+        alreadySaved: data => data.values.displayName.trim() === (user.name || ''),
+        onRestore: data => { setProfileBaseline(data.baseline); profileDraft.current = { displayName: data.values.displayName }; setDisplayName(data.values.displayName); }
+    });
+    latestDraftState.current.recovery = recovery;
+    const profileContext = useRef(recovery.key); profileContext.current = recovery.key;
+    useEffect(() => {
+        setProfileBaseline(user); setDisplayName(user.name || '');
+        profileDraft.current = { displayName: user.name || '' };
+    }, [recovery.key]);
+    const persistProfile = (values, baseline = profileBaseline) => recovery.write({ values, baseline: { id: baseline.id, name: baseline.name || '', version: baseline.version } });
+    const changeProfile = patch => {
+        const next = { ...profileDraft.current, ...patch };
+        if (!persistProfile(next)) return;
+        profileDraft.current = next; setDisplayName(next.displayName);
+    };
 
     const runAction = async (actionName, successMessage, operation) => {
         if (actionPending.current) return null;
@@ -730,6 +756,7 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
     };
 
     const handleProfileSave = () => {
+        if (recovery.blocked) { void recovery.offer(); return; }
         if (!canEditProfile) {
             setOperationSuccess('');
             setOperationError(
@@ -739,7 +766,6 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
         }
 
         const normalizedName = displayName.trim();
-        const normalizedEmail = email.trim();
 
         if (!normalizedName) {
             setOperationSuccess('');
@@ -753,17 +779,15 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
             updates.displayName = normalizedName;
         }
 
-        if (normalizedEmail !== (profileBaseline.email || '')) {
-            updates.email = normalizedEmail;
-        }
-
         if (!Object.keys(updates).length) {
+            recovery.clear();
             setOperationError('');
             setOperationSuccess('לא נמצאו שינויים בפרטי המשתמש.');
             return;
         }
 
-        const snapshot = { id: user.id, displayName, email, version: profileBaseline.version };
+        const snapshot = { id: user.id, displayName, version: profileBaseline.version, context: recovery.key };
+        const draftToken = recovery.token();
         runAction(
             'profile',
             'פרטי המשתמש נשמרו בהצלחה.',
@@ -771,12 +795,12 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
                 profileSave.current = snapshot;
                 try {
                     const saved = await api.updateUserProfile(snapshot.id, updates, snapshot.version);
-                    if (currentUserId.current === snapshot.id) {
+                    recovery.clear(draftToken);
+                    if (currentUserId.current === snapshot.id && profileContext.current === snapshot.context) {
                         setProfileBaseline(saved);
-                        if (profileDraft.current.displayName === snapshot.displayName && profileDraft.current.email === snapshot.email) {
+                        if (profileDraft.current.displayName === snapshot.displayName) {
                             setDisplayName(saved.name || '');
-                            setEmail(saved.email || '');
-                        }
+                        } else persistProfile(profileDraft.current, saved);
                     }
                     return saved;
                 } finally { if (profileSave.current === snapshot) profileSave.current = null; }
@@ -787,10 +811,10 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
     const discardProfileDraft = () => runAction('profile-refresh', 'הפרטים רועננו. ניתן לערוך מחדש.', async () => {
         const id = user.id;
         const fresh = await api.refreshUser(id);
+        recovery.clear();
         if (currentUserId.current === id) {
             setProfileBaseline(fresh);
             setDisplayName(fresh.name || '');
-            setEmail(fresh.email || '');
         }
         return fresh;
     });
@@ -840,7 +864,7 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
         );
     };
 
-    const handleRemoveAssignment = (membership) => {
+    const handleRemoveAssignment = async (membership) => {
         if (!membership?.id) return;
 
         if (!canManageMemberships) {
@@ -857,12 +881,14 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
             return;
         }
 
-        if (
-            typeof window !== 'undefined'
-            && !window.confirm(
-                `להסיר את השיוך "${membership.roleLabel || membership.role}" מתוך "${membership.scopeLabel || 'התחום שנבחר'}"?`
-            )
-        ) return;
+        const roleName = membership.roleLabel || roleLabels[membership.role] || membership.role;
+        const message = (
+            <>
+                להסיר את השיוך <bdi>{roleName}</bdi>?
+                <span className="mt-2 block"><PermissionHierarchy scope={membership} options={api.options} /></span>
+            </>
+        );
+        if (!await askDialog({ title: 'הסרת שיוך', message, confirmLabel: 'הסרת השיוך', danger: true })) return;
 
         runAction(
             `remove-${membership.id}`,
@@ -916,7 +942,7 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
     };
 
     return (
-        <div className={`user-management-surface h-full overflow-y-auto ${compact ? '' : 'p-3'}`} dir="rtl">
+        <div className={`user-management-surface min-w-0 ${compact ? '[overflow-wrap:anywhere]' : 'h-full overflow-y-auto p-3'}`} dir="rtl">
             {deletionPreview && <DeleteUserDialog returnFocusRef={deleteTriggerRef} preview={deletionPreview} pending={Boolean(busyAction)} error={deletionError} needsRefresh={deleteNeedsRefresh} onCancel={() => { if (!actionPending.current) setDeletionPreview(null); }} onRefresh={handleDeletionPreview} onConfirm={handlePermanentDelete} />}
             <div className={`mx-auto flex w-full flex-col gap-3 ${compact ? '' : 'max-w-[1160px]'}`}>
                 {onBack && (
@@ -948,13 +974,13 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
                 )}
 
                 <section className={sectionClass}>
-                    <div className="mb-4 flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-blue-500">
+                    <div className="mb-4 grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                        <div className="flex min-w-0 items-start gap-3">
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-500">
                                 <Icon name="user" className="h-5 w-5" />
                             </span>
-                            <div>
-                                <h1 className={`${compact ? 'text-xl text-[var(--color-text-primary)]' : 'text-lg text-[var(--color-text-primary)]'} font-black`}>{user.name}</h1>
+                            <div className="min-w-0">
+                                <h1 className={`${compact ? 'text-xl text-[var(--color-text-primary)]' : 'text-lg text-[var(--color-text-primary)]'} font-black [overflow-wrap:anywhere]`}><bdi>{user.name}</bdi></h1>
                                 <p className={`${compact ? 'text-[12px] text-[var(--color-text-muted)]' : 'text-xs text-[var(--color-text-secondary)]'} font-bold`}>
                                     מזהה: <bdi>{user.personalNumber || user.id}</bdi>
                                 </p>
@@ -970,29 +996,20 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
                             ref={deleteTriggerRef}
                             onClick={handleDeletionPreview}
                             title={!canDeleteUsers ? 'אין הרשאה למחיקת משתמשים לצמיתות' : undefined}
-                            className="rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] font-black text-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-red-500/10 dark:text-red-300"
+                            className="justify-self-start rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] font-black text-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-red-500/10 dark:text-red-300 sm:justify-self-end"
                         >
                             {busyAction === 'delete-preview' ? 'בודק אפשרות מחיקה...' : 'מחק משתמש לצמיתות'}
                         </button>
                     </div>
 
+                    <DraftRecoveryNotice draft={recovery} />
                     <div className="grid gap-3 md:grid-cols-2">
                         <label className="block text-[11px] font-black text-[var(--color-text-muted)]">
                             שם מלא
                             <input
                                 value={displayName}
-                                disabled={!canEditProfile}
-                                onChange={(event) => { profileDraft.current = { ...profileDraft.current, displayName: event.target.value }; setDisplayName(event.target.value); }}
-                                className="inquiry-input-surface disabled:cursor-not-allowed disabled:opacity-60 mt-1.5 h-10 w-full rounded-xl px-3 text-[12px] font-bold"
-                            />
-                        </label>
-                        <label className="block text-[11px] font-black text-[var(--color-text-muted)]">
-                            דואר אלקטרוני
-                            <input
-                                type="email"
-                                value={email}
-                                disabled={!canEditProfile}
-                                onChange={(event) => { profileDraft.current = { ...profileDraft.current, email: event.target.value }; setEmail(event.target.value); }}
+                                disabled={!canEditProfile || recovery.blocked}
+                                onChange={(event) => changeProfile({ displayName: event.target.value })}
                                 className="inquiry-input-surface disabled:cursor-not-allowed disabled:opacity-60 mt-1.5 h-10 w-full rounded-xl px-3 text-[12px] font-bold"
                             />
                         </label>
@@ -1017,8 +1034,8 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
                     )}
                 </section>
 
-                <div className={`grid gap-3 ${compact ? 'xl:grid-cols-1' : 'xl:grid-cols-[minmax(0,2.15fr)_minmax(340px,1fr)] xl:items-start'}`}>
-                    <div className="space-y-3">
+                <div className={`grid grid-cols-1 gap-3 ${compact ? '' : 'xl:grid-cols-[minmax(0,2.15fr)_minmax(340px,1fr)] xl:items-start'}`}>
+                    <div className="min-w-0 space-y-3">
                         <section className={sectionClass}>
                             <div className="mb-3">
                                 <h2 className={`${compact ? 'text-[16px] text-[var(--color-text-primary)]' : 'text-base text-[var(--color-text-primary)]'} font-black`}>שיוך משתמש</h2>
@@ -1059,7 +1076,7 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
                                 </div>
 
                                 {memberships.length ? (
-                                    <div className="grid gap-2 md:grid-cols-2">
+                                    <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                                         {memberships.map((membership) => {
                                             const isPrimary = (
                                                 membership.id
@@ -1071,20 +1088,15 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
                                                     key={membership.id || `${membership.role}-${membership.scopeId}`}
                                                     className={assignmentCardClass}
                                                 >
-                                                    <div className="mb-3 flex items-start justify-between gap-3">
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="rounded-lg bg-[var(--color-primary-soft)] px-2 py-1 text-[10px] font-black text-[var(--color-primary)]">
-                                                                {scopeTypeLabel(membership)}
+                                                    <div className="mb-2 flex flex-wrap items-start gap-2">
+                                                        {isPrimary && (
+                                                            <span className="rounded-lg border border-[var(--color-border)] px-2 py-1 text-[9px] font-black text-[var(--color-text-muted)]">
+                                                                ראשי
                                                             </span>
-                                                            {isPrimary && (
-                                                                <span className="rounded-lg border border-[var(--color-border)] px-2 py-1 text-[9px] font-black text-[var(--color-text-muted)]">
-                                                                    ראשי
-                                                                </span>
-                                                            )}
-                                                        </div>
+                                                        )}
 
                                                         {membership.role === ROLE_KEYS.SUPER_ADMIN ? (
-                                                            <span className="text-[9px] font-black text-[var(--color-text-muted)]">
+                                                            <span className="ms-auto text-[9px] font-black text-[var(--color-text-muted)]">
                                                                 הרשאה מוגנת
                                                             </span>
                                                         ) : (
@@ -1092,7 +1104,7 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
                                                                 type="button"
                                                                 disabled={Boolean(busyAction)}
                                                                 onClick={() => handleRemoveAssignment(membership)}
-                                                                className="rounded-md bg-red-50 px-2 py-1 text-[10px] font-black text-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-red-500/10 dark:text-red-300"
+                                                                className="ms-auto shrink-0 rounded-md bg-red-50 px-2 py-1 text-[10px] font-black text-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-red-500/10 dark:text-red-300"
                                                             >
                                                                 {busyAction === `remove-${membership.id}`
                                                                     ? 'מסיר...'
@@ -1101,23 +1113,16 @@ export const UserDetailPanel = ({ user, api, roleOptions, onBack, onDeleted, onB
                                                         )}
                                                     </div>
 
-                                                    <div className="grid gap-2 sm:grid-cols-2">
+                                                    <div className="grid min-w-0 gap-1">
                                                         <div>
-                                                            <span className={`${compact ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text-secondary)]'} block text-[10px] font-bold`}>
+                                                            <span className="me-1 text-[10px] font-bold text-[var(--color-text-muted)]">
                                                                 רמת הרשאה
                                                             </span>
-                                                            <strong className={`${compact ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-primary)]'} mt-0.5 block text-[12px]`}>
+                                                            <strong className="text-[12px] text-[var(--color-text-primary)]">
                                                                 {membership.roleLabel || roleLabels[membership.role] || membership.role}
                                                             </strong>
                                                         </div>
-                                                        <div>
-                                                            <span className={`${compact ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text-secondary)]'} block text-[10px] font-bold`}>
-                                                                תחום הרשאה
-                                                            </span>
-                                                            <strong className={`${compact ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-primary)]'} mt-0.5 block text-[12px]`}>
-                                                                {scopeLabel(membership)}
-                                                            </strong>
-                                                        </div>
+                                                        <PermissionHierarchy scope={membership} options={api.options} />
                                                     </div>
                                                 </article>
                                             );
@@ -1176,11 +1181,11 @@ const UserManagementPage = () => {
 
             <header className="mb-4 flex shrink-0 flex-wrap items-end justify-between gap-3 border-b border-[var(--color-border-strong)] pb-4">
                 <div>
-                    <h1 className="mb-1 text-[26px] font-black tracking-tight text-[#1E3A8A]">ניהול משתמשי הסביבה</h1>
+                    <h1 data-learning-anchor="users-heading" className="mb-1 text-[26px] font-black tracking-tight text-[#1E3A8A]">ניהול משתמשי הסביבה</h1>
                     <p className="text-sm font-bold text-[#1E4DB7]">יצירת מנהלי מערכת ושיוך הרשאות לפי היררכיית הסביבה.</p>
                 </div>
                 <div className="flex w-full max-w-[460px] gap-2">
-                    <PersonalNumberSearchInput mixed value={api.query} onValueChange={api.setQuery} className="h-10 min-w-0 flex-1 rounded-full border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] px-4 text-sm font-bold shadow-sm outline-none" placeholder="חיפוש לפי שם או מספר אישי" aria-label="חיפוש לפי שם או מספר אישי" />
+                    <input type="text" dir="auto" value={api.query} onChange={(event) => api.setQuery(event.target.value)} className="h-10 min-w-0 flex-1 rounded-full border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] px-4 text-sm font-bold shadow-sm outline-none" placeholder="חיפוש לפי שם או מספר אישי" aria-label="חיפוש לפי שם או מספר אישי" />
                     <button type="button" onClick={api.search} className="rounded-full bg-[var(--color-primary)] px-5 text-sm font-black text-[var(--user-action-text)]">חפש</button>
                 </div>
             </header>
@@ -1210,7 +1215,7 @@ const UserManagementPage = () => {
                             <span className="text-base font-black text-[var(--color-text-primary)]">צור משתמש חדש</span>
                         </button>
                     )}
-                    {api.filteredUsers.map((user) => <UserCard key={user.id} user={user} onOpen={api.selectUser} />)}
+                    {api.filteredUsers.map((user) => <UserCard key={user.id} user={user} onOpen={api.selectUser} options={api.options} />)}
                 </div>
                 {api.pagination.totalPages > 1 && (
                     <nav className="mt-4 flex items-center justify-center gap-3" aria-label="עימוד משתמשים">

@@ -34,7 +34,10 @@ process.on('SIGTERM', () => close().then(() => process.exit()));
     await require('../../tamar-server/tests/helpers/testDatabase.js').connectTestDatabase();
     const auth = require('../../tamar-server/tests/helpers/authFixture.js');
     await auth.initializeAuthKeys();
-    const config = auth.createTestConfig(); config.clientOrigins = [`http://127.0.0.1:${webPort}`];
+    const authConfig = process.env.TAMAR_DETAIL_BROWSER_QA === '1'
+        ? auth.createAuthConfig({ mode: 'personal_number' })
+        : undefined;
+    const config = auth.createTestConfig(authConfig); config.clientOrigins = [`http://127.0.0.1:${webPort}`];
     const logger = { info() {}, warn() {}, error(...args) { fs.appendFileSync(path.join(output, 'api-errors.log'), JSON.stringify(args) + '\n'); }, debug() {} };
     const services = require('../../tamar-server/src/infrastructure/bootstrap/createServiceContainer.js')({ config, logger });
     services.auth.accessTokenVerifier = auth.createVerifier(config.auth);
@@ -71,8 +74,14 @@ process.on('SIGTERM', () => close().then(() => process.exit()));
     await Ticket.insertMany(tickets);
     api = require('../../tamar-server/src/app.js')({ config, logger, services }).listen(apiPort, '127.0.0.1');
     await new Promise(resolve => api.once('listening', resolve));
-    const { createServer } = await import('vite'); const { default: react } = await import('@vitejs/plugin-react');
-    vite = await createServer({ configFile: false, root, envFile: false, cacheDir: path.join(output, 'vite-cache'), plugins: [react()], define: { 'import.meta.env.VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN': '"false"', 'import.meta.env.VITE_API_BASE_URL': '""', 'import.meta.env.VITE_SOCKET_URL': '""' }, server: { host: '127.0.0.1', port: webPort, strictPort: true, watch: { ignored: ['**/artifacts/**', '**/tamar-server/**'] }, proxy: { '/api': `http://127.0.0.1:${apiPort}` } } });
+    const { createServer } = await import('../../tamar-front/node_modules/vite/dist/node/index.js');
+    const { default: react } = await import('../../tamar-front/node_modules/@vitejs/plugin-react/dist/index.js');
+    vite = await createServer({
+        configFile: false, root: path.join(root, 'tamar-front'), envFile: false, cacheDir: path.join(output, 'vite-cache'),
+        plugins: [react()],
+        define: { 'import.meta.env.VITE_TAMAR_LOGIN_MODE': '"PROD"', 'import.meta.env.VITE_API_BASE_URL': JSON.stringify(`http://127.0.0.1:${apiPort}`) },
+        server: { host: '127.0.0.1', port: webPort, strictPort: true, proxy: { '/api': `http://127.0.0.1:${apiPort}` } }
+    });
     await vite.listen();
     fs.writeFileSync(path.join(output, 'runtime.json'), JSON.stringify({ origin: `http://127.0.0.1:${webPort}`, api: `http://127.0.0.1:${apiPort}`, actors, rooms: rooms.map(room => ({ id: String(room._id), environmentId: String(room.environmentId), subEnvironmentId: String(room.subEnvironmentId) })) }));
     console.log(JSON.stringify({ ready: true, origin: `http://127.0.0.1:${webPort}`, isolated: true, pid: process.pid }));

@@ -11,16 +11,35 @@ const patterns = {
     alert: [{ frequency: 520, duration: 0.09, gain: 0.05 }, { frequency: 780, duration: 0.09, gain: 0.05 }, { frequency: 1040, duration: 0.12, gain: 0.04 }]
 };
 
-export const notificationSoundService = {
-    play(soundKey) {
-        if (!soundKey || soundKey === 'off' || typeof window === 'undefined') return;
+let sharedContext;
+
+// Called synchronously from the preview/submit gesture, before any HTTP await.
+// A suspended tab needs another user gesture; never queue sounds on reconnect.
+async function prepare(soundKey) {
+    if (!Object.hasOwn(patterns, soundKey) || typeof window === 'undefined') return null;
+    try {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContext) return;
+        if (!AudioContext) return null;
+        if (!sharedContext || sharedContext.state === 'closed') sharedContext = new AudioContext();
+        const context = sharedContext;
+        if (context.state !== 'running') {
+            if (window.navigator?.userActivation?.isActive === false) return null;
+            await context.resume();
+        }
+        return context.state === 'running' ? context : null;
+    } catch {
+        return null;
+    }
+}
 
-        const context = new AudioContext();
+async function play(soundKey, prepared = prepare(soundKey)) {
+    if (!Object.hasOwn(patterns, soundKey)) return false;
+    const requestedAt = performance.now();
+    try {
+        const context = await prepared;
+        if (context?.state !== 'running' || performance.now() - requestedAt > 1000) return false;
         let startAt = context.currentTime;
-
-        (patterns[soundKey] || patterns.soft).forEach((note) => {
+        for (const note of patterns[soundKey]) {
             const oscillator = context.createOscillator();
             const gain = context.createGain();
 
@@ -32,11 +51,15 @@ export const notificationSoundService = {
 
             oscillator.connect(gain);
             gain.connect(context.destination);
+            oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
             oscillator.start(startAt);
             oscillator.stop(startAt + note.duration + 0.02);
             startAt += note.duration + 0.035;
-        });
-
-        window.setTimeout(() => context.close?.(), 900);
+        }
+        return true;
+    } catch {
+        return false;
     }
-};
+}
+
+export const notificationSoundService = { prepare, play };

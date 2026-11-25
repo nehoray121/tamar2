@@ -25,6 +25,9 @@ const versionHeader = (version) => ({
 export const createTicketsApi = (
     request = authenticatedHttpClient
 ) => ({
+    getCreationTargets(roomId, options = {}) {
+        return request(withQuery('/api/tickets/creation-targets', { roomId }), { signal: options.signal, notifyOnError: false });
+    },
     recommendAssignment(roomId) {
         return request('/api/tickets/assignment-recommendation',{method:'POST',body:{roomId}});
     },
@@ -92,6 +95,16 @@ export const createTicketsApi = (
             ),
             { signal: options.signal }
         );
+    },
+
+    getTransferTargetSettings(ticketId, roomId, options = {}) {
+        return request(`/api/tickets/${encode(ticketId)}/transfer-targets/${encode(roomId)}/settings`, {
+            signal: options.signal
+        });
+    },
+
+    getTransfer(transferId, options = {}) {
+        return request(`/api/ticket-transfers/${encode(transferId)}`, { signal: options.signal });
     },
 
     initiateTransfer(ticketId, input, version, options = {}) {

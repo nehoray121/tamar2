@@ -1,4 +1,6 @@
 import React from 'react';
+import { Route, Routes, useLocation } from 'react-router-dom';
+import { approvedRouteLocation, VIEW_PATHS } from './routing/tamarNavigation.js';
 import DashboardPage from '../pages/DashboardPage/DashboardPage.jsx';
 import ExternalInquiriesPage from '../pages/ExternalInquiriesPage/ExternalInquiriesPage.jsx';
 import HierarchyPage from '../pages/HierarchyPage/HierarchyPage.jsx';
@@ -31,7 +33,7 @@ const ForbiddenState = ({ title = 'אין הרשאה', message }) => (
     </div>
 );
 
-const AppRoutes = ({
+const ApprovedView = ({
     currentView,
     isSuperAdmin,
     canManageUsers,
@@ -39,12 +41,16 @@ const AppRoutes = ({
     onOpenEnvModal,
     onOpenUserManagement,
     onOpenAccessRequests,
-    onRoomSelect
+    onOpenLearning,
+    onRoomSelect,
+    dashboardModeControl,
+    guidedStep,
+    guideRoom
 }) => {
     switch (currentView) {
         case 'super_admin':
             return isSuperAdmin
-                ? <SuperAdminPage />
+                ? <SuperAdminPage guidedTab={guidedStep?.tab} guidedScope={guidedStep && guideRoom ? {roomId:guideRoom.id,environmentId:guideRoom.environmentId,subEnvironmentId:guideRoom.subEnvironmentId} : null} />
                 : (
                     <ForbiddenState
                         message="מרכז השליטה זמין למנהלי־על בלבד."
@@ -60,15 +66,17 @@ const AppRoutes = ({
                     onOpenEnvModal={onOpenEnvModal}
                     onOpenUserManagement={onOpenUserManagement}
                     onOpenAccessRequests={onOpenAccessRequests}
+                    onOpenLearning={onOpenLearning}
+                    guidedLevel={guidedStep?.tab}
                     onRoomSelect={onRoomSelect}
                 />
             );
 
         case 'dashboard':
-            return <DashboardPage />;
+            return <DashboardPage modeControl={dashboardModeControl} guidedTab={guidedStep?.tab} />;
 
         case 'new_complaint':
-            return <NewInquiryPage />;
+            return <NewInquiryPage key={guidedStep ? 'guided' : 'working'} guidedStep={guidedStep} />;
 
         case 'my_tasks':
             return <MyTasksPage />;
@@ -87,7 +95,7 @@ const AppRoutes = ({
 
         case 'settings':
             return canManageSettings
-                ? <SettingsPage />
+                ? <SettingsPage guidedTab={guidedStep?.tab} />
                 : (
                     <ForbiddenState
                         message="משתמש חדר רגיל אינו רשאי לשנות את הגדרות החדר."
@@ -108,4 +116,15 @@ const AppRoutes = ({
     }
 };
 
-export default AppRoutes;
+// Render only the route approved by the existing server and draft guards.
+export default function AppRoutes(props) {
+    const location = useLocation();
+    const approvedLocation = props.guidedStep ? { pathname: VIEW_PATHS[props.currentView], search: '', hash: '' }
+        : approvedRouteLocation(props.currentView, location);
+    return <Routes location={approvedLocation}>
+        {Object.entries(VIEW_PATHS).map(([view, path]) => <Route key={view}
+            path={view === 'super_admin' ? '/super-admin/*' : path}
+            element={<ApprovedView {...props} currentView={view} />} />)}
+        <Route path="*" element={<ApprovedView {...props} currentView="hierarchy" />} />
+    </Routes>;
+}

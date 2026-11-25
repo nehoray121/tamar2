@@ -26,10 +26,13 @@ function createApiRouter({
     const router = express.Router();
 
     router.use('/health', healthRoutes);
-    if (services?.itziOperations) router.use('/integrations/itzi/v2/professional', require('../../modules/itzi/http/itziOperations.routes.js').externalRoutes(services.itziOperations, services.itziService.config));
-    if (services?.itziOperations) router.use('/integrations/itzi/v2', require('../../modules/itzi/http/itziOperations.routes.js').supportRoutes(services.itziOperations, services.itziService.config));
+    // External ITZ is Windows intake only. Professional, reports and /me need
+    // their own approved protocol; no legacy Bearer fallback is mounted.
     if (services?.itziService) router.use('/integrations/itzi/v2', require('../../modules/itzi/http/itzi.routes.js').externalRoutes(services.itziService));
     if (!services?.auth) return router;
+    if (services.learningService) router.use('/learning', require('./learning.routes.js')({
+        authenticateAccessToken, requireActiveUser, requireEffectiveMembership, learningService: services.learningService
+    }));
     if (services?.itziOperations) router.use('/itzi/operations', require('../../modules/itzi/http/itziOperations.routes.js').internalRoutes({
         operations: services.itziOperations, config: services.itziService.config,
         authenticateAccessToken, requireProvisionedUser, requireActiveUser, requireEffectiveMembership
@@ -60,8 +63,7 @@ function createApiRouter({
     }));
     router.use('/settings', createSettingsRoutes({
         authenticateAccessToken, authenticateAccessTokenReadOnly, requireActiveUser, requireEffectiveMembership,
-        settingsService: services.settingsService,
-        customerEmailConfig: services.tickets?.customerNotifications?.config
+        settingsService: services.settingsService
     }));
     router.use('/users', createUsersRoutes({
         authenticateAccessToken, requireActiveUser, requireEffectiveMembership,
@@ -69,7 +71,8 @@ function createApiRouter({
     }));
     router.use('/', createAnalyticsRoutes({
         authenticateAccessToken, requireActiveUser, requireEffectiveMembership,
-        analyticsService: services.analyticsService
+        analyticsService: services.analyticsService,
+        liveDashboardMode: services.liveDashboardMode
     }));
 
     router.use('/', createOrganizationHierarchyRoutes({

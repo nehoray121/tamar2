@@ -1,3 +1,4 @@
+import useAppDialog from '../../../components/common/useAppDialog.js';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from '../../../components/common/Icon.jsx';
 import CategoryColorPicker, { normalizeHexColor } from './CategoryColorPicker.jsx';
@@ -5,6 +6,7 @@ import CategoryColorPicker, { normalizeHexColor } from './CategoryColorPicker.js
 const colors = ['#F97316', '#06B6D4', '#EF4444', '#EC4899', '#22C55E', '#8B5CF6'];
 
 const InquiryCategoryDialog = ({ open, mode, category, onClose, onSubmit, onDelete, loading = false }) => {
+    const askDialog = useAppDialog(open ? (category?.id || 'new') : 'closed');
     const [name, setName] = useState('');
     const [description, setDescription] = useState('');
     const [color, setColor] = useState(colors[0]);
@@ -67,7 +69,7 @@ const InquiryCategoryDialog = ({ open, mode, category, onClose, onSubmit, onDele
     };
 
     const handleArchive = async () => {
-        const confirmed = window.confirm('הקטגוריה תועבר לארכיון ולא תהיה זמינה לשיוך חדש. שיוכים קיימים יישארו מוצגים וניתנים להסרה. לא ניתן לשחזר פעולה זו.');
+        const confirmed = await askDialog({ title: 'העברת קטגוריה לארכיון', message: 'הקטגוריה תועבר לארכיון ולא תהיה זמינה לשיוך חדש. שיוכים קיימים יישארו מוצגים וניתנים להסרה. לא ניתן לשחזר פעולה זו.', confirmLabel: 'העברה לארכיון', danger: true });
         if (!confirmed) return;
         setSubmitting(true);
         setError('');

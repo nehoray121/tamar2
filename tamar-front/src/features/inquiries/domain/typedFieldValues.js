@@ -13,11 +13,11 @@ export function typedFieldError(field, value, previous) {
     return '';
 }
 export const orderCheckboxValues = (options, values) => [...new Set([...(options || []).filter(v => values.includes(v)), ...values.filter(v => !(options || []).includes(v))])];
-export function firstTypedFieldError(fields, values, previous = {}) {
+export function firstTypedFieldError(fields, values, previous) {
     for (const field of fields || []) {
-        if (field.active === false || field.visible === false) continue;
-        if (Object.hasOwn(previous, field.id) && JSON.stringify(values[field.id]) === JSON.stringify(previous[field.id])) continue;
-        const error = typedFieldError(field, values[field.id] ?? (field.type === 'checkboxes' ? [] : ''), previous[field.id]);
+        if (field.active === false || field.visible === false || field.readOnly) continue;
+        if (previous && (!Object.hasOwn(values, field.id) || JSON.stringify(values[field.id]) === JSON.stringify(previous[field.id]))) continue;
+        const error = typedFieldError(field, values[field.id] ?? (field.type === 'checkboxes' ? [] : ''), previous?.[field.id]);
         if (error) return error;
     }
     return '';

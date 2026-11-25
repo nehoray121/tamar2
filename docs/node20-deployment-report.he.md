@@ -48,7 +48,7 @@ package.json ו־package-lock.json של ה־Frontend נשארו **זהים בר�
 
 ב־Backend יש למלא `CLIENT_ORIGINS`, ‏`MONGODB_URI`, פרטי SSO ומפתח `IDENTITY_SIGNING_KEY`. ‏`MONGODB_DATABASE=tamar_management`, ‏`CUSTOMER_EMAIL_MODE=disabled`. תבניות ריקות ובטוחות נמסרו ללא דומיינים מומצאים. אין במערכת endpoint של OAuth callback או משתנה redirect מובנה: צריך להשלים זאת באינטגרציית SSO הקיימת, שמספקת `__TAMAR_AUTH__.getAccessToken()`.
 
-נמסרו שתי חבילות מקור עצמאיות: Frontend עם תהליך build על השרת המודרני; Backend עם lockfile, מודולי HTTP/Socket/עובדים, startup, preflight ותבניות. אין בהן Node runtime, ‏node_modules או סודות. מאחר שאין כתובות סופיות, חבילת Frontend דורשת הגדרה ובנייה לפני שימוש בייצור. [הוראות פריסה מלאות](production-deployment.md), [תבנית Frontend](../deploy/frontend/.env.production.example), [תבנית Backend](../tamar-server/.env.production.example).
+נמסרו שתי חבילות מקור עצמאיות: Frontend עם תהליך build על השרת המודרני; Backend עם lockfile, מודולי HTTP/Socket/עובדים, startup, preflight ותבניות. אין בהן Node runtime, ‏node_modules או סודות. מאחר שאין כתובות סופיות, חבילת Frontend דורשת הגדרה ובנייה לפני שימוש בייצור. [הוראות פריסה מלאות](production-deployment.md), [מדריך משתני הסביבה](../ENV-GUIDE.md).
 
 ## MongoDB וחסמי אינטגרציה
 

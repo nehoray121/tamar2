@@ -11,7 +11,7 @@ let keyInitialization;
 const createAuthConfig = (overrides = {}) => ({
     mode: 'access_token', issuer: ISSUER, audience: AUDIENCE, jwksUri: 'https://sso.test.example/jwks', providerKey: 'test-sso',
     allowedAlgorithms: ['RS256'], subjectClaim: 'sub', personalNumberClaim: 'personal_number', displayNameClaim: 'name', emailClaim: 'email',
-    clockToleranceSeconds: 0, tokenMaxLength: 16384, personalNumberPattern: /^[0-9]{1,32}$/u, identitySigningKey: HMAC_KEY,
+    clockToleranceSeconds: 0, tokenMaxLength: 16384, personalNumberPattern: /^[A-Za-z0-9]{1,10}$/u, identitySigningKey: HMAC_KEY,
     ...overrides
 });
 

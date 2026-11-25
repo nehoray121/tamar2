@@ -69,7 +69,7 @@ test('external statuses match the product language', () => {
     assert.match(adapter, /CANCELLED:\s*'cancelled'/);
     assert.match(row, /getTicketWorkflowBadges\(ticket\)/);
     assert.equal(getTicketWorkflowLabel({ status: 'OPEN', externalState: 'PENDING' }), 'מחכה לאישור');
-    assert.equal(getTicketWorkflowLabel({ status: 'OPEN', externalState: 'PROCESSING' }), 'מחכה לטיפול בחדר');
+    assert.equal(getTicketWorkflowLabel({ status: 'OPEN', externalState: 'PROCESSING' }), 'מחכה לטיפול בחדר הנוכחי');
     assert.equal(getTicketWorkflowLabel({ status: 'CLOSED', externalState: 'DONE' }), 'הפנייה נסגרה');
     assert.equal(getTicketWorkflowLabel({ status: 'OPEN', externalState: 'CANCELLED' }), 'ההעברה בוטלה');
     assert.equal(getTicketWorkflowLabel({ status: 'OPEN', reopenedAt: '2026-09-15T08:00:00Z' }), 'הפנייה נפתחה מחדש');

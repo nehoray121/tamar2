@@ -7,7 +7,9 @@ const SuperAdminTabs = ({ activeTab, onTabChange }) => (
         {SUPER_ADMIN_TABS.map((tab) => (
             <button
                 key={tab.id}
+                data-learning-anchor={activeTab === tab.id ? 'admin-' + tab.id : undefined}
                 type="button"
+                aria-current={activeTab === tab.id ? 'page' : undefined}
                 onClick={() => onTabChange(tab.id)}
                 className={`relative inline-flex h-9 shrink-0 items-center gap-1.5 px-3 text-[12px] font-black transition ${activeTab === tab.id ? 'text-[var(--color-primary)]' : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'}`}
             >

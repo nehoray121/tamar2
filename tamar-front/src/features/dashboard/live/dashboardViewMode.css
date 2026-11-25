@@ -1,0 +1,86 @@
+.tamar-dashboard-mode-switch {
+    display: inline-flex; flex: 0 0 auto; align-items: stretch;
+    box-sizing: border-box; height: 32px; gap: 2px; padding: 2px;
+    direction: rtl; border: 1px solid var(--color-border-strong, #d6dce5);
+    border-radius: 8px; background: var(--color-surface-muted);
+}
+.tamar-dashboard-mode-switch button {
+    box-sizing: border-box; font: 600 11px/1 'Segoe UI', sans-serif;
+    border-radius: 5px; padding: 0 8px; white-space: nowrap;
+    color: var(--color-text-secondary, #475569); background: transparent;
+    border: 1px solid transparent; cursor: pointer;
+}
+.tamar-dashboard-mode-switch button[aria-pressed="true"] { color: var(--color-text-primary, #0f172a); background: var(--color-surface-raised, #e8edf5); border-color: var(--color-border-strong, #cbd5e1); }
+.tamar-dashboard-mode-switch button:not(:disabled):hover { background: var(--color-primary-soft); border-color: var(--color-primary); }
+.tamar-dashboard-mode-switch button:disabled { cursor: not-allowed; opacity: .5; }
+.tamar-dashboard-mode-switch button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.dashboard-page-v4b.dashboard-responsive .tamar-dashboard-header-with-mode,
+.dashboard-page-v4b.dashboard-responsive .tamar-dashboard-header-with-mode > .tamar-claude-page-header__actions { flex-wrap: nowrap; }
+.tamar-dashboard-header-with-mode { container-type: inline-size; }
+.tamar-dashboard-header-with-mode > .dashboard-header-title { min-width: 0; flex: 1 1 0; }
+.tamar-dashboard-header-with-mode .tamar-claude-page-header__text { min-width: 0; width: 100%; }
+.tamar-dashboard-header-with-mode .tamar-claude-page-header__text p { width: max-content; max-width: 100cqw; }
+.tamar-dashboard-header-with-mode > .tamar-claude-page-header__actions { flex: 0 0 auto; }
+.dashboard-gate-v4b:has(.tamar-dashboard-gate-mode) { position: relative; }
+.tamar-dashboard-gate-mode { position: absolute; top: 12px; left: 20px; }
+@media (max-width: 520px) {
+    .tamar-dashboard-header-with-mode { gap: 6px; }
+    .tamar-dashboard-header-with-mode > .tamar-claude-page-header__actions { gap: 6px; }
+    .tamar-dashboard-header-with-mode .tamar-dashboard-mode-switch button { font-size: 10px; padding-inline: 3px; }
+}
+.tamar-live-board-frame { display: block; flex: 1 1 0%; width: 100%; min-height: 0; border: 0; }
+.tamar-v22-app-main.tamar-live-dashboard-main { margin: 0 !important; padding: 0 !important; background: #06111d; }
+/* Use only the existing gap between the brand and clock. The absolutely
+   positioned control contributes no height or minimum width to the board. */
+.tamar-live-header-mode { position: relative; flex: 1 1 0; min-width: 0; align-self: stretch; }
+.tamar-live-header-mode > .tamar-dashboard-mode-switch {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+}
+.tamar-live-toast-mode { display: flex; flex: 0 0 auto; }
+.tamar-live-header-mode .tamar-dashboard-mode-switch,
+.tamar-live-toast-mode .tamar-dashboard-mode-switch {
+    height: min(32px, 3.2rem); gap: .2rem; padding: .2rem; border-radius: .8rem;
+    background: #0d1b2b; border-color: #24364b;
+}
+.tamar-live-header-mode .tamar-dashboard-mode-switch button,
+.tamar-live-toast-mode .tamar-dashboard-mode-switch button {
+    font-size: min(12px, 1.1rem); padding-inline: .8rem; border-radius: .5rem; color: #a8b6c8;
+}
+.tamar-live-header-mode .tamar-dashboard-mode-switch button[aria-pressed="true"],
+.tamar-live-toast-mode .tamar-dashboard-mode-switch button[aria-pressed="true"] { color: #f5f8fc; background: #12243a; border-color: #3b5f95; }
+/* The data switch uses the approved live header's screen coordinates. Neither
+   the measuring header nor the control participates in the dashboard layout. */
+.tamar-mode-layout-reference {
+    position: fixed;
+    visibility: hidden;
+    pointer-events: none;
+    overflow: hidden;
+    contain: strict;
+}
+.tamar-data-mode-placement {
+    position: fixed;
+    display: flex;
+    z-index: 20;
+    visibility: hidden;
+    direction: rtl;
+    letter-spacing: normal;
+}
+.tamar-data-mode-placement > .tamar-dashboard-mode-switch {
+    width: 100%;
+    height: 100%;
+}
+.tamar-data-mode-placement .tamar-dashboard-mode-switch button {
+    font-size: var(--mode-font-size);
+    padding-inline: var(--mode-padding);
+    flex: 1 1 auto;
+}
+/* Keep the measured header anchor across transitions, including loading. A
+   viewport resize clears it and lets the original header establish it again. */
+#app .tamar-live-header-mode > .tamar-dashboard-mode-switch[data-anchored="true"] {
+    position: fixed;
+    left: var(--initial-mode-x);
+    top: var(--initial-mode-y);
+    width: var(--initial-mode-width);
+    height: var(--initial-mode-height);
+    transform: none;
+}

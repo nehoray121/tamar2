@@ -10,10 +10,14 @@
 
 .inquiry-workspace__tabs {
   margin-top: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .inquiry-workspace__tabs .inquiry-tab-button {
   height: 36px;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .inquiry-workspace__scroll {
@@ -147,7 +151,8 @@
 
   .inquiry-workspace__tabs .inquiry-tab-button {
     min-width: 0;
-    padding-inline: 8px;
+    padding-inline: 6px;
+    gap: 4px;
   }
 
   .inquiry-workspace__scroll {

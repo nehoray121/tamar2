@@ -22,6 +22,16 @@ class TicketController {
         setTicketHeaders(response, data.version);
         response.status(201).json({ success: true, data });
     };
+    creationTargets = async (request, response) => {
+        const { roomId } = request.creationTarget;
+        setTicketHeaders(response);
+        response.json({ success: true, data: await this.ticketService.creationTargets(request.user._id, roomId) });
+    };
+    creationTargetSettings = async (request, response) => {
+        const { roomId, destinationRoomId } = request.creationTarget;
+        setTicketHeaders(response);
+        response.json({ success: true, data: await this.ticketService.creationTargetSettings(request.user._id, roomId, destinationRoomId) });
+    };
     list = async (request, response) => {
         setTicketHeaders(response);
         response.json({ success: true, data: await this.ticketService.list(request.user._id, request.ticketQuery) });

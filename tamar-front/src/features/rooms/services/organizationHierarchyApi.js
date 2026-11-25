@@ -18,9 +18,11 @@ export const createOrganizationHierarchyApi = (
     getEmailSettings({ environmentId, signal }) {
         return request(`/api/environments/${encode(environmentId)}/email-settings`, { signal });
     },
-    updateEmailSettings({ environmentId, defaultEmailDomain, version, signal }) {
+    updateEmailSettings({ environmentId, defaultEmailDomain, fromAddress, replyTo, version, signal }) {
         return request(`/api/environments/${encode(environmentId)}/email-settings`, {
-            method: 'PUT', body: { defaultEmailDomain }, headers: { 'If-Match': String(version) }, signal
+            method: 'PUT',
+            body: { defaultEmailDomain, ...(fromAddress !== undefined ? { fromAddress } : {}), ...(replyTo !== undefined ? { replyTo } : {}) },
+            headers: { 'If-Match': String(version) }, signal
         });
     },
     createEnvironment({ systemId, input, signal }) {

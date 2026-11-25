@@ -22,7 +22,13 @@ test('split release preserves exact locks and self-contained runtime entrypoints
             const status = fs.readFileSync(path.join(output, side, 'RELEASE-STATUS.txt'), 'utf8');
             assert.match(status, /NOT APPROVED FOR PRODUCTION/);
             assert.match(status, /packaging does not run or certify an audit/);
+            assert.match(status, /does not prove caller identity/);
+            assert.match(status, /Logout does not revoke/);
             assert.doesNotMatch(status, /audit reports \d|zero vulnerabilities/i);
+            assert.equal(hash(path.join(output, side, 'ENV-GUIDE.md')), hash(path.join(root, 'ENV-GUIDE.md')));
+            for (const document of ['sharepoint-sso-frontend.md', 'sharepoint-sso-backend.md']) {
+                assert.equal(hash(path.join(output, side, document)), hash(path.join(root, 'docs', document)));
+            }
         }
         const backend = JSON.parse(fs.readFileSync(path.join(output, 'backend/package.json')));
         assert.deepEqual(Object.keys(backend.scripts).sort(), ['check:deployment', 'start', 'start:sla']);
@@ -30,7 +36,7 @@ test('split release preserves exact locks and self-contained runtime entrypoints
             'backend/scripts/migrate-itzi-v2.js', 'backend/scripts/migrate-environment-ou.js', 'backend/scripts/upgrade-itzi-field-visibility.js',
             'backend/scripts/itzi-client-admin.js', 'backend/scripts/fake-itzi-client.js', 'backend/docs/itzi-openapi.json',
             'backend/docs/itzi-configuration.md', 'backend/docs/itzi-client-handoff.md', 'backend/docs/itzi-operations-client-handoff.md',
-            'frontend/scripts/build-production.mjs', 'frontend/index.html', 'frontend/deploy/frontend/.env.production.example']) {
+            'frontend/scripts/build-production.mjs', 'frontend/scripts/build-provenance.mjs', 'frontend/index.html']) {
             assert.ok(fs.existsSync(path.join(output, entry)), entry);
         }
         for (const name of ['migrate-itzi-v2.js', 'migrate-environment-ou.js', 'upgrade-itzi-field-visibility.js', 'itzi-client-admin.js', 'fake-itzi-client.js']) {
@@ -40,7 +46,7 @@ test('split release preserves exact locks and self-contained runtime entrypoints
         assert.ok(!fs.existsSync(path.join(output, 'backend/scripts/bootstrap-local-installation.js')));
         assert.ok(!fs.existsSync(path.join(output, 'backend/scripts/local-auth/server.js')));
         for (const file of manifest.files) {
-            assert.doesNotMatch(file.path, /(^|\/)(node_modules|__tests__|\.git)(\/|$)|(^|\/)\.env(\.(?!.*example$)[^/]*)?$/);
+            assert.doesNotMatch(file.path, /(^|\/)(node_modules|__tests__|\.git)(\/|$)|(^|\/)\.env(?:\.[^/]*)?$/);
             assert.equal(hash(path.join(output, file.path)), file.sha256, file.path);
             if (file.path.startsWith('backend/') && file.path.endsWith('.js')) {
                 const absolute = path.join(output, file.path);

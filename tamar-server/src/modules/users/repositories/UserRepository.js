@@ -5,14 +5,23 @@ const selectIdentity = (query, include) => include
     ? query.select('+personalNumber') : query;
 const identityConflict = () => new AppError({ statusCode: 409, code: 'IDENTITY_BINDING_CONFLICT', message: 'The verified identity conflicts with another Tamar user' });
 const assertPersonalNumber = (value) => {
-    if (typeof value !== 'string' || !value || value.length > 128 || /[\u0000-\u001F\u007F]/u.test(value)) {
+    if (!require('../../../shared/auth/userIdentifier.js').isUserIdentifier(value)) {
         throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'Personal number must be a valid string', fieldErrors: { personalNumber: 'Personal number must be a valid string' } });
     }
 };
 
+const { recipientEmail } = require('../../customerNotifications/emailAddress.js');
+
 class UserRepository {
+    constructor(emailDomain = process.env.TAMAR_EMAIL_DOMAIN) {
+        this.emailDomain = emailDomain;
+    }
     async assertIdentitySessionCurrent(auth, options) {
+        await require('../../../shared/auth/AccessSessionRevocation.js').assertAccessSessionCurrent(auth, options);
         return require('../../../shared/auth/DeletedIdentityRevocation.js').assertIdentitySessionCurrent(auth, options);
+    }
+    async revokeAccessSession(auth) {
+        return require('../../../shared/auth/AccessSessionRevocation.js').revokeAccessSession(auth);
     }
     async findById(userId, { session, includeIdentityProtection = false } = {}) {
         return selectIdentity(User.findById(userId).session(session || null), includeIdentityProtection).exec();
@@ -71,7 +80,7 @@ class UserRepository {
                     personalNumber: snapshot.personalNumber,
                     externalIdentity: { provider: snapshot.provider, subject: snapshot.subject },
                     displayName: snapshot.displayName || 'Organizational user',
-                    email: snapshot.email,
+                    email: recipientEmail(snapshot.personalNumber, this.emailDomain),
                     isActive: true,
                     lastIdentitySyncAt: new Date()
                 } },
@@ -89,13 +98,31 @@ class UserRepository {
             throw error;
         }
     }
+    async findOrCreateFromPersonalNumberSnapshot(snapshot, options = {}) {
+        // Invoked only by an authorized request approval inside its lifecycle transaction.
+        // Personal-number assertions must never create or rewrite an external binding.
+        if (!require('../../../shared/auth/PersonalNumberIdentityService.js').isPersonalNumberSnapshot(snapshot)
+            || snapshot.personalNumber !== snapshot.subject) throw identityConflict();
+        try {
+            return await User.findOneAndUpdate(
+                { personalNumber: snapshot.personalNumber },
+                { $setOnInsert: { personalNumber: snapshot.personalNumber,
+                    email: recipientEmail(snapshot.personalNumber, this.emailDomain),
+                    displayName: snapshot.displayName || 'משתמש תמר', isActive: true } },
+                { upsert: true, returnDocument: 'after', runValidators: true, session: options.session }
+            ).select('+personalNumber').exec();
+        } catch (error) {
+            if (error?.code === 11000) throw identityConflict();
+            throw error;
+        }
+    }
     async create(payload, options = {}) {
         assertPersonalNumber(payload.personalNumber);
         const allowed = ['personalNumber', 'displayName', 'email', 'isActive', 'externalIdentity'];
         if (Object.keys(payload).some(key => !allowed.includes(key))) throw new AppError({
             statusCode: 400, code: 'VALIDATION_ERROR', message: 'Unsupported user creation field'
         });
-        const [user] = await User.create([payload], { session: options.session });
+        const [user] = await User.create([{ ...payload, email: recipientEmail(payload.personalNumber, this.emailDomain) }], { session: options.session });
         return user;
     }
 }

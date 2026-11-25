@@ -6,10 +6,20 @@ const { TRANSFER_STATUSES } = require('../domain/transfer.constants.js');
 const { toTransferDto } = require('../domain/transfer.dto.js');
 const { transferError, transferNotFound } = require('../domain/transfer.errors.js');
 const { withTicketReferences, isForeignTransferRoom } = require('../../services/ticketReferenceContext.js');
+const { withDatabaseContext } = require('../../../../infrastructure/database/modelFactory.js');
+const { sanitizeFieldValues } = require('../../domain/fieldValues.js');
+const { validateTypedValues } = require('../../domain/typedFieldValidation.js');
 
 const sameId = (left, right) => String(left ?? '') === String(right ?? '');
 const uniqueIds = (values) => [...new Map(values.filter(Boolean).map((value) => [String(value), value])).values()];
 const bounded = (value) => value.length > 240 ? `${value.slice(0, 237)}...` : value;
+const fixedCustomerFields = [
+    { id: 'customerId', name: 'מספר אישי', type: 'text', required: true },
+    { id: 'customerName', name: 'שם לקוח', type: 'text', maxLength: 200, required: true },
+    { id: 'phone', name: 'טלפון', type: 'phone', required: true }
+];
+const reservedFields = new Set(['priority', 'description', 'status', 'openDate', 'closingDate',
+    'personalId', 'treatmentMode', 'closureSummary', ...fixedCustomerFields.map(field => field.id)]);
 
 class TicketTransferService {
     constructor(dependencies) { Object.assign(this, dependencies); }
@@ -40,6 +50,44 @@ class TicketTransferService {
         }
     }
 
+    async resolveDestination(ticket, roomId, session) {
+        if (sameId(roomId, ticket.currentRoomId)) {
+            throw transferError(409, 'TRANSFER_TARGET_SAME_AS_SOURCE', 'Transfer destination must differ from source');
+        }
+        const destination = await this.operationalLineage(roomId, { systemId: ticket.systemId, session, target: true });
+        if (!sameId(destination.system._id, ticket.systemId)) {
+            throw transferError(409, 'TRANSFER_CROSS_SYSTEM_FORBIDDEN', 'Transfers across Systems are forbidden');
+        }
+        return destination;
+    }
+
+    destinationForm(destination, session) {
+        return withDatabaseContext({
+            systemTask: 'TRANSFER_TARGET_LOOKUP', environmentIds: [String(destination.environment._id)], session
+        }, () => this.settingsService.getCreationForm(destination.room._id, { session }));
+    }
+
+    async destinationFieldValues(destination, ticket, input, session) {
+        const values = sanitizeFieldValues(input);
+        const { value } = await this.destinationForm(destination, session);
+        const fields = [
+            ...fixedCustomerFields,
+            ...value.fields.filter(field => field.type !== 'link' && !reservedFields.has(field.id)
+                && field.key !== 'incidentDescription' && field.role !== 'incident-description')
+                .map(field => field.id === 'treatment' ? { ...field, required: false } : field)
+        ];
+        const allowed = new Set(fields.map(field => field.id));
+        for (const key of Object.keys(values)) {
+            if (!allowed.has(key)) {
+                throw ticketError(400, 'INVALID_FIELD_VALUES', 'Field is not part of the destination form');
+            }
+        }
+        const validated = validateTypedValues(fields, values, undefined, { priority: ticket.priority });
+        const merged = { ...ticket.fieldValues, ...Object.fromEntries(Object.keys(values).map(key => [key, validated[key]])) };
+        sanitizeFieldValues(merged);
+        return merged;
+    }
+
     historyPayload(ticket, eventType, actorUserId, actorRoleContext, versionBefore, changedFields, changes, metadata) {
         return {
             ticketId: ticket._id,
@@ -66,14 +114,16 @@ class TicketTransferService {
                 result.transfer.initiatedBy, result.transfer.acceptedBy, result.transfer.cancelledBy
             ])
         ]);
+        const [transfer] = await this.historyRepository.withTransferActors([result.transfer]);
+        const [ticket] = await this.historyRepository.withTicketActors([result.ticket]);
         return {
-            transfer: toTransferDto(result.transfer, {
+            transfer: toTransferDto(transfer, {
                 ticket: result.ticket,
                 capabilities: this.capabilityService.forTicket(result.access, result.ticket, activeTransfer),
                 userSummaries: users
             }),
             ticket: toTicketDto(
-                result.ticket,
+                ticket,
                 this.capabilityService.forTicket(result.access, result.ticket, activeTransfer),
                 assignees
             )
@@ -81,146 +131,136 @@ class TicketTransferService {
     }
 
     async initiate(userId, ticketId, expectedVersion, input) {
-        const result = await this.transactionRunner.run(async (session) => {
-            const access = await this.authorizationService.resolveAccess(userId, { session });
-            const ticket = await this.ticketRepository.findById(ticketId, { session });
-            if (!ticket || !this.authorizationService.canView(access, ticket)) throw ticketNotFound();
-            if (ticket.status !== TICKET_STATUSES.OPEN) throw transferError(409, 'TRANSFER_TICKET_CLOSED', 'Closed Tickets cannot be transferred');
-            if (ticket.activeTransferId) throw transferError(409, 'TRANSFER_ALREADY_PENDING', 'A pending Transfer already exists');
-            if (ticket.version !== expectedVersion) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket version is stale');
-            if (!this.authorizationService.canTransfer(access, ticket)) {
-                throw transferError(403, 'TRANSFER_INITIATION_FORBIDDEN', 'You cannot transfer this Ticket');
-            }
-            const source = await this.operationalLineage(ticket.currentRoomId, { systemId: ticket.systemId, session });
-            if (sameId(input.destinationRoomId, ticket.currentRoomId)) {
-                throw transferError(409, 'TRANSFER_TARGET_SAME_AS_SOURCE', 'Transfer destination must differ from source');
-            }
-            const destination = await this.operationalLineage(input.destinationRoomId, {
-                systemId: ticket.systemId, session, target: true
-            });
-            if (!sameId(destination.system._id, ticket.systemId)) {
-                throw transferError(409, 'TRANSFER_CROSS_SYSTEM_FORBIDDEN', 'Transfers across Systems are forbidden');
-            }
-            const sequence = await this.transferRepository.nextSequence(ticket._id, { session });
-            const now = new Date();
-            const transfer = await this.transferRepository.create({
-                ticketId: ticket._id,
-                ticketNumber: ticket.ticketNumber,
-                systemId: ticket.systemId,
-                sourceEnvironmentId: source.environment._id,
-                sourceSubEnvironmentId: source.subEnvironment._id,
-                sourceRoomId: source.room._id,
-                destinationEnvironmentId: destination.environment._id,
-                destinationSubEnvironmentId: destination.subEnvironment._id,
-                destinationRoomId: destination.room._id,
-                status: TRANSFER_STATUSES.PENDING_ACCEPTANCE,
-                initiatedBy: userId,
-                initiatedAt: now,
-                transferReason: input.reason,
-                acceptedBy: null,
-                acceptedAt: null,
-                cancelledBy: null,
-                cancelledAt: null,
-                cancellationReason: null,
-                ticketVersionBeforeInitiation: ticket.version,
-                ticketVersionAfterInitiation: ticket.version + 1,
-                ticketVersionBeforeResolution: null,
-                ticketVersionAfterResolution: null,
-                sequence,
-                metadata: {}
-            }, { session });
-            const activeAssignments = await this.assignmentRepository.findActiveByTicketId(ticket._id, { session });
-            const endedAssigneeIds = activeAssignments.map((assignment) => assignment.userId);
-            if (endedAssigneeIds.length) {
-                const ended = await this.assignmentRepository.endActive(ticket._id, endedAssigneeIds, {
-                    isActive: false,
-                    endedAt: now,
-                    endedBy: userId,
-                    endedReason: ASSIGNMENT_END_REASONS.TICKET_TRANSFERRED
-                }, { session });
-                if (ended.modifiedCount !== endedAssigneeIds.length) {
-                    throw transferError(409, 'TRANSFER_ASSIGNMENT_TERMINATION_FAILED', 'Unable to end every active assignment');
-                }
-            }
-            const visibleRoomIds = uniqueIds([
-                ...(ticket.visibleRoomIds || []), ticket.currentRoomId, destination.room._id
-            ]);
-            const updated = await this.ticketRepository.beginTransfer(ticket._id, expectedVersion, {
-                environmentId: destination.environment._id,
-                subEnvironmentId: destination.subEnvironment._id,
-                currentRoomId: destination.room._id,
-                visibleRoomIds,
-                activeTransferId: transfer._id,
-                activeAssigneeIds: []
-            }, { session });
-            if (!updated) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket changed while Transfer was initiated');
-            const actorRole = this.authorizationService.actorRoleContext(access, ticket);
-            await this.historyRepository.append(this.historyPayload(
-                updated,
-                TICKET_HISTORY_EVENTS.TRANSFER_INITIATED,
-                userId,
-                actorRole,
-                ticket.version,
-                ['environmentId', 'subEnvironmentId', 'currentRoomId', 'visibleRoomIds', 'activeTransferId', 'activeAssigneeIds'],
-                {
-                    currentRoomId: { before: String(ticket.currentRoomId), after: String(updated.currentRoomId) },
-                    activeTransferId: { before: null, after: String(transfer._id) }
-                },
-                {
-                    transferId: String(transfer._id),
-                    sourceRoomId: String(source.room._id),
-                    destinationRoomId: String(destination.room._id),
-                    transferReason: bounded(input.reason),
-                    endedAssigneeIds: endedAssigneeIds.map(String),
-                    endedAssigneeCount: endedAssigneeIds.length,
-                    previousActiveTransferId: null,
-                    newActiveTransferId: String(transfer._id)
-                }
-            ), { session });
-            if (endedAssigneeIds.length) {
-                await this.historyRepository.append(this.historyPayload(
-                    updated,
-                    TICKET_HISTORY_EVENTS.ASSIGNEES_UPDATED,
-                    userId,
-                    actorRole,
-                    ticket.version,
-                    ['activeAssigneeIds'],
-                    { activeAssigneeIds: { before: endedAssigneeIds.map(String), after: [] } },
-                    {
-                        source: 'TRANSFER',
-                        addedAssigneeIds: [],
-                        removedAssigneeIds: endedAssigneeIds.map(String),
-                        addedCount: 0,
-                        removedCount: endedAssigneeIds.length,
-                        endedReason: ASSIGNMENT_END_REASONS.TICKET_TRANSFERRED
-                    }
-                ), { session });
-            }
-            const pendingTransfer = transfer.toObject();
-            const canAutoAccept = this.transferAuthorizationService.canAutoAcceptInitiated(access, pendingTransfer)
-                && this.capabilityService.forTicket(access, updated, pendingTransfer).canAcceptTransfer;
-            if (canAutoAccept) {
-                const accepted = await this.acceptInSession(userId, transfer._id, updated.version, {
-                    access, session, automatic: true
-                });
-                return { ...accepted, autoAccepted: true, endedAssigneeCount: endedAssigneeIds.length };
-            }
-            return { ticket: updated, transfer: pendingTransfer, access, autoAccepted: false, endedAssigneeCount: endedAssigneeIds.length };
-        });
+        const result = await this.transactionRunner.run(session => this.initiateInSession(userId, ticketId, expectedVersion, input, session));
+        this.publishInitiated(result);
+        return this.mutationDto(result, result.transfer);
+    }
+
+    publishInitiated(result) {
         this.realtimePublisher.publish('transfer:initiated', result.transfer, result.ticket, {
             endedAssigneeCount: result.endedAssigneeCount
         });
-        // Publish only after the outer transaction commits, using the final state.
-        // Keep initiation for assignment/realtime compatibility, then acceptance.
-        if (result.autoAccepted) {
-            this.realtimePublisher.publish('transfer:accepted', result.transfer, result.ticket);
-        }
-        return this.mutationDto(result, result.autoAccepted ? null : result.transfer);
     }
 
-    // Shared by manual acceptance and initiation. Always uses the caller's
-    // existing transaction; never opens a nested or separately committed one.
-    async acceptInSession(userId, transferId, expectedVersion, { access, session, automatic = false }) {
+    async initiateInSession(userId, ticketId, expectedVersion, input, session) {
+        const access = await this.authorizationService.resolveAccess(userId, { session });
+        const ticket = await this.ticketRepository.findById(ticketId, { session });
+        if (!ticket || !this.authorizationService.canView(access, ticket)) throw ticketNotFound();
+        if (ticket.status !== TICKET_STATUSES.OPEN) throw transferError(409, 'TRANSFER_TICKET_CLOSED', 'Closed Tickets cannot be transferred');
+        if (ticket.activeTransferId) throw transferError(409, 'TRANSFER_ALREADY_PENDING', 'A pending Transfer already exists');
+        if (ticket.version !== expectedVersion) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket version is stale');
+        if (!this.authorizationService.canTransfer(access, ticket)) {
+            throw transferError(403, 'TRANSFER_INITIATION_FORBIDDEN', 'You cannot transfer this Ticket');
+        }
+        const source = await this.operationalLineage(ticket.currentRoomId, { systemId: ticket.systemId, session });
+        const destination = await this.resolveDestination(ticket, input.destinationRoomId, session);
+        // Existing callers that send only a reason keep their original transfer contract.
+        const fieldValues = input.fieldValues === undefined ? undefined
+            : await this.destinationFieldValues(destination, ticket, input.fieldValues, session);
+        const fieldChanges = fieldValues && JSON.stringify(fieldValues) !== JSON.stringify(ticket.fieldValues || {})
+            ? { fieldValues: { before: ticket.fieldValues || {}, after: fieldValues } } : {};
+        const sequence = await this.transferRepository.nextSequence(ticket._id, { session });
+        const now = new Date();
+        const transfer = await this.transferRepository.create({
+            ticketId: ticket._id,
+            ticketNumber: ticket.ticketNumber,
+            systemId: ticket.systemId,
+            sourceEnvironmentId: source.environment._id,
+            sourceSubEnvironmentId: source.subEnvironment._id,
+            sourceRoomId: source.room._id,
+            destinationEnvironmentId: destination.environment._id,
+            destinationSubEnvironmentId: destination.subEnvironment._id,
+            destinationRoomId: destination.room._id,
+            status: TRANSFER_STATUSES.PENDING_ACCEPTANCE,
+            initiatedBy: userId,
+            initiatedAt: now,
+            transferReason: input.reason,
+            acceptedBy: null,
+            acceptedAt: null,
+            cancelledBy: null,
+            cancelledAt: null,
+            cancellationReason: null,
+            ticketVersionBeforeInitiation: ticket.version,
+            ticketVersionAfterInitiation: ticket.version + 1,
+            ticketVersionBeforeResolution: null,
+            ticketVersionAfterResolution: null,
+            sequence,
+            metadata: {}
+        }, { session });
+        const activeAssignments = await this.assignmentRepository.findActiveByTicketId(ticket._id, { session });
+        const endedAssigneeIds = activeAssignments.map((assignment) => assignment.userId);
+        if (endedAssigneeIds.length) {
+            const ended = await this.assignmentRepository.endActive(ticket._id, endedAssigneeIds, {
+                isActive: false,
+                endedAt: now,
+                endedBy: userId,
+                endedReason: ASSIGNMENT_END_REASONS.TICKET_TRANSFERRED
+            }, { session });
+            if (ended.modifiedCount !== endedAssigneeIds.length) {
+                throw transferError(409, 'TRANSFER_ASSIGNMENT_TERMINATION_FAILED', 'Unable to end every active assignment');
+            }
+        }
+        const visibleRoomIds = uniqueIds([
+            ...(ticket.visibleRoomIds || []), ticket.currentRoomId, destination.room._id
+        ]);
+        const updated = await this.ticketRepository.beginTransfer(ticket._id, expectedVersion, {
+            environmentId: destination.environment._id,
+            subEnvironmentId: destination.subEnvironment._id,
+            currentRoomId: destination.room._id,
+            visibleRoomIds,
+            activeTransferId: transfer._id,
+            activeAssigneeIds: [],
+            ...(fieldChanges.fieldValues && { fieldValues })
+        }, { session });
+        if (!updated) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket changed while Transfer was initiated');
+        const actorRole = this.authorizationService.actorRoleContext(access, ticket);
+        await this.historyRepository.append(this.historyPayload(
+            updated,
+            TICKET_HISTORY_EVENTS.TRANSFER_INITIATED,
+            userId,
+            actorRole,
+            ticket.version,
+            ['environmentId', 'subEnvironmentId', 'currentRoomId', 'visibleRoomIds', 'activeTransferId', 'activeAssigneeIds', ...Object.keys(fieldChanges)],
+            {
+                currentRoomId: { before: String(ticket.currentRoomId), after: String(updated.currentRoomId) },
+                activeTransferId: { before: null, after: String(transfer._id) },
+                ...fieldChanges
+            },
+            {
+                transferId: String(transfer._id),
+                sourceRoomId: String(source.room._id),
+                destinationRoomId: String(destination.room._id),
+                transferReason: bounded(input.reason),
+                endedAssigneeIds: endedAssigneeIds.map(String),
+                endedAssigneeCount: endedAssigneeIds.length,
+                previousActiveTransferId: null,
+                newActiveTransferId: String(transfer._id)
+            }
+        ), { session });
+        if (endedAssigneeIds.length) {
+            await this.historyRepository.append(this.historyPayload(
+                updated,
+                TICKET_HISTORY_EVENTS.ASSIGNEES_UPDATED,
+                userId,
+                actorRole,
+                ticket.version,
+                ['activeAssigneeIds'],
+                { activeAssigneeIds: { before: endedAssigneeIds.map(String), after: [] } },
+                {
+                    source: 'TRANSFER',
+                    addedAssigneeIds: [],
+                    removedAssigneeIds: endedAssigneeIds.map(String),
+                    addedCount: 0,
+                    removedCount: endedAssigneeIds.length,
+                    endedReason: ASSIGNMENT_END_REASONS.TICKET_TRANSFERRED
+                }
+            ), { session });
+        }
+        const pendingTransfer = transfer.toObject();
+        return { ticket: updated, transfer: pendingTransfer, access, endedAssigneeCount: endedAssigneeIds.length };
+    }
+
+    async acceptInSession(userId, transferId, expectedVersion, { access, session }) {
         const transfer = await this.transferRepository.findById(transferId, { session });
         if (!transfer || !this.transferAuthorizationService.canViewDestination(access, transfer)) throw transferNotFound();
         if (transfer.status !== TRANSFER_STATUSES.PENDING_ACCEPTANCE) {
@@ -235,9 +275,6 @@ class TicketTransferService {
         await this.operationalLineage(transfer.destinationRoomId, { systemId: transfer.systemId, session, target: true });
         const capabilities = this.capabilityService.forTicket(access, ticket, transfer);
         if (!capabilities.canAcceptTransfer) throw transferError(403, 'TRANSFER_ACCEPT_FORBIDDEN', 'You cannot accept this Transfer');
-        if (automatic && !this.transferAuthorizationService.canAutoAcceptInitiated(access, transfer)) {
-            throw transferError(403, 'TRANSFER_AUTO_ACCEPT_FORBIDDEN', 'Automatic acceptance requires management in both rooms');
-        }
         const updatedTicket = await this.ticketRepository.resolveTransfer(
             ticket._id, expectedVersion, transfer._id, transfer.destinationRoomId,
             { activeTransferId: null, activeAssigneeIds: [] }, { session }
@@ -264,8 +301,7 @@ class TicketTransferService {
                 sourceRoomId: String(transfer.sourceRoomId),
                 destinationRoomId: String(transfer.destinationRoomId),
                 acceptedBy: String(userId),
-                acceptedAt: now,
-                ...(automatic ? { acceptanceMode: 'AUTOMATIC', acceptancePolicy: 'MANAGES_BOTH_ROOMS' } : {})
+                acceptedAt: now
             }
         ), { session });
         return { ticket: updatedTicket, transfer: updatedTransfer, access };
@@ -298,6 +334,7 @@ class TicketTransferService {
             const capabilities = this.capabilityService.forTicket(access, ticket, transfer);
             if (!capabilities.canCancelTransfer) throw transferError(403, 'TRANSFER_CANCEL_FORBIDDEN', 'You cannot cancel this Transfer');
             const source = await this.operationalLineage(transfer.sourceRoomId, { systemId: transfer.systemId, session });
+            const originalFields = await this.historyRepository.findFieldsBeforeTransfer(transfer, { session });
             const updatedTicket = await this.ticketRepository.resolveTransfer(
                 ticket._id, expectedVersion, transfer._id, transfer.destinationRoomId,
                 {
@@ -305,7 +342,8 @@ class TicketTransferService {
                     subEnvironmentId: source.subEnvironment._id,
                     currentRoomId: source.room._id,
                     activeTransferId: null,
-                    activeAssigneeIds: []
+                    activeAssigneeIds: [],
+                    ...(originalFields && { fieldValues: originalFields })
                 }, { session }
             );
             if (!updatedTicket) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket changed while Transfer was cancelled');
@@ -324,10 +362,11 @@ class TicketTransferService {
                 userId,
                 this.authorizationService.actorRoleContext(access, ticket),
                 ticket.version,
-                ['environmentId', 'subEnvironmentId', 'currentRoomId', 'activeTransferId'],
+                ['environmentId', 'subEnvironmentId', 'currentRoomId', 'activeTransferId', ...(originalFields ? ['fieldValues'] : [])],
                 {
                     currentRoomId: { before: String(ticket.currentRoomId), after: String(updatedTicket.currentRoomId) },
-                    activeTransferId: { before: String(transfer._id), after: null }
+                    activeTransferId: { before: String(transfer._id), after: null },
+                    ...(originalFields && { fieldValues: { before: ticket.fieldValues, after: originalFields } })
                 },
                 {
                     transferId: String(transfer._id),

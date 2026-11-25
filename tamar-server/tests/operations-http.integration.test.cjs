@@ -1,11 +1,11 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { before, after, beforeEach, test } = require('node:test');
+const { before, after, beforeEach, test } = require('./helpers/activeItziContract.cjs').forFile(__filename);
 const { randomUUID, createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const db = require('./helpers/testDatabase.js');
-const api = require('../../e2e/itzi/fixture.cjs');
+const api = require('../../e2e/itzi/windows-fixture.cjs');
 const { id } = api;
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
 const { OperationsReport } = require('../src/modules/itzi/OperationsReport.js');
@@ -60,7 +60,7 @@ async function fixture() {
     ok(await api.configure(runtime, f));
     f.customer = await api.person('customer-' + f.sequence);
     f.professional = await api.person('professional-' + f.sequence, { extraClaims: { scope: 'itzi:professional', name: 'טכנאי סינתטי', itzi_environment_ids: f.graphs.map(g => id(g.environment)) } });
-    f.receipt = ok(await api.ingest(runtime, f, api.body(f), f.customer), 201);
+    f.receipt = ok(await api.ingest(runtime, f, api.body(f)), 201);
     f.external = `/api/integrations/itzi/v2/professional/intake-requests/${f.receipt.intakeRequestId}`;
     f.internal = `/api/itzi/operations/intake/${f.receipt.intakeRequestId}`;
     f.auth = { credential: f.credential, personToken: f.professional };

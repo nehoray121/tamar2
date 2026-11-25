@@ -149,7 +149,7 @@ const createService = ({
                 return reopenedTicket;
             }
         },
-        historyRepository: {
+        historyRepository: { withTicketActors: async tickets => tickets,
             append: async (payload) => history.push(payload)
         },
         authorizationService,

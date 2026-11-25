@@ -70,7 +70,7 @@ test('analytics export enriches the same authorized facet without changing count
     };
     const sandbox = {module:{exports:{}},exports:{},require:id=>Object.hasOwn(dependencies,id)?dependencies[id]:localRequire(id),Date,Map,Set,Object,Array,String,Number,Boolean};
     vm.runInNewContext(fs.readFileSync(file,'utf8'),sandbox,{filename:file});
-    const service = new sandbox.module.exports({});
+    const service = new sandbox.module.exports({ historyRepository: { withTicketActors: async rows => rows.map(row => ({ ...row, creator: { displayName: 'Synthetic actor' } })) } });
     const access = {isActive:true,roomIds:['r1']};
     service.resolveMatch = async()=>({match:{currentRoomId:'r1'},access});
     const original = await service.aggregate('u1');

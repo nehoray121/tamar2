@@ -6,6 +6,7 @@ import SystemFieldsCard from '../../features/inquiries/components/SystemFieldsCa
 import RoomFieldsCard from '../../features/inquiries/components/RoomFieldsCard.jsx';
 import '../../features/inquiries/components/roomFieldsCard.css';
 import InquiryTabs from '../../features/inquiries/components/InquiryTabs.jsx';
+import InquiryDestinationDrawer from '../../features/inquiries/components/InquiryDestinationDrawer.jsx';
 import InternalChatDrawer from '../../features/inquiries/components/InternalChatDrawer.jsx';
 import CustomerHistoryDrawer from '../../features/inquiries/components/CustomerHistoryDrawer.jsx';
 import PublishActions from '../../features/inquiries/components/PublishActions.jsx';
@@ -15,22 +16,25 @@ import { registerInquiryShortcuts } from '../../features/inquiries/domain/inquir
 import TicketModal from '../TicketListPage/TicketModal.jsx';
 import './newInquiryLayout.css';
 
-const NewInquiryPage = () => {
-    const form = useInquiryForm();
+const NewInquiryPage = ({ guidedStep } = {}) => {
+    const guided = Boolean(guidedStep);
+    const form = useInquiryForm({guided});
     const workflowRef = useRef(null);
     const [historyTicket, setHistoryTicket] = useState(null);
     const requestPublishAndClose = () => {
+        if (form.targetBlocked) return;
+        if (form.sending) return form.publishInquiry();
         if (!form.publishing) form.setIsPublishConfirmOpen((value) => !value);
     };
 
     useEffect(() => { setHistoryTicket(null); }, [form.draftKey]);
 
-    useEffect(() => registerInquiryShortcuts(window, (event) => {
+    useEffect(() => guided ? undefined : registerInquiryShortcuts(window, (event) => {
         const target = event.target;
         const root = workflowRef.current;
         return {
             active: !form.initialLoading && !form.initialLoadError,
-            pending: form.publishing,
+            pending: form.publishing || form.targetBlocked,
             overlayOpen: form.activeTab !== 'form' || form.isHistoryOpen || Boolean(historyTicket)
                 || form.isTemplateOpen || form.isPublishConfirmOpen || form.isClearConfirmOpen
                 || Boolean(form.assignmentRecommendation) || Boolean(target?.closest?.('[role="dialog"], [aria-modal="true"]'))
@@ -42,7 +46,7 @@ const NewInquiryPage = () => {
         publish: () => form.publishInquiry(),
         publishAndClose: requestPublishAndClose,
         templates: () => form.setIsTemplateOpen(true)
-    }), [form, historyTicket]);
+    }), [form, guided, historyTicket]);
 
     if (form.initialLoadError) {
         return (
@@ -63,16 +67,19 @@ const NewInquiryPage = () => {
     const displayTitle = form.currentRoomName ? `פנייה חדשה - ${form.currentRoomName}` : 'פנייה חדשה';
 
     return (
-        <div ref={workflowRef} className="inquiry-workspace inquiry-page-surface relative flex h-full min-h-0 flex-col overflow-clip" dir="rtl">
+        <div ref={workflowRef} data-guided-form={guided || undefined} className="inquiry-workspace inquiry-page-surface relative flex h-full min-h-0 flex-col overflow-clip" dir="rtl">
             <div className="inquiry-workspace__header inquiry-page-surface shrink-0">
                 <PageHeader
+                    learningAnchor="new-form-title"
                     title={displayTitle}
-                    description="יצירת פנייה חדשה ומילוי פרטי הפנייה בחדר הנוכחי."
+                    description="יצירת פנייה חדשה ומילוי פרטי הפנייה."
                 />
 
                 <div className="inquiry-workspace__tabs border-b border-[var(--color-border-strong)]">
                     <InquiryTabs activeTab={form.activeTab} onFormClick={form.closeChat} onChatClick={form.openChat} onAssignmentClick={form.openAssignment} assignmentEnabled={form.assignmentEnabled}
                         assignmentCount={form.assignedUsers?.length || 0}
+                        onDestinationClick={guided ? undefined : form.openDestination}
+                        destinationDisabled={form.publishing}
                     />
                 </div>
             </div>
@@ -85,7 +92,8 @@ const NewInquiryPage = () => {
                     fields={form.fields}
                     setField={form.setField}
                     templates={form.templates}
-                    isTemplateOpen={form.isTemplateOpen}
+                    templatesLoading={form.targetBlocked}
+                    isTemplateOpen={guided ? guidedStep.panel === 'templates' : form.isTemplateOpen}
                     setIsTemplateOpen={form.setIsTemplateOpen}
                     selectTemplate={form.selectTemplate}
                     incidentDescriptionSettings={form.incidentDescriptionSettings}
@@ -98,23 +106,24 @@ const NewInquiryPage = () => {
                     fields={form.fields}
                     dynamicFields={form.dynamicFields}
                     setField={form.setField}
-                    environments={form.environments}
-                    selectedEnvironment={form.selectedEnvironment}
-                    selectedSubEnvironment={form.selectedSubEnvironment}
-                    environmentId={form.environmentId}
-                    setEnvironmentId={form.setEnvironmentId}
-                    subEnvironmentId={form.subEnvironmentId}
-                    setSubEnvironmentId={form.setSubEnvironmentId}
-                    roomId={form.roomId}
-                    setRoomId={form.setRoomId}
+                    destination={form.destination}
+                    sending={form.sending}
+                    pendingTarget={form.pendingTarget}
+                    returningToCurrent={form.returningToCurrent}
+                    targetError={form.targetError}
+                    targetBlocked={form.targetBlocked}
+                    destinationOpen={form.activeTab === 'destination'}
+                    onOpenDestination={guided ? undefined : form.openDestination}
+                    onReturnToCurrentRoom={form.returnToCurrentRoom}
+                    publishing={form.publishing}
                     requiredDone={form.requiredDone}
                     requiredTotal={form.requiredTotal}
-                    optionalTotal={form.optionalTotal}
-                    assignmentEnabled={form.assignmentEnabled}
-                    assignedUsersSummary={form.assignedUsersSummary}
                 />
             </main>
             </div>
+
+            {!guided && <InquiryDestinationDrawer open={form.activeTab === 'destination'} onClose={form.closeDestination}
+                selection={form.destinationSelection} />}
 
             <InternalChatDrawer
                 open={form.activeTab === 'chat'}
@@ -159,6 +168,7 @@ const NewInquiryPage = () => {
             <ManagerAssignmentDialog state={form.assignmentRecommendation} onChoose={form.chooseRecommendedAssignment} onRetry={form.loadAssignmentRecommendation} />
 
             <PublishActions
+                sending={form.sending}
                 closureSummary={form.fields.closureSummary}
                 setClosureSummary={(value) => form.setField('closureSummary', value)}
                 treatmentRequired={form.treatmentRequiredForClosure}
@@ -175,7 +185,7 @@ const NewInquiryPage = () => {
                 onPublish={form.publishInquiry}
                 onPublishAndClose={() => form.publishInquiry({closeAfter:true})}
                 onRequestPublishAndClose={requestPublishAndClose}
-                publishing={form.publishing}
+                publishing={form.publishing || form.targetBlocked || form.activeTab === 'destination'}
             />
         </div>
     );

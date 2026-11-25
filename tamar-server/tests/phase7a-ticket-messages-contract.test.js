@@ -71,7 +71,7 @@ test('OpenAPI operations, route source and API route map remain exactly consiste
         const [method, relativePath] = route.split(' ');
         assert.ok(routeMap.includes(`| ${method.toUpperCase()} | \`/api${relativePath}\` |`), route);
     }
-    assert.equal(routeMap.split('\n').filter((line) => /^\| (?:GET|POST|PUT|PATCH|DELETE) \|/.test(line)).length, 40);
+    assert.equal(routeMap.split('\n').filter((line) => /^\| (?:GET|POST|PUT|PATCH|DELETE) \|/.test(line)).length, 41);
 });
 
 test('architecture remains CommonJS, centralized and free of forbidden chat extensions', async () => {

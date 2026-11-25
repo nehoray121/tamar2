@@ -12,7 +12,7 @@ const { parseSlaFilter } = require('../../sla/slaCore.js');
 const LIST_QUERY_KEYS = [
     'view', 'page', 'limit', 'search', 'systemId', 'environmentId', 'subEnvironmentId', 'roomId',
     'priority', 'createdFrom', 'createdTo', 'updatedFrom', 'updatedTo', 'closedFrom', 'closedTo',
-    'createdBy', 'customerId', 'sortBy', 'sortDirection', 'slaStatus'
+    'createdBy', 'customerId', 'sortBy', 'sortDirection', 'slaStatus', 'paginationMode', 'after', 'searchMode'
 ];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const parseDate = (value, name) => {
@@ -68,7 +68,10 @@ const parseCreateTicket = (request, _response, next) => {
         if (request.body && typeof request.body === 'object' && Object.hasOwn(request.body, 'status')) {
             throw ticketError(400, 'INVALID_TICKET_STATUS', 'Ticket status cannot be supplied during creation');
         }
-        assertExactKeys(request.body, ['roomId', 'subject', 'description', 'priority', 'fieldValues', 'reservationId', 'clientRequestId', 'assignmentConfirmation', 'publishAndClose', 'closureSummary']);
+        assertExactKeys(request.body, ['roomId', 'destinationRoomId', 'subject', 'description', 'priority', 'fieldValues', 'reservationId', 'clientRequestId', 'assignmentConfirmation', 'publishAndClose', 'closureSummary']);
+        if (request.body.destinationRoomId !== undefined && (!request.body.clientRequestId || request.body.publishAndClose || request.body.assignmentConfirmation)) {
+            throw validationError('Sending a new ticket requires clientRequestId and cannot close or assign it');
+        }
         if (request.body.publishAndClose !== undefined && typeof request.body.publishAndClose !== 'boolean') {
             throw validationError('publishAndClose must be a boolean');
         }
@@ -79,6 +82,7 @@ const parseCreateTicket = (request, _response, next) => {
             clientRequestId: request.body.clientRequestId === undefined ? undefined : requireString(request.body.clientRequestId,'clientRequestId',{maxLength:128}),
             assignmentConfirmation: request.body.assignmentConfirmation === undefined ? undefined : requireString(request.body.assignmentConfirmation,'assignmentConfirmation',{maxLength:4096}),
             roomId: requireObjectId(request.body.roomId, 'roomId'),
+            ...(request.body.destinationRoomId !== undefined ? { destinationRoomId: requireObjectId(request.body.destinationRoomId, 'destinationRoomId') } : {}),
             reservationId: optionalObjectId(request.body.reservationId, 'reservationId'),
             subject: requireString(request.body.subject, 'subject', { maxLength: 200 }),
             description: requireTicketDescription(request.body.description),
@@ -149,12 +153,16 @@ const parseTicketListQuery = (request, _response, next) => {
             createdBy: optionalObjectId(request.query.createdBy, 'createdBy'),
             customerId: request.query.customerId === undefined
                 ? undefined
-                : requireString(request.query.customerId, 'customerId', { maxLength: 128 }),
+                : requireString(request.query.customerId, 'customerId'),
             priority: request.query.priority === undefined ? undefined : parsePriority(request.query.priority),
             sortBy: request.query.sortBy === undefined ? defaultSort : requireEnum(request.query.sortBy, 'sortBy', TICKET_SORT_FIELDS),
             sortDirection: request.query.sortDirection === undefined ? 'desc' : requireEnum(request.query.sortDirection, 'sortDirection', ['asc', 'desc'])
         };
         for (const key of ['createdFrom', 'createdTo', 'updatedFrom', 'updatedTo', 'closedFrom', 'closedTo']) query[key] = parseDate(request.query[key], key);
+        if (request.query.paginationMode !== undefined) query.paginationMode = requireEnum(request.query.paginationMode, 'paginationMode', ['offset', 'cursor']);
+        if (request.query.after !== undefined) query.after = requireString(request.query.after, 'after', { maxLength: 1024 });
+        if (request.query.searchMode !== undefined) query.searchMode = requireEnum(request.query.searchMode, 'searchMode', ['contains', 'number', 'numberPrefix']);
+        require('../domain/ticketPagination.js').decodeCursor(query);
         assertRange(query.createdFrom, query.createdTo, 'created');
         assertRange(query.updatedFrom, query.updatedTo, 'updated');
         assertRange(query.closedFrom, query.closedTo, 'closed');

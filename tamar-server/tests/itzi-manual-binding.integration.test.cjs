@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
-const { test, before, beforeEach, after } = require('node:test');
+const { test, before, beforeEach, after } = require('./helpers/activeItziContract.cjs').forFile(__filename);
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
-const { application, createFixture, request, person, configure, ingest, configPath, id } = require('../../e2e/itzi/fixture.cjs');
+const { application, createFixture, request, person, configure, ingest, configPath, id } = require('../../e2e/itzi/windows-fixture.cjs');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
 const Room = require('../src/modules/organization/models/Room.js');
 const Setting = require('../src/modules/settings/models/OrganizationSetting.js');

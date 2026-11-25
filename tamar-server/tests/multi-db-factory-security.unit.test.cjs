@@ -161,12 +161,10 @@ test('routed lean() preserves flat ticket creator and historical IDs through the
         assert.equal(Object.hasOwn(leanTicket, 'createdBy'), true);
         const [hydrated] = await Ticket.find({ _id: String(ticketId) }).lean(false);
         assert.equal(hydrated instanceof mongoose.Document, true, 'explicit lean(false) retains Mongoose semantics');
-        const TicketService = actualRequire('../../modules/tickets/services/TicketService.js');
-        const service = new TicketService({ historyRepository: { async latestReopenByTicketIds(ids) {
-            assert.equal(ids[0], String(ticketId));
-            return new Map([[String(ticketId), { versionAfter: 2, reopenedAt: new Date('2026-01-01') }]]);
-        } } });
-        const [projected] = await service.withReopenMarkers([leanTicket]);
+        const HistoryRepository = actualRequire('../../modules/tickets/repositories/TicketHistoryRepository.js');
+        const [projected] = new HistoryRepository().projectTicketActors([leanTicket], [{
+            _id: { ticket: ticketId, type: 'TICKET_REOPENED' }, versionAfter: 2, createdAt: new Date('2026-01-01')
+        }], new Map());
         const dto = actualRequire('../../modules/tickets/services/ticketDto.js').toTicketDto(projected, {});
         assert.equal(dto.id, String(ticketId));
         assert.equal(dto.creator.id, String(creatorId));

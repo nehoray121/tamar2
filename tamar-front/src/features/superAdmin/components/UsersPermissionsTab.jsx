@@ -1,10 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import PersonalNumberSearchInput from '../../../components/ui/PersonalNumberSearchInput.jsx';
-import { normalizePersonalNumberSearch } from '../../../utils/personalNumberSearch.js';
-import { CompactTable, Drawer, KpiStrip, StatusBadge, SuperAdminCard } from './SuperAdminPrimitives.jsx';
+import { AdminDate, CompactTable, Drawer, KpiStrip, StatusBadge, SuperAdminCard } from './SuperAdminPrimitives.jsx';
 import { useUserManagement } from '../../users/hooks/useUserManagement.js';
 import { useUserManagementCapabilities } from '../../users/hooks/useUserManagementCapabilities.js';
-import { CreateUserPanel, UserDetailPanel } from '../../../pages/UserManagementPage/UserManagementPage.jsx';
+import { CreateUserPanel, PermissionHierarchy, UserDetailPanel } from '../../../pages/UserManagementPage/UserManagementPage.jsx';
 import { runSettingsGuardedTransition } from '../../settings/services/settingsNavigationGuard.js';
 
 const PAGE_SIZE = 5;
@@ -20,7 +18,7 @@ const UsersPermissionsTab = ({ data, onRefresh, scope = {} }) => {
     const [drawerBusy, setDrawerBusy] = useState(false);
     const createButtonRef = useRef(null);
     useEffect(() => { setDrawerItem(null); setDrawerBusy(false); }, [scope.environmentId, scope.subEnvironmentId, scope.roomId]);
-    const normalizedQuery = normalizePersonalNumberSearch(query.trim(), { mixed: true });
+    const normalizedQuery = query;
     const previousQuery = useRef('');
     useEffect(() => {
         if (previousQuery.current === normalizedQuery) return undefined;
@@ -40,11 +38,11 @@ const UsersPermissionsTab = ({ data, onRefresh, scope = {} }) => {
         raw: user,
         cells: [
             user.name,
-            user.personalNumberMasked || user.id,
+            user.personalNumberMasked || 'לא זמין',
             user.primaryScope?.roleLabel || user.primaryRole || '-',
-            user.primaryScope?.scopeLabel || '-',
+            <PermissionHierarchy scope={user.primaryScope} options={api.options} />,
             user.status === 'active' ? 'פעיל' : 'לא פעיל',
-            user.lastLoginAt || user.updatedAt || '-',
+            <AdminDate value={user.lastLoginAt} />,
             '-'
         ]
     }));
@@ -82,22 +80,24 @@ const UsersPermissionsTab = ({ data, onRefresh, scope = {} }) => {
 
             <SuperAdminCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] p-3">
-                    <div className="flex flex-wrap gap-2">
-                        <PersonalNumberSearchInput mixed
+                    <div className="flex min-w-0 flex-wrap gap-2">
+                        <input type="text" dir="auto"
                             value={query}
-                            onValueChange={(value) => {
-                                setQuery(value);
+                            onChange={(event) => {
+                                setQuery(event.target.value);
                             }}
-                            className="inquiry-input-surface h-9 w-52 rounded-lg px-3 text-[12px] font-bold outline-none"
+                            className="inquiry-input-surface h-9 w-52 max-w-full rounded-lg px-3 text-[12px] font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
+                            aria-label="חיפוש משתמש"
                             placeholder="חיפוש משתמש..."
                         />
 
                         <select
+                            aria-label="סינון לפי תפקיד"
                             value={roleFilter}
                             onChange={(event) => {
                                 setRoleFilter(event.target.value);
                             }}
-                            className="inquiry-input-surface h-9 rounded-lg px-3 text-[12px] font-bold"
+                            className="inquiry-input-surface h-9 max-w-full rounded-lg px-3 text-[12px] font-bold"
                         >
                             <option value="all">כל התפקידים</option>
                             {capabilities.allowedRoles.map((role) => (
@@ -108,11 +108,12 @@ const UsersPermissionsTab = ({ data, onRefresh, scope = {} }) => {
                         </select>
 
                         <select
+                            aria-label="סינון לפי סטטוס"
                             value={statusFilter}
                             onChange={(event) => {
                                 setStatusFilter(event.target.value);
                             }}
-                            className="inquiry-input-surface h-9 rounded-lg px-3 text-[12px] font-bold"
+                            className="inquiry-input-surface h-9 max-w-full rounded-lg px-3 text-[12px] font-bold"
                         >
                             <option value="all">כל הסטטוסים</option>
                             <option value="active">פעיל</option>
@@ -133,8 +134,8 @@ const UsersPermissionsTab = ({ data, onRefresh, scope = {} }) => {
                 </div>
 
                 {api.error && (
-                    <div className="m-3 flex shrink-0 items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-bold text-red-700">
-                        <span>{api.error}</span>
+                    <div role="alert" className="m-3 flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-bold text-red-700">
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{api.error}</span>
                         <button
                             type="button"
                             onClick={api.retry}
@@ -146,12 +147,14 @@ const UsersPermissionsTab = ({ data, onRefresh, scope = {} }) => {
                 )}
 
                 {api.status === 'loading' ? (
-                    <div className="flex min-h-0 flex-1 items-center justify-center text-[13px] font-bold text-[var(--color-text-muted)]">
+                    <div role="status" className="flex min-h-0 flex-1 items-center justify-center p-3 text-center text-[13px] font-bold text-[var(--color-text-muted)]">
                         טוען משתמשים והרשאות…
                     </div>
                 ) : (
                     <div className="min-h-0 flex-1 p-3">
                         <CompactTable
+                            label="רשימת משתמשים והרשאות"
+                            dateColumn={5}
                             columns={[
                                 'משתמש',
                                 'מזהה',
@@ -170,7 +173,7 @@ const UsersPermissionsTab = ({ data, onRefresh, scope = {} }) => {
                     </div>
                 )}
 
-                <div className="flex shrink-0 items-center justify-between border-t border-[var(--color-border)] px-3 py-2 text-[12px] font-bold text-[var(--color-text-muted)]">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] px-3 py-2 text-[12px] font-bold text-[var(--color-text-muted)]">
                     <span>עמוד {safePage + 1} מתוך {pageCount} · {api.pagination.totalItems} משתמשים</span>
                     <div className="flex gap-2">
                         <button
@@ -226,6 +229,7 @@ const UsersPermissionsTab = ({ data, onRefresh, scope = {} }) => {
                     />
                 ) : managedUser ? (
                     <UserDetailPanel
+                        draftScope={scope}
                         key={managedUser.id}
                         user={managedUser}
                         api={managementApi}
@@ -234,13 +238,13 @@ const UsersPermissionsTab = ({ data, onRefresh, scope = {} }) => {
                         roleOptions={capabilities.allowedRoles}
                         compact
                     />
-                ) : drawerItem?.id ? (
-                    <div className="space-y-3 text-[13px] font-semibold leading-6 text-[var(--color-text-secondary)]">
+                ) : drawerItem?.id && api.detailError ? (
+                    <div role="alert" className="space-y-3 text-[13px] font-semibold leading-6 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
                         <StatusBadge severity="warning">
                             המשתמש אינו זמין לעריכה
                         </StatusBadge>
                         <p>
-                            {api.detailError || 'טוען פרטי משתמש…'}
+                            {api.detailError}
                         </p>
                         <button
                             type="button"
@@ -250,7 +254,7 @@ const UsersPermissionsTab = ({ data, onRefresh, scope = {} }) => {
                             רענן משתמשים
                         </button>
                     </div>
-                ) : null}
+                ) : drawerItem?.id ? <p role="status">טוען פרטי משתמש…</p> : null}
             </Drawer>
         </div>
     );

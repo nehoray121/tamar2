@@ -2,7 +2,7 @@ import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import Icon from '../../../components/common/Icon.jsx';
 import PortalMenu from '../../../components/common/PortalMenu.jsx';
 
-export default function TableColumnMenu({ anchorRef, fields, atLimit, onAdd }) {
+export default function TableColumnMenu({ anchorRef, fields, onAdd }) {
     const [open, setOpen] = useState(false);
     const menuRef = useRef(null);
     const firstFocus = useRef('first');
@@ -39,8 +39,7 @@ export default function TableColumnMenu({ anchorRef, fields, atLimit, onAdd }) {
             ref={anchorRef}
             type="button"
             className="tamar-table-column-trigger"
-            disabled={atLimit}
-            title={atLimit ? 'נבחרו 6 עמודות. הסירו עמודה כדי להוסיף אחרת.' : 'בחירת שדה להוספה לשורת הפנייה'}
+            title="בחירת שדה להוספה לשורת הפנייה"
             aria-haspopup="menu"
             aria-expanded={open}
             aria-controls={open ? menuId : undefined}
@@ -63,7 +62,7 @@ export default function TableColumnMenu({ anchorRef, fields, atLimit, onAdd }) {
                     role="menuitem"
                     tabIndex={-1}
                     onClick={() => { setOpen(false); onAdd(field.id); }}
-                >{field.name}</button>) : <p role="status">אין שדות זמינים להוספה. אפשר ליצור שדות נוספים בהגדרות הפנייה.</p>}
+                >{field.name}</button>) : <p role="status">אין עמודות נוספות זמינות להוספה.</p>}
             </div>
         </PortalMenu>}
     </>;

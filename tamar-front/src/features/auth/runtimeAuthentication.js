@@ -1,49 +1,46 @@
 import { createOrganizationalAuthentication } from './organizationalAuthentication.js';
-import { createSharePointCurrentUserAdapter } from './sharepoint/sharePointCurrentUser.js';
-
-const isLoopbackHostname = (hostname) => ['localhost', '127.0.0.1', '::1', '[::1]'].includes(String(hostname).toLowerCase());
+import { assertLocalDevelopmentAvailable, readRuntimeConfiguration } from '../../config/runtimeConfiguration.js';
 
 let runtimePromise;
 
-const sharePointConfiguration = () => {
-    const configured = globalThis.__TAMAR_SHAREPOINT_CONFIG__;
-    if (configured) return {
-        siteUrl: configured.siteUrl,
-        allowedOrigins: configured.allowedOrigins,
-        allowCrossOriginCredentials: configured.allowCrossOriginCredentials
-    };
-    return {
-        siteUrl: import.meta.env.VITE_TAMAR_SHAREPOINT_SITE_URL || undefined,
-        allowedOrigins: String(import.meta.env.VITE_TAMAR_SHAREPOINT_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean),
-        allowCrossOriginCredentials: import.meta.env.VITE_TAMAR_SHAREPOINT_CROSS_ORIGIN_CREDENTIALS === 'true'
-    };
+export const isExplicitLocalDevelopmentMode = () => readRuntimeConfiguration().loginMode === 'LOCAL';
+
+const prepareStoredContext = (contextKey) => {
+    if (typeof window === 'undefined') return;
+    let changed = true;
+    try {
+        const key = 'tamar:authentication-context:v1';
+        changed = window.sessionStorage.getItem(key) !== contextKey;
+        if (changed) {
+            window.sessionStorage.removeItem('tamar:organizational-session-ended:v1');
+            window.sessionStorage.removeItem('tamar:canonical-room-context:v1');
+        }
+        window.sessionStorage.setItem(key, contextKey);
+    } catch { /* Storage restrictions must not prevent a fresh login. */ }
+    try {
+        // This issuer handle cannot be converted to a server-approved personal number.
+        window.localStorage.removeItem('tamar:local-persistent-session:v1');
+        if (changed) {
+            const saved = JSON.parse(window.localStorage.getItem('tamar:local-personal-number:v2') || 'null');
+            if (saved?.contextKey !== contextKey) window.localStorage.removeItem('tamar:local-personal-number:v2');
+        }
+    } catch { /* The local runtime also rejects corrupt or mismatched saved identities. */ }
 };
 
-export const isExplicitLocalDevelopmentMode = () => (
-    typeof window !== 'undefined'
-    && import.meta.env.DEV
-    && import.meta.env.VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN === 'true'
-    && isLoopbackHostname(window.location.hostname)
-);
-
-export const getRuntimeAuthentication = () => {
-    if (import.meta.env.DEV && isExplicitLocalDevelopmentMode()) {
-        runtimePromise ??= import('./local/localDevelopmentAuth.js')
-            .then((module) => module.localDevelopmentAuth);
-        return runtimePromise;
+export const getRuntimeAuthentication = async () => {
+    if (!runtimePromise) {
+        const config = readRuntimeConfiguration();
+        if (config.loginMode === 'LOCAL') assertLocalDevelopmentAvailable();
+        prepareStoredContext(config.contextKey);
+        runtimePromise = import.meta.env.DEV && config.loginMode === 'LOCAL'
+            ? import('./local/localDevelopmentAuth.js').then(module => module.localDevelopmentAuth)
+            : Promise.resolve(createOrganizationalAuthentication());
     }
-
-    runtimePromise ??= Promise.resolve(createOrganizationalAuthentication({
-        sharePoint: createSharePointCurrentUserAdapter({
-            // The deployment may inject trusted runtime configuration before bootstrap.
-            // Page context can select a same-origin site, never a trusted external origin.
-            ...sharePointConfiguration()
-        })
-    }));
     return runtimePromise;
 };
 
-export const loadLocalAuthenticationUi = () => {
-    if (!import.meta.env.DEV || !isExplicitLocalDevelopmentMode()) return Promise.resolve(null);
+export const loadLocalAuthenticationUi = async () => {
+    if (!import.meta.env.DEV || !isExplicitLocalDevelopmentMode()) return null;
+    assertLocalDevelopmentAvailable();
     return import('./local/LocalDevelopmentAuthUi.jsx');
 };

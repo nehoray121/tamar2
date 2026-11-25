@@ -81,9 +81,9 @@ test('known and custom fields have a safe presentation icon', () => {
 test('viewer still uses canonical canvas, current values and existing edit callbacks', async () => {
     const modal = await source('pages/TicketListPage/TicketModal.jsx');
     assert.equal((modal.match(/<InquiryFormCanvas/g) || []).length, 1);
-    for (const token of ['fields={layoutFields}', 'sections={layoutSections}', 'values={layoutValues}', 'editableValues={isEditing}', 'readOnlyLayoutFieldIds.has(field.id)', 'updateFieldValue(fieldId, value)', 'ticketsApi.update(', 'serverCapabilities.canReopen', '<TicketChatDrawer']) assert.ok(modal.includes(token), token);
+    for (const token of ['fields={readPresentation?.fields || layoutFields}', 'sections={readPresentation?.sections || layoutSections}', 'values={readPresentation?.values || layoutValues}', 'editableValues={isEditing}', 'readOnlyLayoutFieldIds.has(field.id)', 'updateFieldValue(fieldId, value)', 'ticketsApi.update(', 'serverCapabilities.canReopen', '<TicketChatDrawer']) assert.ok(modal.includes(token), token);
     assert.doesNotMatch(modal, /ticketsApi\.history\(|historyState|ticketHistoryEventLabels/);
-    assert.match(modal, /renderField=\{isEditing \? undefined/); assert.match(modal, /value=\{layoutValues\[field.id\]\}/);
+    assert.match(modal, /renderField=\{isEditing \? undefined/); assert.match(modal, /value=\{readPresentation\.values\[field.id\]\}/);
 });
 test('canonical canvas still owns hidden fields, order and widths', async () => {
     const canvas = await source('features/inquiries/layout/InquiryFormCanvas.jsx');

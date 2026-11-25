@@ -21,6 +21,14 @@ function assertAlive(child) {
     if (!child || !Number.isSafeInteger(child.pid) || child.pid <= 0 || child.exitCode !== null ||
         child.signalCode !== null || child.killed) throw failure('OWNED_MONGO_CHILD_NOT_ALIVE');
 }
+async function replicaStatus(admin) {
+    try { return await admin.command({ hello: 1 }, { maxTimeMS: 2000 }); }
+    catch (error) {
+        if (error.code !== 59) throw error;
+        const legacy = await admin.command({ isMaster: 1 }, { maxTimeMS: 2000 });
+        return { ...legacy, isWritablePrimary: legacy.ismaster === true };
+    }
+}
 async function verifyOwnedMongo(client, child, expected, { primary = false } = {}) {
     assertAlive(child);
     const admin = client.db('admin');
@@ -42,7 +50,7 @@ async function verifyOwnedMongo(client, child, expected, { primary = false } = {
         throw failure('OWNED_MONGO_LIVE_IDENTITY_MISMATCH');
     }
     if (primary) {
-        const hello = await admin.command({ hello: 1 }, { maxTimeMS: 2000 });
+        const hello = await replicaStatus(admin);
         const host = `127.0.0.1:${expected.port}`;
         if (!hello.isWritablePrimary || hello.setName !== expected.replicaSet || hello.me !== host ||
             !Array.isArray(hello.hosts) || hello.hosts.length !== 1 || hello.hosts[0] !== host) {
@@ -63,7 +71,7 @@ async function waitForPrimary(client, child, expected, { attempts = 100, sleep =
     for (let attempt = 0; attempt < attempts; attempt++) {
         assertAlive(child);
         if (stopped()) throw failure('OWNED_MONGO_START_CANCELLED');
-        const hello = await client.db('admin').command({ hello: 1 }, { maxTimeMS: 2000 });
+        const hello = await replicaStatus(client.db('admin'));
         if (hello.isWritablePrimary) return verifyOwnedMongo(client, child, expected, { primary: true });
         if (attempt + 1 < attempts) await sleep(200);
     }

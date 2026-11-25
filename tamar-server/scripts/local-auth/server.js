@@ -73,12 +73,13 @@ const createLocalIdentityProvider = async ({ source = process.env } = {}) => {
     const attempts = [];
     const allowCors = (request) => request.headers.origin === config.clientOrigin;
 
-    const issueAccessToken = async (personalNumber, sessionCreatedAt) => {
+    const issueAccessToken = async (personalNumber, sessionCreatedAt, sessionId) => {
         const nowSeconds = Math.floor(Date.now() / 1000);
         const token = await new SignJWT({
             [config.personalNumberClaim]: personalNumber,
             [config.displayNameClaim]: 'Tamar local development user',
-            auth_time: sessionCreatedAt ? Math.floor(new Date(sessionCreatedAt).getTime() / 1000) : nowSeconds
+            auth_time: sessionCreatedAt ? Math.floor(new Date(sessionCreatedAt).getTime() / 1000) : nowSeconds,
+            ...(sessionId ? { sid: sessionId } : {})
         })
             .setProtectedHeader({ alg: 'RS256', kid: keyId, typ: 'JWT' })
             .setIssuer(config.issuer)
@@ -183,7 +184,8 @@ const createLocalIdentityProvider = async ({ source = process.env } = {}) => {
                     );
                 }
                 const sessionToken = sessions.create(personalNumber);
-                const token = await issueAccessToken(personalNumber);
+                const session = sessions.get(sessionToken);
+                const token = await issueAccessToken(personalNumber, session.createdAt, session.hash);
                 return json(
                     response,
                     200,
@@ -211,7 +213,7 @@ const createLocalIdentityProvider = async ({ source = process.env } = {}) => {
                         corsHeaders
                     );
                 }
-                const token = await issueAccessToken(session.personalNumber, session.createdAt);
+                const token = await issueAccessToken(session.personalNumber, session.createdAt, session.hash);
                 // Signing is asynchronous: deletion may commit while it runs.
                 if (await sessionRevocation.isRevoked(session)) {
                     return json(response, 401, { error: 'LOCAL_SESSION_INVALID' }, corsHeaders);

@@ -46,12 +46,20 @@ const safeSearch = (value) => {
 const parseTransferId = (request, _response, next) => {
     try { request.transferId = requireObjectId(request.params.id, 'id'); next(); } catch (error) { next(error); }
 };
+const parseTransferTargetRoom = (request, _response, next) => {
+    try {
+        assertExactKeys(request.query, [], 'query');
+        request.destinationRoomId = requireObjectId(request.params.destinationRoomId, 'destinationRoomId');
+        next();
+    } catch (error) { next(error); }
+};
 const parseInitiateTransfer = (request, _response, next) => {
     try {
-        assertExactKeys(request.body, ['destinationRoomId', 'reason']);
+        assertExactKeys(request.body, ['destinationRoomId', 'reason', 'fieldValues']);
         request.transferInput = {
             destinationRoomId: requireObjectId(request.body.destinationRoomId, 'destinationRoomId'),
-            reason: strictReason(request.body.reason, 'reason', 'INVALID_TRANSFER_REASON')
+            reason: strictReason(request.body.reason, 'reason', 'INVALID_TRANSFER_REASON'),
+            fieldValues: require('../../domain/fieldValues.js').sanitizeFieldValues(request.body.fieldValues)
         };
         next();
     } catch (error) { next(error); }
@@ -131,6 +139,7 @@ const parseTransferTargetsQuery = (request, _response, next) => {
 };
 
 module.exports = {
+    parseTransferTargetRoom,
     parseAcceptTransfer,
     parseCancelTransfer,
     parseInitiateTransfer,

@@ -33,8 +33,8 @@ const SystemControlTab = ({ data }) => {
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] p-3">
                     <p className="text-[12px] font-bold text-[var(--color-text-secondary)]">תמונת מצב לקריאה בלבד — הממצאים משקפים את הנתונים בהיקף הנבחר.</p>
                     <div className="flex flex-wrap gap-2">
-                        <select value={severity} onChange={(event) => setSeverity(event.target.value)} className="inquiry-input-surface h-9 rounded-lg px-3 text-[12px] font-bold"><option value="all">כל החומרות</option><option value="critical">קריטי</option><option value="warning">אזהרה</option><option value="info">מידע</option><option value="success">תקין</option></select>
-                        <select value={category} onChange={(event) => setCategory(event.target.value)} className="inquiry-input-surface h-9 rounded-lg px-3 text-[12px] font-bold">{categories.map((item) => <option key={item} value={item}>{item === 'all' ? 'כל הקטגוריות' : item}</option>)}</select>
+                        <select aria-label="סינון לפי חומרה" value={severity} onChange={(event) => setSeverity(event.target.value)} className="inquiry-input-surface h-9 rounded-lg px-3 text-[12px] font-bold"><option value="all">כל החומרות</option><option value="critical">קריטי</option><option value="warning">אזהרה</option><option value="info">מידע</option><option value="success">תקין</option></select>
+                        <select aria-label="סינון לפי קטגוריה" value={category} onChange={(event) => setCategory(event.target.value)} className="inquiry-input-surface h-9 rounded-lg px-3 text-[12px] font-bold">{categories.map((item) => <option key={item} value={item}>{item === 'all' ? 'כל הקטגוריות' : item}</option>)}</select>
                     </div>
                 </div>
                 <div className="min-h-0 flex-1 p-3">

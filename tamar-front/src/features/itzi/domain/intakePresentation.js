@@ -25,7 +25,7 @@ export const intakeReviewFields = (definitions = []) => [
 export const sourceFieldValues = (intake = {}) => {
     const source = intake.rawPayload || {};
     const values = {
-        customerId: source.requester?.claimedPersonalNumber || '',
+        customerId: source.requester?.claimedPersonalNumber?.trim() || '',
         customerName: source.requester?.displayName || '',
         phone: source.requester?.phone || ''
     };
@@ -77,30 +77,11 @@ export const intakeDraftError = (draft, fields) => {
     return firstTypedFieldError(applicable, values);
 };
 
-export const intakeRowFields = (tableFields = [], fields = []) => {
-    const allowed = tableFields.filter(id => !['closingDate', 'treatment', 'handler'].includes(id));
-    const definitions = new Map(fields.map(field => [field.id, field]));
-    // Decide fallback before adapting date/status semantics. Injecting a visible
-    // date definition here would suppress InquiryListRow's normal three columns.
-    const hasConfiguredColumns = allowed.some(id => {
-        const field = definitions.get(id);
-        return field && !isRetiredSystemField(field) && field.active !== false
-            && field.visible !== false && field.showInRow !== false;
-    });
+export const intakeRowFields = (tableFields, fields = []) => {
+    const source = Array.isArray(tableFields) ? tableFields : ['priority', 'phone', 'openDate'];
+    const allowed = source.filter(id => !['closingDate', 'treatment', 'handler', 'closedBy', 'closureSummary', 'createdBy'].includes(id));
     const adaptedFields = fields.map(field => field.id === 'openDate'
         ? { ...field, name: 'זמן קבלה', type: 'text' }
         : field.id === 'status' ? { ...field, name: 'מצב בקשה', type: 'text' } : field);
-    if (hasConfiguredColumns) return { tableFields: allowed, fields: adaptedFields };
-
-    // Match the existing shared row fallback, with receipt time as Intake's date.
-    const fallback = [
-        { id: 'priority', name: 'דחיפות' },
-        { id: 'phone', name: 'טלפון' },
-        { id: 'openDate', name: 'זמן קבלה', type: 'text' }
-    ];
-    const fallbackIds = fallback.map(field => field.id);
-    return { tableFields: fallbackIds, fields: [
-        ...adaptedFields.filter(field => !fallbackIds.includes(field.id)),
-        ...fallback.map(field => ({ ...field, active: true, visible: true, showInRow: true }))
-    ] };
+    return { tableFields: allowed, fields: adaptedFields };
 };

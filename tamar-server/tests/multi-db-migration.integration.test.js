@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const mongoose = require('mongoose');
+const { readReplicaStatus } = require('../src/infrastructure/database/readReplicaStatus.js');
 const { spawnSync } = require('node:child_process');
 const { MongoClient, ObjectId } = require('mongoose').mongo;
 const topology = require('../src/infrastructure/database/topology.js');
@@ -68,7 +69,7 @@ before(async () => {
     assert.match(manifest.replicaSet, /^migration_[a-zA-Z0-9_]+$/);
     assert.equal(new URL(manifest.uri).port, String(manifest.port)); assert.notEqual(manifest.port, 27017);
     client = new MongoClient(manifest.uri, { serverSelectionTimeoutMS: 8000, maxPoolSize: 4 }); await client.connect();
-    assert.equal((await client.db('admin').command({ hello: 1 })).setName, manifest.replicaSet);
+    assert.equal((await readReplicaStatus(client.db('admin'))).setName, manifest.replicaSet);
     sourceName = `migration_legacy_${manifest.runId.replace(/[^A-Za-z0-9]/g, '').toLowerCase()}`;
     const existing = (await client.db('admin').admin().listDatabases()).databases.map(row => row.name).filter(name => !['admin', 'local', 'config'].includes(name));
     assert.deepEqual(existing, [], 'A fresh isolated replica is required; this suite never resets existing data');
@@ -118,7 +119,7 @@ isolated('real dry-run preserves source and creates no target databases', async 
     results.push({ stage: 'dry-run', status: plan.status, cliDefaultPhaseExitCode: cli.status, sourceFingerprint: plan.sourceFingerprint, targetFingerprint: plan.targetFingerprint, sourceCollectionCounts: plan.sourceCollections.map(row => ({ name: row.name, count: row.count })) });
 });
 
-isolated('prepare provisions exact 4/8/16 collections and refuses another run ownership', async () => {
+isolated('prepare provisions the planned collections and refuses another run ownership', async () => {
     let releasePreparation; let preparationEntered;
     const blocked = new Promise(resolve => { preparationEntered = resolve; });
     const resume = new Promise(resolve => { releasePreparation = resolve; });

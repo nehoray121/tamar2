@@ -21,6 +21,13 @@ const cases = [
     ['literal metacharacters', '.*', '.*'],
     ['Unicode numeric input', ' ９９００００００１ ', '990000001'],
     ['uppercase prefix', 'S001234', 's001234'],
+    ['single letter', 'A', 'A'],
+    ['single digit', '1', '1'],
+    ['mixed case anywhere', 'A1b2', 'a1b2'],
+    ['mixed letter groups', 'AB12CD34', 'ab12cd34'],
+    ['ten characters', 'A1b2C3d4E5', 'a1b2c3d4e5'],
+    ['long general name', 'A long general display name', 'A long general display name'],
+    ['email', 'Person.Name@Example.invalid', 'Person.Name@Example.invalid'],
     ['Hebrew leading key', 'ד001234', 's001234']
 ];
 for (const [label, search, canonicalSearch] of cases) {
@@ -44,10 +51,14 @@ for (const [label, search, canonicalSearch] of cases) {
         assert.deepEqual(findQuery._id, { $in: visible });
         assert.equal(findQuery.isActive, true);
         assert.deepEqual(countQuery, findQuery);
-        const canonicalClause = findQuery.$or.find((clause) => Object.hasOwn(clause, 'personalNumber'));
-        assert.deepEqual(canonicalClause, { personalNumber: canonicalSearch });
-        assert.equal(typeof canonicalClause.personalNumber, 'string');
-        assert.equal(findQuery.$or.length, 3);
+        assert.ok(findQuery.$or.some(clause => clause.personalNumber === search));
+        const canonicalClause = findQuery.$or.find((clause) => clause.personalNumber instanceof RegExp);
+        assert.ok(canonicalClause.personalNumber instanceof RegExp);
+        assert.equal(canonicalClause.personalNumber.test(canonicalSearch), true);
+        assert.equal(canonicalClause.personalNumber.test(canonicalSearch.toUpperCase()), true);
+        assert.equal(canonicalClause.personalNumber.test(canonicalSearch + 'extra'), false);
+        if (canonicalSearch === '.*') assert.equal(canonicalClause.personalNumber.test('unrelated'), false);
+        assert.equal(findQuery.$or.length, 4);
         assert.equal(findQuery.$or[0].displayName.test(search), true);
         if (search === '.*') assert.equal(findQuery.$or[0].displayName.test('unrelated'), false);
     });
@@ -71,7 +82,7 @@ test('search does not invoke identity validation or legacy protection', async (t
 
 test('server search corrections match the frontend mixed search without altering names', async () => {
     const frontend = await import('../../tamar-front/src/utils/personalNumberSearch.js');
-    for (const value of ['ד001234', 'S001234', 's001234', '001234', 'ד', 'שלום', 'Sam', 'Test@Example.invalid', 'S!123']) {
+    for (const value of ['A', '1', 'A1b2', 'AB12CD34', 'A1b2C3d4E5', 'ד001234', 'S001234', 's001234', '001234', 'ד', 'שלום', 'Sam', 'Test@Example.invalid', 'S!123']) {
         assert.equal(normalizePersonalNumberSearch(value), frontend.normalizePersonalNumberSearch(value, { mixed: true }));
     }
     assert.equal(normalizePersonalNumberSearch('Q001234'), 'q001234');

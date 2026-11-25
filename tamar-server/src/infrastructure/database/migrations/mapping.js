@@ -106,7 +106,7 @@ function createMapper({ source, environmentDatabaseName, usersDatabase = 'tamar_
         if (Object.hasOwn(row, 'recordKind') || Object.hasOwn(row, 'storageEnvironmentId')) throw fail('MIGRATION_UNSUPPORTED_SCHEMA', collection, row._id);
         switch (collection) {
         case 'users': {
-            if (typeof row.personalNumber !== 'string' || !row.personalNumber.length || row.personalNumber.length > 128 || /[\u0000-\u001F\u007F]/u.test(row.personalNumber)) {
+            if (!require('../../../shared/auth/userIdentifier.js').isUserIdentifier(row.personalNumber)) {
                 throw fail('MIGRATION_VERIFIED_IDENTITY_BACKFILL_REQUIRED', collection, row._id);
             }
             const user = { ...row };

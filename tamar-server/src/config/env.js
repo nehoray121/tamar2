@@ -1,7 +1,6 @@
-const dotenv = require('dotenv');
-
 const ALLOWED_NODE_ENVIRONMENTS = new Set(['development', 'test', 'production']);
 const ALLOWED_LOG_LEVELS = new Set(['error', 'warn', 'info', 'debug']);
+const LIVE_DASHBOARD_MODES = Object.freeze(['OPEN_ONLY', 'PENDING_APPROVALS']);
 const SAFE_ASYMMETRIC_ALGORITHMS = new Set(['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512', 'ES256', 'ES384', 'ES512']);
 const AUTH_RUNTIME_MODES = Object.freeze({
     ORGANIZATIONAL_SSO: 'organizational-sso',
@@ -32,9 +31,9 @@ const parseOrigins = (value) => {
         const trimmed = origin.trim();
         if (trimmed === '*') throw new Error('CLIENT_ORIGINS must not contain a wildcard');
         let parsed;
-        try { parsed = new URL(trimmed); } catch { throw new Error(`CLIENT_ORIGINS contains an invalid origin: ${trimmed}`); }
+        try { parsed = new URL(trimmed); } catch { throw new Error('CLIENT_ORIGINS contains an invalid origin'); }
         if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
-            throw new Error(`CLIENT_ORIGINS contains an invalid origin: ${trimmed}`);
+            throw new Error('CLIENT_ORIGINS contains an invalid origin');
         }
         return parsed.origin;
     });
@@ -132,29 +131,56 @@ const parseRuntimeMode = (source, nodeEnv) => {
 };
 
 const loadEnvironment = ({ source = process.env, loadDotenv = true } = {}) => {
-    if (loadDotenv) dotenv.config({ quiet: true });
+    if (loadDotenv) require('./loadActiveEnv.js');
     const nodeEnv = validateNodeEnvironment(requireValue(source, 'NODE_ENV'));
     const authMode = requireValue(source, 'AUTH_MODE');
-    if (authMode !== 'access_token') throw new Error('AUTH_MODE must be access_token');
-    const runtimeMode = parseRuntimeMode(source, nodeEnv);
+    if (nodeEnv === 'production' && authMode === 'personal_number') {
+        throw new Error('AUTH_MODE=personal_number is not permitted when NODE_ENV=production');
+    }
+    if (authMode === 'personal_number' && optionalValue(source, 'TAMAR_AUTH_MODE')) {
+        throw new Error('Remove obsolete TAMAR_AUTH_MODE from tamar-server/.env when AUTH_MODE=personal_number; LOCAL/PROD is selected only in tamar-front/.env');
+    }
+    const runtimeMode = authMode === 'personal_number' ? AUTH_RUNTIME_MODES.ORGANIZATIONAL_SSO : parseRuntimeMode(source, nodeEnv);
+    if (!['personal_number', 'sharepoint', 'access_token'].includes(authMode)) throw new Error('AUTH_MODE must be personal_number, sharepoint or access_token');
+    if (runtimeMode === AUTH_RUNTIME_MODES.LOCAL_PERSONAL_NUMBER && authMode !== 'access_token') {
+        throw new Error('local-personal-number development runtime requires AUTH_MODE=access_token');
+    }
+    const liveDashboardMode = optionalValue(source, 'LIVE_DASHBOARD_MODE', 'OPEN_ONLY');
+    if (!LIVE_DASHBOARD_MODES.includes(liveDashboardMode)) {
+        throw new Error('LIVE_DASHBOARD_MODE must be OPEN_ONLY or PENDING_APPROVALS');
+    }
     const clientOrigins = parseOrigins(requireValue(source, 'CLIENT_ORIGINS'));
     if (nodeEnv === 'production' && clientOrigins.some(origin => {
         const url = new URL(origin);
         return url.protocol !== 'https:' || isLoopbackHostname(url.hostname);
     })) throw new Error('CLIENT_ORIGINS must use non-loopback HTTPS origins in production');
-    const emailClaim = optionalValue(source, 'SSO_EMAIL_CLAIM', 'email');
-    const issuer = parseUrl(requireValue(source, 'SSO_ISSUER'), 'SSO_ISSUER', nodeEnv);
-    const jwksUri = parseUrl(requireValue(source, 'SSO_JWKS_URI'), 'SSO_JWKS_URI', nodeEnv);
-    const providerKey = parseProviderKey(requireValue(source, 'SSO_PROVIDER_KEY'));
-    if (nodeEnv === 'production' && providerKey === 'local-development') {
-        throw new Error('SSO_PROVIDER_KEY must not select the local development provider in production');
+    let tokenConfiguration = {};
+    if (authMode === 'access_token') {
+        const emailClaim = optionalValue(source, 'SSO_EMAIL_CLAIM', 'email');
+        const issuer = parseUrl(requireValue(source, 'SSO_ISSUER'), 'SSO_ISSUER', nodeEnv);
+        const jwksUri = parseUrl(requireValue(source, 'SSO_JWKS_URI'), 'SSO_JWKS_URI', nodeEnv);
+        const providerKey = parseProviderKey(requireValue(source, 'SSO_PROVIDER_KEY'));
+        if (nodeEnv === 'production' && providerKey === 'local-development') {
+            throw new Error('SSO_PROVIDER_KEY must not select the local development provider in production');
+        }
+        if (runtimeMode === AUTH_RUNTIME_MODES.LOCAL_PERSONAL_NUMBER) {
+            assertLocalAuthUrl(issuer, 'SSO_ISSUER');
+            assertLocalAuthUrl(jwksUri, 'SSO_JWKS_URI');
+        }
+        tokenConfiguration = {
+            issuer, audience: requireValue(source, 'SSO_AUDIENCE'), jwksUri, providerKey,
+            ...parseTokenContract(source),
+            allowedAlgorithms: parseAlgorithms(requireValue(source, 'SSO_ALLOWED_ALGORITHMS')),
+            subjectClaim: parseClaimName(optionalValue(source, 'SSO_SUBJECT_CLAIM', 'sub'), 'SSO_SUBJECT_CLAIM'),
+            personalNumberClaim: parseClaimName(requireValue(source, 'SSO_PERSONAL_NUMBER_CLAIM'), 'SSO_PERSONAL_NUMBER_CLAIM'),
+            displayNameClaim: parseClaimName(optionalValue(source, 'SSO_DISPLAY_NAME_CLAIM', 'name'), 'SSO_DISPLAY_NAME_CLAIM'),
+            emailClaim: emailClaim ? parseClaimName(emailClaim, 'SSO_EMAIL_CLAIM') : null
+        };
     }
-    if (runtimeMode === AUTH_RUNTIME_MODES.LOCAL_PERSONAL_NUMBER) {
-        assertLocalAuthUrl(issuer, 'SSO_ISSUER');
-        assertLocalAuthUrl(jwksUri, 'SSO_JWKS_URI');
-    }
+    const personalNumberPattern = parsePattern(optionalValue(source, authMode === 'personal_number' ? 'PERSONAL_NUMBER_PATTERN' : 'SSO_PERSONAL_NUMBER_PATTERN', '^[A-Za-z0-9]{1,10}$'));
     return Object.freeze({
         nodeEnv,
+        liveDashboardMode,
         port: parsePort(requireValue(source, 'PORT')),
         clientOrigins: Object.freeze(clientOrigins),
         mongodbUri: validateMongoUri(requireValue(source, 'MONGODB_URI')),
@@ -163,26 +189,19 @@ const loadEnvironment = ({ source = process.env, loadDotenv = true } = {}) => {
         jsonBodyLimit: '256kb',
         shutdownTimeoutMs: 10000,
         itzi: require('../modules/itzi/config.js').readItziConfig(source, nodeEnv),
-        customerEmail: require('../modules/customerNotifications/config.js').readCustomerEmailConfig(source, nodeEnv),
+        userProfileEmailDomain: source.TAMAR_EMAIL_DOMAIN
+            ? require('../modules/customerNotifications/emailAddress.js').validateEmailDomain(optionalValue(source, 'TAMAR_EMAIL_DOMAIN'))
+            : undefined,
         auth: Object.freeze({
             mode: authMode,
             runtimeMode,
-            issuer,
-            audience: requireValue(source, 'SSO_AUDIENCE'),
-            jwksUri,
-            providerKey,
-            ...parseTokenContract(source),
-            allowedAlgorithms: parseAlgorithms(requireValue(source, 'SSO_ALLOWED_ALGORITHMS')),
-            subjectClaim: parseClaimName(optionalValue(source, 'SSO_SUBJECT_CLAIM', 'sub'), 'SSO_SUBJECT_CLAIM'),
-            personalNumberClaim: parseClaimName(requireValue(source, 'SSO_PERSONAL_NUMBER_CLAIM'), 'SSO_PERSONAL_NUMBER_CLAIM'),
-            displayNameClaim: parseClaimName(optionalValue(source, 'SSO_DISPLAY_NAME_CLAIM', 'name'), 'SSO_DISPLAY_NAME_CLAIM'),
-            emailClaim: emailClaim ? parseClaimName(emailClaim, 'SSO_EMAIL_CLAIM') : null,
+            ...(authMode === 'personal_number' ? { providerKey: 'personal-number', identityAssurance: 'client-asserted' } : tokenConfiguration),
             clockToleranceSeconds: parseInteger(optionalValue(source, 'AUTH_CLOCK_TOLERANCE_SECONDS', '30'), 'AUTH_CLOCK_TOLERANCE_SECONDS', 0, 300),
             tokenMaxLength: parseInteger(optionalValue(source, 'AUTH_TOKEN_MAX_LENGTH', '16384'), 'AUTH_TOKEN_MAX_LENGTH', 512, 65536),
-            personalNumberPattern: parsePattern(optionalValue(source, 'SSO_PERSONAL_NUMBER_PATTERN', '^[\p{L}\p{N}._/-]{1,128}$')),
+            personalNumberPattern,
             identitySigningKey: parseHmacKey(requireValue(source, 'IDENTITY_SIGNING_KEY'))
         })
     });
 };
 
-module.exports = { AUTH_RUNTIME_MODES, DATABASE_BY_ENVIRONMENT, isLoopbackHostname, loadEnvironment, parseOrigins };
+module.exports = { AUTH_RUNTIME_MODES, DATABASE_BY_ENVIRONMENT, LIVE_DASHBOARD_MODES, isLoopbackHostname, loadEnvironment, parseOrigins };

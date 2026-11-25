@@ -2,7 +2,7 @@
 // These are display values, never writable system fields or permissions.
 export const ticketWorkflowLabels = Object.freeze({
     pending: 'מחכה לאישור',
-    processing: 'מחכה לטיפול בחדר',
+    processing: 'מחכה לטיפול בחדר הנוכחי',
     done: 'הפנייה נסגרה',
     reopened: 'הפנייה נפתחה מחדש',
     cancelled: 'ההעברה בוטלה'

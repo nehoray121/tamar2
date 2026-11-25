@@ -9,6 +9,10 @@ export const createSettingsApi = (request = authenticatedHttpClient) => ({
     getRoomSettings(roomId, options = {}) {
         return request(`/api/settings/rooms/${encode(roomId)}`, { signal: options.signal });
     },
+    getTicketCreationSettings(roomId, destinationRoomId, options = {}) {
+        return request(`/api/tickets/creation-targets/${encode(destinationRoomId)}/settings?roomId=${encode(roomId)}`,
+            { signal: options.signal, notifyOnError: false });
+    },
     saveRoomSettings(roomId, value, version, options = {}) {
         return request(`/api/settings/rooms/${encode(roomId)}`, {
             method: 'PUT',

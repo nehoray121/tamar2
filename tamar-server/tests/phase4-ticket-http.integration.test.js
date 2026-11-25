@@ -212,7 +212,7 @@ test('R11 real HTTP validates typed values, persists arrays and preserves histor
     assert.equal(historical.response.status,200,JSON.stringify(historical.body));assert.deepEqual(historical.body.data.fieldValues['checks-test'],['B']);
 });
 
-test('PATCH first field values on an empty ticket commits data and bounded history atomically', async () => {
+test('PATCH partial field values preserves existing customer data and commits bounded history atomically', async () => {
     const fixture = await createFixture();
     const created = await requestJson('/api/tickets', { token: fixture.token, method: 'POST', body: createBody(fixture, { fieldValues: {} }) });
     assert.equal(created.response.status, 201);
@@ -221,12 +221,12 @@ test('PATCH first field values on an empty ticket commits data and bounded histo
     const updated = await requestJson(route, { token: fixture.token, method: 'PATCH', headers: { 'If-Match': '1' }, body: { fieldValues: values } });
     assert.equal(updated.response.status, 200, JSON.stringify(updated.body));
     const fresh = await requestJson(route, { token: fixture.token });
-    assert.deepEqual(fresh.body.data.fieldValues, values);
+    assert.deepEqual(fresh.body.data.fieldValues, { ...created.body.data.fieldValues, ...values });
     assert.equal(fresh.body.data.version, 2);
     const history = await requestJson(route + '/history', { token: fixture.token });
     assert.equal(history.response.status, 200);
     assert.equal(history.body.data.items.filter(item => item.eventType === 'TICKET_UPDATED').length, 1);
     const stale = await requestJson(route, { token: fixture.token, method: 'PATCH', headers: { 'If-Match': '1' }, body: { fieldValues: { channel: 'stale' } } });
     assert.equal(stale.response.status, 409);
-    assert.deepEqual((await requestJson(route, { token: fixture.token })).body.data.fieldValues, values);
+    assert.deepEqual((await requestJson(route, { token: fixture.token })).body.data.fieldValues, { ...created.body.data.fieldValues, ...values });
 });

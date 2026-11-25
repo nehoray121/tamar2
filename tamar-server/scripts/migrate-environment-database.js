@@ -1,4 +1,5 @@
 'use strict';
+const { readReplicaStatus } = require('../src/infrastructure/database/readReplicaStatus.js');
 const {MongoClient}=require('mongoose').mongo;
 const {migrateEnvironmentDatabase}=require('../src/infrastructure/database/migrations/environmentDatabase.js');
 async function main(){
@@ -9,7 +10,7 @@ async function main(){
  if(url.hostname!=='127.0.0.1'||url.searchParams.get('replicaSet')!==args['replica-set'])throw Error('Explicit local replica target required');
  const client=await MongoClient.connect(uri);
  try{
-  const hello=await client.db('admin').command({hello:1});
+  const hello=await readReplicaStatus(client.db('admin'));
   if(hello.setName!==args['replica-set']||!hello.isWritablePrimary)throw Error('Replica identity mismatch');
   const result=await migrateEnvironmentDatabase({client,environmentId:args.environment,expectedSource:args.source,backupDirectory:args.backup,maintenanceAcknowledged:args['maintenance-acknowledged']===true});
   console.log(JSON.stringify({source:result.source,destination:result.destination,backup:result.backupDirectory,reconciled:result.reconciled,sourceRetained:true}));

@@ -6,7 +6,6 @@ import {
     useState
 } from 'react';
 import { userManagementService } from '../services/userManagementService.js';
-import { normalizePersonalNumberSearch } from '../../../utils/personalNumberSearch.js';
 import { subscribeUserManagementRealtime } from '../../tickets/boards/realtime/boardSocket.js';
 import { useSessionStore } from '../../../store/session.store.js';
 
@@ -119,7 +118,7 @@ export const useUserManagement = ({ limit = PAGE_LIMIT, primaryRole = 'all', sta
         try {
             const [result, nextOptions] = await Promise.all([
                 userManagementService.list({
-                    search: normalizePersonalNumberSearch(search.trim(), { mixed: true }),
+                    search,
                     status: statusFilter,
                     primaryRole,
                     environmentId,
@@ -140,7 +139,7 @@ export const useUserManagement = ({ limit = PAGE_LIMIT, primaryRole = 'all', sta
 
             setUsers(result.items);
             setLoadedContext(contextKey);
-            setLoadedSearch(normalizePersonalNumberSearch(search.trim(), { mixed: true }));
+            setLoadedSearch(search);
             setPagination(
                 result.pagination || {
                     ...emptyPagination,
@@ -420,7 +419,7 @@ export const useUserManagement = ({ limit = PAGE_LIMIT, primaryRole = 'all', sta
 
     const search = async (input = query) => {
         requestSequence.current += 1;
-        const nextSearch = normalizePersonalNumberSearch((typeof input === 'string' ? input : query).trim(), { mixed: true });
+        const nextSearch = typeof input === 'string' ? input : query;
 
         setSearched(Boolean(nextSearch));
 

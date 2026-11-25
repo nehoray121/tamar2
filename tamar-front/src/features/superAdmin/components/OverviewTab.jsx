@@ -1,6 +1,6 @@
-﻿import React, { useState } from 'react';
+﻿import React, { useId, useState } from 'react';
 import Icon from '../../../components/common/Icon.jsx';
-import { Drawer, KpiStrip, MiniLineChart, StatusBadge, SuperAdminCard } from './SuperAdminPrimitives.jsx';
+import { AdminDate, Drawer, KpiStrip, MiniLineChart, StatusBadge, SuperAdminCard } from './SuperAdminPrimitives.jsx';
 
 const severityLabel = {
     critical: 'קריטי',
@@ -16,11 +16,12 @@ const TREND_PRESETS = [
     { value: 'custom', label: 'טווח מותאם' }
 ];
 
-const TrendRangeControls = ({ trendFilter, trendBounds, onTrendPresetChange, onTrendCustomRangeChange, onTrendApply, onTrendReset }) => {
+const TrendRangeControls = ({ trendFilter, trendMaxDate, onTrendPresetChange, onTrendCustomRangeChange, onTrendApply, onTrendReset }) => {
     const isCustom = trendFilter.preset === 'custom';
+    const errorId = useId();
 
     return (
-        <div className="flex max-w-full flex-col items-start gap-2">
+        <div className="flex min-w-0 max-w-full flex-col items-start gap-2">
             <div className="flex flex-wrap items-center gap-1 rounded-full border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-1">
                 {TREND_PRESETS.map((preset) => {
                     const isActive = trendFilter.preset === preset.value;
@@ -42,26 +43,29 @@ const TrendRangeControls = ({ trendFilter, trendBounds, onTrendPresetChange, onT
 
             {isCustom && (
                 <div className="flex max-w-full flex-wrap items-end gap-2 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]/80 px-3 py-2">
-                    <label className="flex flex-col gap-1 text-[10px] font-black text-[var(--color-text-muted)]">
+                    <label className="tamar-control-center-date-field flex min-w-0 flex-col gap-1 text-[10px] font-black text-[var(--color-text-muted)]">
                         <span>מתאריך</span>
                         <input
                             type="date"
+                            dir="ltr"
                             value={trendFilter.customRange.from}
-                            min={trendBounds?.minDate || undefined}
-                            max={trendBounds?.maxDate || undefined}
+                            max={trendMaxDate}
+                            aria-describedby={trendFilter.validation ? errorId : undefined}
                             onChange={(event) => onTrendCustomRangeChange('from', event.target.value)}
-                            className="h-9 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] px-3 text-[12px] font-bold text-[var(--color-text-primary)] outline-none transition focus:border-[var(--color-primary)]"
+                            className="tamar-control-center-date-input h-9 w-full min-w-0 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] px-2 text-[12px] font-bold text-[var(--color-text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
                         />
                     </label>
-                    <label className="flex flex-col gap-1 text-[10px] font-black text-[var(--color-text-muted)]">
+                    <label className="tamar-control-center-date-field flex min-w-0 flex-col gap-1 text-[10px] font-black text-[var(--color-text-muted)]">
                         <span>עד תאריך</span>
                         <input
                             type="date"
+                            dir="ltr"
                             value={trendFilter.customRange.to}
-                            min={trendFilter.customRange.from || trendBounds?.minDate || undefined}
-                            max={trendBounds?.maxDate || undefined}
+                            min={trendFilter.customRange.from <= trendMaxDate ? trendFilter.customRange.from || undefined : undefined}
+                            max={trendMaxDate}
+                            aria-describedby={trendFilter.validation ? errorId : undefined}
                             onChange={(event) => onTrendCustomRangeChange('to', event.target.value)}
-                            className="h-9 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] px-3 text-[12px] font-bold text-[var(--color-text-primary)] outline-none transition focus:border-[var(--color-primary)]"
+                            className="tamar-control-center-date-input h-9 w-full min-w-0 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] px-2 text-[12px] font-bold text-[var(--color-text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
                         />
                     </label>
                     <div className="flex items-center gap-2">
@@ -72,7 +76,7 @@ const TrendRangeControls = ({ trendFilter, trendBounds, onTrendPresetChange, onT
                             איפוס
                         </button>
                     </div>
-                    {trendFilter.validation && <p className="w-full text-[11px] font-bold text-[var(--color-danger)]">{trendFilter.validation}</p>}
+                    {trendFilter.validation && <p id={errorId} role="alert" className="w-full text-[11px] font-bold text-[var(--color-danger-text)]">{trendFilter.validation}</p>}
                 </div>
             )}
         </div>
@@ -83,13 +87,14 @@ const OverviewTab = ({
     data,
     onOpenAttention,
     trendFilter,
-    trendBounds,
+    trendMaxDate,
     onTrendPresetChange,
     onTrendCustomRangeChange,
     onTrendApply,
     onTrendReset
 }) => {
     const [drawerItem, setDrawerItem] = useState(null);
+    const range = data.overview.trendRange;
 
     return (
         <div className="tamar-control-center-overview flex h-full min-h-0 flex-col gap-2.5 overflow-hidden">
@@ -97,13 +102,16 @@ const OverviewTab = ({
             <div className="grid min-h-0 flex-1 gap-2.5 xl:grid-cols-[minmax(0,1fr)_300px]">
                 <MiniLineChart
                     title="מגמת פעילות לאורך זמן"
-                    subtitle={data.overview.trendSubtitle}
+                    subtitle={<>
+                        {data.overview.trendSubtitle}
+                        {range && <span className="mt-1 block">טווח מוצג: <bdi dir="ltr"><AdminDate value={range.dateFrom} />{' – '}<AdminDate value={range.dateTo} /></bdi></span>}
+                    </>}
                     data={data.overview.trend}
                     emptyText="אין נתוני פעילות בטווח התאריכים שנבחר."
                     headerControls={
                         <TrendRangeControls
                             trendFilter={trendFilter}
-                            trendBounds={trendBounds}
+                            trendMaxDate={trendMaxDate}
                             onTrendPresetChange={onTrendPresetChange}
                             onTrendCustomRangeChange={onTrendCustomRangeChange}
                             onTrendApply={onTrendApply}
@@ -120,11 +128,11 @@ const OverviewTab = ({
                         {data.overview.attention.slice(0, 3).map((item) => (
                             <button key={item.id} type="button" onClick={() => setDrawerItem(item)} className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-2.5 text-right transition hover:border-[var(--color-primary)]">
                                 <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[12px] font-black text-[var(--color-text-primary)]">{item.title}</span>
-                                    <Icon name="alertTriangle" className="h-4 w-4 text-[var(--color-danger-text)]" />
+                                    <bdi className="min-w-0 text-[12px] font-black text-[var(--color-text-primary)] [overflow-wrap:anywhere]">{item.title}</bdi>
+                                    <Icon name="alertTriangle" className="h-4 w-4 shrink-0 text-[var(--color-danger-text)]" />
                                 </div>
                                 <p className="mt-1 line-clamp-2 text-[11px] font-semibold leading-4 text-[var(--color-text-secondary)]">{item.explanation}</p>
-                                <div className="mt-1.5 text-[10px] font-bold text-[var(--color-text-muted)]">{item.entity}</div>
+                                <div className="mt-1.5 text-[10px] font-bold text-[var(--color-text-muted)] [overflow-wrap:anywhere]"><bdi>{item.entity}</bdi></div>
                             </button>
                         ))}
                     </div>

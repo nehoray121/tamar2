@@ -56,6 +56,8 @@ class EnvironmentEmailSettingsService {
             const { environment } = await this.authorize(userId, environmentId, true, session);
             const updatedAt = new Date();
             const emailSettings = {
+                ...(environment.emailSettings?.fromAddress !== undefined ? { fromAddress: environment.emailSettings.fromAddress } : {}),
+                ...(environment.emailSettings?.replyTo !== undefined ? { replyTo: environment.emailSettings.replyTo } : {}),
                 ...settings, version: expectedVersion + 1, updatedAt, updatedBy: userId
             };
             const updated = await this.environmentModel.findOneAndUpdate({

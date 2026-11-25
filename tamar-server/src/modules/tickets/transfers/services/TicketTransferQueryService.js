@@ -59,7 +59,7 @@ class TicketTransferQueryService {
             search: query.search ? new RegExp(escapedRegex(query.search), 'iu') : undefined,
             externalState: query.externalState
         });
-        const transfers = result.items;
+        const transfers = await this.historyRepository.withTransferActors(result.items);
         const summaries = await this.actorSummaries(transfers);
         return {
             items: transfers.map((transfer) => {
@@ -94,8 +94,9 @@ class TicketTransferQueryService {
             ])),
             this.actorSummaries([transfer])
         ]);
+        const [projected] = await this.historyRepository.withTransferActors([transfer]);
         return {
-            transfer: toTransferDto(transfer, {
+            transfer: toTransferDto(projected, {
                 ticket,
                 capabilities: this.transferCapabilities(access, ticket, transfer),
                 userSummaries: summaries
@@ -115,7 +116,7 @@ class TicketTransferQueryService {
         const result = await this.transferRepository.listForTicket(ticketId, query);
         const summaries = await this.actorSummaries(result.items);
         return {
-            items: result.items.map((transfer) => toTransferDto(transfer, { ticket, userSummaries: summaries })),
+            items: (await this.historyRepository.withTransferActors(result.items)).map((transfer) => toTransferDto(transfer, { ticket, userSummaries: summaries })),
             pagination: pagination(query.page, query.limit, result.totalItems),
             sort: { sortDirection: query.sortDirection },
             capabilities: this.capabilityService.forTicket(access, ticket,

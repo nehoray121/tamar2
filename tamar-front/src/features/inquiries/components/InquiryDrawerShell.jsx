@@ -5,8 +5,11 @@ const InquiryDrawerShell = ({
     open,
     onClose,
     title,
+    titleId,
+    panelProps,
     subtitle,
     icon,
+    iconClassName = 'h-5 w-5',
     headerMeta,
     children,
     footer,
@@ -39,6 +42,7 @@ const InquiryDrawerShell = ({
                 aria-hidden={!open}
             />
             <aside
+                {...panelProps}
                 className={`inquiry-overlay-panel absolute bottom-4 left-5 top-16 z-50 flex ${widthClass} flex-col overflow-hidden rounded-2xl transition-transform duration-300 ease-in-out ${open ? 'translate-x-0' : '-translate-x-[calc(100%+2rem)] pointer-events-none'}`}
                 dir="rtl"
                 aria-hidden={!open}
@@ -48,11 +52,11 @@ const InquiryDrawerShell = ({
                     <div className="flex min-w-0 items-center gap-2">
                         {icon && (
                             <span className="inquiry-icon-chip flex h-9 w-9 shrink-0 items-center justify-center rounded-xl shadow-sm">
-                                <Icon name={icon} className="h-5 w-5" />
+                                <Icon name={icon} className={iconClassName} />
                             </span>
                         )}
                         <div className="min-w-0">
-                            <h2 className="truncate text-base font-black inquiry-primary-text">{title}</h2>
+                            <h2 id={titleId} className="truncate text-base font-black inquiry-primary-text">{title}</h2>
                             {subtitle && <p className="text-[11px] font-bold inquiry-muted-text">{subtitle}</p>}
                         </div>
                     </div>

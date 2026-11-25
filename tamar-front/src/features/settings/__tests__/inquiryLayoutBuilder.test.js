@@ -190,17 +190,17 @@ test('hidden fields are omitted by the shared user-view canvas contract', async 
     assert.match(canvas, /includeHidden \|\| item\.visible !== false/u);
 });
 
-test('field ordering and section association are persisted through canonical sections', async () => {
+test('field ordering and section association are persisted through detail-only sections', async () => {
     const builder = await readFile(projectFile('features/settings/components/InquiryLayoutBuilder.jsx'), 'utf8');
     assert.match(builder, /moveField = \(source, targetSectionId, targetIndex\)/u);
     assert.match(builder, /fieldsInSection\.splice\(index, 0, moved\)/u);
-    assert.match(builder, /return \{ \.\.\.current, sections: inquiryDetailLayout\(\{ \.\.\.current, sections: next \}\)\.sections \}/u);
+    assert.match(builder, /return \{ \.\.\.current, inquiryDetailSections: next \}/u);
 });
 
 test('selected width button state is derived from canonical configuration', async () => {
     const builder = await readFile(projectFile('features/settings/components/InquiryLayoutBuilder.jsx'), 'utf8');
     assert.match(builder, /aria-pressed=\{width === option\}/u);
-    assert.match(builder, /applyInquiryFieldWidth\(\{ \.\.\.current, sections: inquiryDetailLayout\(current\)\.sections \}, fieldId/u);
+    assert.match(builder, /updateReference\(sectionId, fieldId, item => \(\{[\s\S]*?\.\.\.item, width:/u);
 });
 
 test('RTL uses one explicit direction without row-reverse double reversal', async () => {
@@ -224,7 +224,7 @@ test('mobile stacking does not rewrite the stored desktop width', () => {
 
 test('settings hook persists through the real repository with revision-aware queueing', async () => {
     const hook = await readFile(projectFile('features/settings/hooks/useRoomSettings.js'), 'utf8');
-    assert.match(hook, /settingsRepository\.save\(roomId, nextSettings, version\)/u);
+    assert.match(hook, /settingsRepository\.save\(roomId, nextSettings, version, \{\s*baseline: committedSettingsRef\.current/u);
     assert.match(hook, /queueRef\.current\?\.markRevision/u);
     assert.match(hook, /queueRef\.current\?\.enqueue\(snapshot, revision\)/u);
 });

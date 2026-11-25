@@ -49,7 +49,7 @@ function fixture(config) {
             findById: async () => structuredClone(ticket),
             close: async (_id, version, changes) => { if (ticket.version !== version) return null; ticket = { ...ticket, ...changes, version: version + 1 }; return structuredClone(ticket); }
         },
-        historyRepository: { append: async payload => { const event = { ...payload, _id: `event-${events.length + 1}` }; events.push(event); return event; } },
+        historyRepository: { withTicketActors: async tickets => tickets, append: async payload => { const event = { ...payload, _id: `event-${events.length + 1}` }; events.push(event); return event; } },
         customerNotifications: notifications, realtimePublisher: { publish() {} },
         assigneeSummaryService: { forTicket: async () => [] }, capabilityService: { forTicket: () => ({}) }
     });
@@ -58,12 +58,12 @@ function fixture(config) {
 
 test('synthetic create, close and replay through real services/worker produce exact v2 MIME over loopback SMTP', async t => {
     const capture = await createCapture(); t.after(() => capture.close());
-    const config = readCustomerEmailConfig({ NODE_ENV: 'test', CUSTOMER_EMAIL_MODE: 'capture', SMTP_HOST: '127.0.0.1',
+    const config = readCustomerEmailConfig({ NODE_ENV: 'test', TAMAR_EMAIL_DOMAIN: '@example.test', CUSTOMER_EMAIL_MODE: 'capture', SMTP_HOST: '127.0.0.1',
         SMTP_PORT: String(capture.port), SMTP_TLS_MODE: 'plain', SMTP_FROM: 'notifications@example.test' });
-    const worker = new Worker({ config }); t.after(() => worker.stop());
+    const worker = new Worker({ config, loadCustomerId: async job => job.ticketId === 'legacy-ticket' ? '000Legacy' : null }); t.after(() => worker.stop());
     const f = fixture(config);
     const body = { roomId: 'room', subject: 'Synthetic inquiry', description: 'PRIVATE_DESCRIPTION', priority: 'MEDIUM',
-        clientRequestId: 'synthetic-design-check', fieldValues: { customerName: 'לקוח לדוגמה', customerEmail: 'customer@example.test', customerId: 'PRIVATE_ID', phone: '0501234567' } };
+        clientRequestId: 'synthetic-design-check', fieldValues: { customerName: 'לקוח לדוגמה', customerId: ' 00Ab123456 ', phone: '0501234567' } };
     const opened = await f.service.create('operator', body);
     await f.service.create('operator', body);
     assert.equal(f.records.size, 1);
@@ -80,7 +80,7 @@ test('synthetic create, close and replay through real services/worker produce ex
         assert.equal(job.state, 'ACCEPTED'); assert.equal(job.attemptCount, 1);
         const expected = renderCustomerEmail({ eventType: job.eventType, snapshot: job.snapshot, templateVersion: job.templateVersion });
         const message = capture.messages[index], decoded = decodeMessage(message.raw);
-        assert.equal(message.recipient, 'customer@example.test');
+        assert.equal(message.recipient, '00Ab123456@example.test');
         assert.ok(message.raw.replace(/\r\n[ \t]+/g, ' ').includes(`Message-ID: ${job.messageId}`));
         assert.equal(decoded.subject, expected.subject);
         assert.equal(normalizeLines(decoded.html), normalizeLines(expected.html));
@@ -96,6 +96,7 @@ test('synthetic create, close and replay through real services/worker produce ex
     f.records.set(legacy._id, legacy); await worker.process(f.Model, legacy);
     assert.equal(capture.messages.length, 3);
     const old = renderCustomerEmail({ eventType: legacy.eventType, snapshot: legacy.snapshot, templateVersion: 1 });
+    assert.equal(capture.messages[2].recipient, '000Legacy@example.test');
     const oldDecoded = decodeMessage(capture.messages[2].raw);
     assert.equal(normalizeLines(oldDecoded.html), normalizeLines(old.html));
     assert.equal(normalizeLines(oldDecoded.text), normalizeLines(old.text));

@@ -17,15 +17,19 @@ const toTicketDto = (ticket, capabilities, activeAssignees = [], now = new Date(
     description: ticket.description,
     priority: ticket.priority,
     fieldValues: ticket.fieldValues || {},
+    fieldValidationPolicy: ticket.fieldValidationPolicy || null,
     sla: toSlaDto(ticket, now),
     status: ticket.status,
-    creator: { id: id(ticket.createdBy) },
+    creator: ticket.creator || { id: id(ticket.createdBy), displayName: null },
+    reopenedBy: ticket.reopenedBy || null,
+    ...(ticket.latestTransfer ? { latestTransfer: ticket.latestTransfer } : {}),
     activeAssigneeIds: (ticket.activeAssigneeIds || []).map(id),
     activeAssignees,
     closure: ticket.status === 'CLOSED'
         ? {
             closedBy: id(ticket.closedBy),
             ...(ticket.closedByExternal ? { source: 'ITZI', actor: publicExternalActor(ticket.closedByExternal) } : {}),
+            ...(ticket.closureActor ? { actor: ticket.closureActor } : {}),
             closedAt: ticket.closedAt,
             summary: ticket.closureSummary
         }
@@ -87,6 +91,7 @@ const toHistoryDto = (entry) => ({
     actor: {
         ...actorSummary(entry.actorUserId),
         ...(entry.externalActor ? publicExternalActor(entry.externalActor) : {}),
+        displayName: entry.actorDisplayName || entry.actorUserId?.displayName || null,
         roleContext: entry.actorRoleContext
     },
     versionBefore: entry.versionBefore,

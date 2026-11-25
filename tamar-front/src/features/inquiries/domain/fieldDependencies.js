@@ -1,8 +1,10 @@
 // Preserve the current inquiry-form lookup, including the existing string-key
 // coercion for multiselect parents. Do not substitute union/intersection rules.
-export const availableFieldOptions = (field, values) => field.parentId
-    ? (values[field.parentId] ? (field.dependencyMap?.[values[field.parentId]] || []) : [])
-    : (field.options || []);
+export const availableFieldOptions = (field, values) => {
+    if (!field.parentId) return field.options || [];
+    const key = values[field.parentId];
+    return key && Object.hasOwn(field.dependencyMap || {}, key) ? field.dependencyMap[key] || [] : [];
+};
 
 // Pure answer reconciliation; callers own their draft, never settings mappings.
 export function prunePreviewValues(fields, values) {

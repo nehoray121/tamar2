@@ -4,7 +4,9 @@ const { connectTestDatabase } = require('../../tamar-server/tests/helpers/testDa
 const { application } = require('./fixture.cjs');
 process.once('message', async ({ crash, actor }) => {
     try {
+        process.send({ event: 'startup-phase', phase: 'database-connect', pid: process.pid });
         await connectTestDatabase();
+        process.send({ event: 'startup-phase', phase: 'application-start', pid: process.pid });
         const runtime = await application();
         if (crash) {
             const audit = runtime.services.itziService.audit.bind(runtime.services.itziService);
@@ -16,6 +18,7 @@ process.once('message', async ({ crash, actor }) => {
                 }
             };
         }
+        process.send({ event: 'startup-phase', phase: 'sign-test-token', pid: process.pid });
         const token = await require('../../tamar-server/tests/helpers/authFixture.js').signToken(actor);
         process.send({ event: 'ready', pid: process.pid, baseUrl: runtime.baseUrl, token });
     } catch (error) { process.send({ event: 'error', message: error.message }); process.exitCode = 1; }

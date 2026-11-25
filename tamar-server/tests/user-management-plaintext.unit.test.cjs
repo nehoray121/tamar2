@@ -66,7 +66,7 @@ test('management creation stores one canonical String and assigns membership in 
     assert.equal(result.personalNumber, draft.personalNumber);
     assert.deepEqual(getCreated(), {
         _id: 'canonical-id', personalNumber: draft.personalNumber,
-        displayName: draft.displayName, email: undefined, isActive: true
+        displayName: draft.displayName, isActive: true
     });
     assert.equal(draft.personalNumber, '001234567');
     assert.deepEqual(calls, ['authorize', 'bootstrap', 'transaction', 'lock', 'authorize', 'validate-scope', 'lookup', 'create', 'membership', 'read', 'end', 'publish']);
@@ -103,7 +103,7 @@ test('membership denial remains a permission error and publishes no successful c
 test('management invalid target values stay field-specific and never become authentication failures', async () => {
     const service = new UserManagementService({ personalNumberService: personalNumbers() });
     service.actorAccess = async () => ({});
-    const invalid = ['', 1234567, null, '001234', 'S001234', 'ד001234', ' 0012345', '0012345\n', '００１２３４５'];
+    const invalid = ['', '   ', 1234567, null, {}, ['identifier']];
     for (const value of invalid) {
         const draft = { ...input(), personalNumber: value };
         await assert.rejects(service.create('actor-id', draft), (error) => {
@@ -116,11 +116,8 @@ test('management invalid target values stay field-specific and never become auth
     }
 });
 
-test('unexpected identity-validator failures propagate instead of becoming a field error', async () => {
-    const problem = new Error('Synthetic validator failure');
-    const service = new UserManagementService({ personalNumberService: {
-        pattern: /^(?:\d{7}|\d{9})$/u, normalize() { throw problem; }
-    } });
-    service.actorAccess = async () => ({});
-    await assert.rejects(service.create('actor-id', input()), (error) => error === problem);
+test('creation preserves the target input independently of legacy claim formatters', async (t) => {
+    const { service } = fixture(t);
+    service.personalNumberService = { normalize() { assert.fail('Do not normalize an account identifier'); } };
+    assert.equal((await service.create('actor-id', input())).personalNumber, input().personalNumber);
 });

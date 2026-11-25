@@ -1,4 +1,5 @@
 'use strict';
+const { dismissTamarWelcome, selectTransferDestination } = require('../inquiry-ui/transfer-destination.cjs');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const { startAcceptanceBrowser, navigate, ok, expect, request, id } = require('./acceptance-browser-runtime.cjs');
 const output = process.env.TAMAR_ITZI_TEST_OUTPUT;
@@ -39,6 +40,7 @@ async function main() {
     const staff = { token: fixture.users.manager.token };
     ticket = ok(await request(runtime, '/api/tickets', { ...staff, method: 'POST', body: { roomId: id(fixture.rooms[0]), subject: 'בדיקת מקלדת פנייה ידנית', description: 'תוכן פנייה סינתטית ללא אינטגרציה', priority: 'LOW', fieldValues: { customerId: '00177123', customerName: 'לקוח מקלדת', phone: '0501234567', customerEmail: 'keyboard@example.invalid' } } }));
     ({ page } = await env.createPage());
+    await dismissTamarWelcome(page);
     await step('TK01 customer history manual ticket traps focus, Escape closes only Ticket, next Escape closes history with focus return', async () => {
         await navigate(page, 'new'); await page.getByRole('textbox', { name: 'מספר אישי של הלקוח', exact: true }).fill('00177123');
         const historyButton = page.getByRole('button', { name: /היסטוריית לקוח/u }); await historyButton.click();
@@ -91,9 +93,8 @@ async function main() {
         await expect(page.getByTestId('ticket-details-close')).toBeEnabled(); await expect(description).toHaveCount(0);
         expect(ok(await request(runtime, `/api/tickets/${ticket.id}`, staff)).description).toBe('תיאור נשמר לאחר בדיקת חסימת סגירה');
     });
-    await step('TK06 pending transfer cannot leave its Send tab; completion remains live and closes once', async () => {
-        await modal().getByRole('button', { name: 'שליחת פנייה', exact: true }).click();
-        await modal().getByRole('combobox', { name: 'חדר יעד *', exact: true }).selectOption(id(fixture.rooms[1]));
+    await step('TK06 pending transfer keeps its Send tab; success returns to inquiry details once', async () => {
+        await selectTransferDestination(modal(), id(fixture.rooms[1]));
         const reason = modal().getByPlaceholder('הסיבה להעברת הפנייה'); await reason.fill('העברה סינתטית לבדיקת מצב ממתין');
         // A real concurrent ticket update makes this already-prepared transfer stale.
         await holdPost(`/api/tickets/${ticket.id}/transfers`, () => modal().getByRole('button', { name: 'שליחת הפנייה', exact: true }).click(), async () => {
@@ -104,11 +105,14 @@ async function main() {
         await expect(page.getByTestId('ticket-details-close')).toBeEnabled(); await expect(reason).toHaveValue('העברה סינתטית לבדיקת מצב ממתין');
         const rejected = report.apiResponses.filter(item => item.path === `/api/tickets/${ticket.id}/transfers` && item.method === 'POST'); expect(rejected).toHaveLength(1); expect(rejected[0].status).toBe(409);
         await page.keyboard.press('Escape'); await expect(modal()).toHaveCount(0);
-        await openBoard('open'); await modal().getByRole('button', { name: 'שליחת פנייה', exact: true }).click();
-        await modal().getByRole('combobox', { name: 'חדר יעד *', exact: true }).selectOption(id(fixture.rooms[1])); await reason.fill('העברה סינתטית לבדיקת מצב ממתין');
+        await openBoard('open'); await selectTransferDestination(modal(), id(fixture.rooms[1])); await reason.fill('העברה סינתטית לבדיקת מצב ממתין');
         await holdPost(`/api/tickets/${ticket.id}/transfers`, () => modal().getByRole('button', { name: 'שליחת הפנייה', exact: true }).click(), async () => { await assertPendingModal(); await expect(reason).toHaveValue('העברה סינתטית לבדיקת מצב ממתין'); });
+        await expect(modal()).toBeVisible();
+        await expect(reason).toHaveCount(0);
+        expect(report.apiResponses.filter(item => item.path === `/api/tickets/${ticket.id}/transfers`
+            && item.method === 'POST').map(item => item.status)).toEqual([409, 201]);
+        await page.keyboard.press('Escape');
         await expect(modal()).toHaveCount(0);
-        expect(report.apiResponses.filter(item => item.path === `/api/tickets/${ticket.id}/transfers` && item.method === 'POST')).toHaveLength(2);
     });
     expect(report.pageErrors).toEqual([]);
 }

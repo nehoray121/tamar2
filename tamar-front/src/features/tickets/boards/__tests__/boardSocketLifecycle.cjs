@@ -20,9 +20,12 @@ function harness({ nativeMicrotasks = false, autoConnect = true } = {}) {
     receive(name, payload) { super.emit(name, payload); }
   }
   const scope = {
+    getApiBaseUrl: () => 'https://api.tamar.invalid',
     io: (_url, options) => { const s = new FakeSocket(options); sockets.push(s); return s; },
-    getAccessToken: () => tokenProvider(),
+    // Explicit legacy bearer fixture. Personal-number transport is covered separately.
+    getSocketAuthentication: async () => ({ accessToken: await tokenProvider() }),
     BOARD_TYPES: { OPEN: 'OPEN', CLOSED: 'CLOSED', EXTERNAL_SENT: 'EXTERNAL_SENT', EXTERNAL_RECEIVED: 'EXTERNAL_RECEIVED' },
+    LOCAL_TRANSFER_RESOLVED_EVENT: 'tamar:transfer-resolved',
     setTimeout: callback => { tasks.set(++taskId, callback); return taskId; },
     clearTimeout: id => tasks.delete(id),
     queueMicrotask: nativeMicrotasks ? queueMicrotask : callback => microtasks.push(callback),
@@ -35,7 +38,7 @@ function harness({ nativeMicrotasks = false, autoConnect = true } = {}) {
     module: { exports: {} }
   };
   const original = fs.readFileSync(path.join(root, 'src/features/tickets/boards/realtime/boardSocket.js'), 'utf8');
-  assert.equal((original.match(/^import /gm) || []).length, 3, 'Explicitly reviewed import boundary');
+  assert.equal((original.match(/^import /gm) || []).length, 5, 'Explicitly reviewed import boundary');
   const source = original.replace(/^import .*;\r?\n/gm, '').replaceAll('import.meta.env', '({})').replaceAll('export const ', 'const ');
   const names = [...original.matchAll(/export const (\w+)/g)].map(match => match[1]);
   vm.runInNewContext(source + `\nmodule.exports = {${names.join(',')}};`, scope, { filename: 'production-boardSocket.js' });
@@ -64,6 +67,41 @@ test('100 mount/unmount cycles leave no business listeners or pending invalidati
   }
   assert.equal(calls, 0); assert.equal(h.sockets.length, 100); assert.equal(h.tasks.size, 0);
   assert.ok(h.sockets.every(socket => socket.connectCalls === 1 && socket.disconnectCalls === 1));
+});
+
+test('room dashboard combines workflow and assignment changes in one scoped refresh', () => {
+  const h = harness(), changes = [];
+  const off = h.api.subscribeRoomDashboardRealtime({ roomId: 'a', onInvalidate: event => changes.push(event.eventType) });
+  const socket = h.sockets[0];
+  socket.receive('assignment:updated', { currentRoomId: 'b' });
+  h.flush(); assert.deepEqual(changes, []);
+  socket.receive('ticket:updated', { currentRoomId: 'a' });
+  socket.receive('assignment:updated', { currentRoomId: 'a' });
+  h.flush(); assert.deepEqual(changes, ['assignment:updated']);
+  socket.receive('transfer:accepted', { sourceRoomId: 'a', destinationRoomId: 'b' });
+  h.flush(); assert.deepEqual(changes, ['assignment:updated', 'transfer:accepted']);
+  socket.receive('ticket:closed', { currentRoomId: 'a' });
+  off(); h.flush(); assert.equal(changes.length, 2);
+});
+
+test('a local transfer response invalidates only affected workflow boards and stops after disposal', () => {
+  const h = harness(), changes = [];
+  const watch = (roomId, boardType) => h.api.subscribeBoardRealtime({
+    roomId, boardType, onInvalidate: () => changes.push(`${roomId}:${boardType}`)
+  });
+  watch('source', 'OPEN');
+  watch('destination', 'EXTERNAL_RECEIVED');
+  watch('destination', 'CLOSED');
+  watch('other', 'OPEN');
+  const payload = { eventType: 'transfer:cancelled', sourceRoomId: 'source', destinationRoomId: 'destination' };
+  h.dispatch('tamar:transfer-resolved', payload);
+  h.flush();
+  assert.deepEqual(changes.sort(), ['destination:EXTERNAL_RECEIVED', 'source:OPEN']);
+  h.api.closeBoardSocket();
+  assert.equal(h.domListeners.get('tamar:transfer-resolved').size, 0);
+  h.dispatch('tamar:transfer-resolved', payload);
+  h.flush();
+  assert.equal(changes.length, 2);
 });
 
 test('Intake invalidation is scoped and removes local listeners and queued events on logout', () => {
@@ -133,7 +171,7 @@ test('changing room subscriptions removes old room callbacks and preserves the n
   h.flush(); assert.deepEqual(b, ['ticket:created']); two();
 });
 
-test('logout closes listeners, next identity obtains its current token and expiry is deduplicated', async () => {
+test('explicit legacy bearer: logout closes listeners, next identity obtains its current token and expiry is deduplicated', async () => {
   const h = harness(); h.api.subscribeSystemRealtime({});
   const old = h.sockets[0];
   old.receive('auth:token-expired', { expiresAt: '2026-01-01T00:00:00Z' });
@@ -227,7 +265,7 @@ for (const connected of [true, false]) {
   });
 }
 
-test('auth token completion after close never delivers credentials to the discarded handshake', async () => {
+test('explicit legacy bearer: auth token completion after close never delivers credentials to the discarded handshake', async () => {
   const h = harness(); let resolveToken; let delivered = 0;
   h.tokenProvider(() => new Promise(resolve => { resolveToken = resolve; }));
   h.api.subscribeSystemRealtime({}); const old = h.sockets[0];
@@ -240,7 +278,7 @@ test('auth token completion after close never delivers credentials to the discar
   assert.equal(nextToken, 'identity-B'); off();
 });
 
-test('a pending old handshake cannot deliver an obsolete token after a newer refresh', async () => {
+test('explicit legacy bearer: a pending old handshake cannot deliver an obsolete token after a newer refresh', async () => {
   const h = harness(); let resolveOld; let deliveries = [];
   h.api.subscribeSystemRealtime({}); const active = h.sockets[0];
   h.tokenProvider(() => new Promise(resolve => { resolveOld = resolve; }));
@@ -321,7 +359,7 @@ test('failed initial connection with a pending handshake is invalidated by last 
   assert.equal(h.sockets[1].connectCalls, 1); h.api.closeBoardSocket();
 });
 
-test('overlapping reconnect token lookups only deliver the latest attempt', async () => {
+test('explicit legacy bearer: overlapping reconnect token lookups only deliver the latest attempt', async () => {
   const h = harness(); const deliveries = []; let resolveFirst;
   h.api.subscribeSystemRealtime({}); const active = h.sockets[0];
   h.tokenProvider(() => new Promise(resolve => { resolveFirst = resolve; }));
@@ -341,7 +379,7 @@ async function shellHarness() {
   let refreshCalls = 0, initializeCalls = 0, pendingInitialization = Promise.resolve();
   const state = {
     currentUser: { id: 'identity-A', provider: 'test', subject: 'subject-A' },
-    authStatus: 'authenticated', authRuntimeMode: 'organizational-sso',
+    authStatus: 'authenticated', authorizationStatus: 'AUTHORIZED', authRuntimeMode: 'organizational-sso',
     currentView: 'hierarchy', organizationHierarchy: { rooms: [] }, memberships: [], capabilities: {},
     initializeRuntimeContext: () => { initializeCalls++; return pendingInitialization; }
   };
@@ -350,7 +388,11 @@ async function shellHarness() {
   const mockReact = { ...React, useState: value => [value, () => {}], useMemo: fn => fn(), useEffect: fn => effects.push(fn), default: React };
   const mocks = {
     react: mockReact,
+    'react-router-dom': { useSearchParams: () => [new URLSearchParams(), () => {}] },
+    '../../features/auth/applicationAccess.js': await import('../../../auth/applicationAccess.js'),
     '../../store/session.store.js': { useSessionStore },
+    '../../features/tickets/boards/realtime/useServerConnection.js': { useServerConnection: () => ({ api: 'ready', realtime: true }) },
+    '../../features/learning/learning.store.js': { useLearningStore: selector => selector({ tour: null }), clearGuidance() {} },
     '../../features/auth/runtimeAuthentication.js': { loadLocalAuthenticationUi: async () => null },
     '../../features/tickets/boards/realtime/boardSocket.js': {
       ...h.api,
@@ -378,7 +420,8 @@ async function shellHarness() {
   vm.runInNewContext(output.outputFiles[0].text, {
     module, exports: module.exports,
     require: id => id === 'react' ? mockReact : (mocks[id]?.default || mocks[id] || (() => null)),
-    window: { addEventListener: (name, fn) => domListeners.set(name, fn), removeEventListener: (name, fn) => { if (domListeners.get(name) === fn) domListeners.delete(name); } }
+    document: { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} },
+    window: { setInterval() { return 1; }, clearInterval() {}, addEventListener: (name, fn) => domListeners.set(name, fn), removeEventListener: (name, fn) => { if (domListeners.get(name) === fn) domListeners.delete(name); } }
   });
   const takeEffects = () => effects.splice(0).map(fn => fn()).filter(fn => typeof fn === 'function');
   const render = () => {
@@ -416,7 +459,7 @@ test('AppShell scopes the entire session subtree to canonical identity and re-su
   second.unmount(); assert.equal(next.eventNames().length, 0);
 });
 
-test('AppShell removes the old auth expiry listener and suppresses pending refresh after unmount', async () => {
+test('explicit legacy bearer: AppShell removes the old auth expiry listener and suppresses pending refresh after unmount', async () => {
   const s = await shellHarness(); const first = s.render(); const resolve = s.deferInitialization();
   const pending = s.domListeners.get('tamar:socket-auth-expired')();
   first.unmount(); assert.equal(s.domListeners.size, 0);

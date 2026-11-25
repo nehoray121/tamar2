@@ -1,4 +1,6 @@
 import CheckboxGroup from './CheckboxGroup.jsx';
+import { Link } from 'react-router-dom';
+import { internalRouteTarget } from '../../../app/routing/tamarNavigation.js';
 import { availableFieldOptions } from '../domain/fieldDependencies.js';
 import { isDependencyUnavailable } from '../domain/dependentRequiredness.js';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -7,13 +9,9 @@ import RoomFieldSelect from './RoomFieldSelect.jsx';
 
 const fieldBase = 'inquiry-input-surface h-[34px] w-full rounded-lg px-3 text-[12px] font-semibold shadow-[0_2px_8px_rgba(37,99,235,0.04)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:border-blue-500';
 const LABEL_ROOM_FIELDS = 'שדות חדר';
-const LABEL_ENVIRONMENT = 'סביבה';
-const LABEL_SUB_ENVIRONMENT = 'תת-סביבה';
-const LABEL_ROOM = 'חדר';
 const LABEL_REQUIRED = 'שדות חובה';
 const LABEL_TREATMENT_MODE = 'אופן טיפול בפנייה';
 const PLACEHOLDER_ENTER_TREATMENT = 'הכנס/י אופן טיפול';
-const LABEL_SELECT_PREFIX = 'בחר';
 
 // Settings previews retain their existing native control. The room card opts
 // into the scoped desktop listbox without changing the shared field renderer.
@@ -25,32 +23,6 @@ const RoomSelect = ({ displayValue, className = '', children, ...props }) => (
         <span className="inquiry-room-select-value" aria-hidden="true">{displayValue}</span>
     </div>
 );
-
-const HierarchySelect = ({ value, onChange, disabled, options, prefix }) => {
-    const id = useId();
-    const selectedOption = options.find((option) => option.id === value);
-    const selectedLabel = selectedOption?.name || `${LABEL_SELECT_PREFIX} ${prefix}`;
-
-    return (
-        <div className="inquiry-room-hierarchy__field">
-            <label htmlFor={id} className="inquiry-room-hierarchy__label">{prefix}</label>
-            <div className="inquiry-room-hierarchy__control">
-                <RoomFieldSelect
-                    id={id}
-                    value={value}
-                    onChange={onChange}
-                    disabled={disabled}
-                    displayValue={selectedLabel}
-                    aria-label={prefix}
-                    className="inquiry-room-hierarchy__select"
-                >
-                    {!selectedOption && <option value="">{`${LABEL_SELECT_PREFIX} ${prefix}`}</option>}
-                    {options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
-                </RoomFieldSelect>
-            </div>
-        </div>
-    );
-};
 
 const FieldLabel = ({ children, required, htmlFor }) => (
     <label htmlFor={htmlFor} className="inquiry-room-field__label mb-1 block text-right text-[12px] font-black inquiry-primary-text">{children} {required && <span className="text-[var(--color-danger-text)]">*</span>}</label>
@@ -74,6 +46,7 @@ export const DynamicField = ({ field, value, onChange, values, fieldsById, enhan
         ? (!parentField ? 'השדה המשפיע אינו זמין' : parentValue && (!Array.isArray(parentValue) || parentValue.length)
             ? 'השדה אינו חל על הבחירה הנוכחית' : `בחר/י קודם ${parentField.name}`)
         : (field.placeholder || field.name);
+    const textLimits = { minLength: field.minLength || undefined, maxLength: field.maxLength || undefined };
     const commonProps = {
         id: controlId,
         value: value ?? '',
@@ -89,6 +62,8 @@ export const DynamicField = ({ field, value, onChange, values, fieldsById, enhan
         const config = field.linkConfig || {};
         const href = config.url || '';
         const external = config.targetType !== 'internal';
+        const to = external ? null : internalRouteTarget(href);
+        const LinkElement = to ? Link : 'a';
         const content = (
             <>
                 {config.displayStyle !== 'text' && <Icon name="link" className="h-4 w-4" />}
@@ -99,9 +74,9 @@ export const DynamicField = ({ field, value, onChange, values, fieldsById, enhan
             <div className="min-w-0">
                 <FieldLabel required={required}>{field.name}</FieldLabel>
                 {href ? (
-                    <a href={href} target={external && config.openInNewTab !== false ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined} className="inquiry-control inline-flex min-h-[36px] w-full items-center justify-center gap-2 rounded-lg px-3 text-[12px] font-black text-[var(--color-primary)]">
+                    <LinkElement {...(to ? { to } : { href })} target={external && config.openInNewTab !== false ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined} className="inquiry-control inline-flex min-h-[36px] w-full items-center justify-center gap-2 rounded-lg px-3 text-[12px] font-black text-[var(--color-primary)]">
                         {content}
-                    </a>
+                    </LinkElement>
                 ) : (
                     <div className="inquiry-input-surface flex min-h-[36px] items-center justify-center rounded-lg px-3 text-[12px] font-bold inquiry-muted-text">קישור לא הוגדר</div>
                 )}
@@ -147,7 +122,7 @@ export const DynamicField = ({ field, value, onChange, values, fieldsById, enhan
         return (
             <div className="inquiry-room-field min-w-0">
                 <FieldLabel htmlFor={controlId} required={required}>{field.name}</FieldLabel>
-                <textarea {...commonProps} className="inquiry-input-surface min-h-[96px] w-full resize-y rounded-lg px-3 py-2 text-right text-[12px] font-semibold outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:opacity-60" />
+                <textarea {...commonProps} {...textLimits} className="inquiry-input-surface min-h-[96px] w-full resize-y rounded-lg px-3 py-2 text-right text-[12px] font-semibold outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:opacity-60" />
             </div>
         );
     }
@@ -156,7 +131,7 @@ export const DynamicField = ({ field, value, onChange, values, fieldsById, enhan
         <div className="inquiry-room-field min-w-0">
             <FieldLabel htmlFor={controlId} required={required}>{field.name}</FieldLabel>
             <div className="relative">
-                <input {...commonProps} type={field.type === 'date' ? 'date' : field.type === 'phone' ? 'tel' : 'text'} className={`${fieldBase} pl-9 text-right disabled:cursor-not-allowed disabled:opacity-60`} />
+                <input {...commonProps} {...(field.type === 'date' ? { min: field.minDate, max: field.maxDate } : textLimits)} type={field.type === 'date' ? 'date' : field.type === 'phone' ? 'tel' : 'text'} className={`${fieldBase} pl-9 text-right disabled:cursor-not-allowed disabled:opacity-60`} />
                 <Icon name={field.type === 'date' ? 'calendar' : field.type === 'phone' ? 'phone' : 'filePlus'} className="absolute left-3 top-2.5 h-4 w-4 inquiry-muted-text" />
             </div>
         </div>
@@ -166,19 +141,18 @@ const RoomFieldsCard = ({
     fields,
     dynamicFields = [],
     setField,
-    environments,
-    selectedEnvironment,
-    selectedSubEnvironment,
-    environmentId,
-    setEnvironmentId,
-    subEnvironmentId,
-    setSubEnvironmentId,
-    roomId,
-    setRoomId,
+    destination,
+    sending = false,
+    pendingTarget,
+    returningToCurrent,
+    targetError,
+    targetBlocked,
+    destinationOpen,
+    onOpenDestination,
+    onReturnToCurrentRoom,
+    publishing,
     requiredDone,
-    requiredTotal,
-    assignmentEnabled = true,
-    assignedUsersSummary = ''
+    requiredTotal
 }) => {
     const cardId = useId();
     const cardRef = useRef(null);
@@ -217,12 +191,13 @@ const RoomFieldsCard = ({
             nodes.push({
                 id: field.id,
                 type: field.type,
+                width: field.width,
                 element: <DynamicField key={field.id} field={field} value={fields[field.id]} onChange={setField} values={fields} fieldsById={dynamicFieldById} enhancedSelect />
             });
         });
 
         return nodes;
-    }, [cardId, assignedUsersSummary, assignmentEnabled, dynamicFieldById, dynamicFields, fields, setField]);
+    }, [cardId, dynamicFieldById, dynamicFields, fields, setField]);
 
     // Contiguous, evenly sized groups preserve DOM/Tab order from top-right
     // downward, then left. Placement never depends on live field heights or
@@ -236,35 +211,72 @@ const RoomFieldsCard = ({
         });
     }, [fieldNodes, columnCount]);
 
+    const showReturnButton = Boolean(onOpenDestination && sending && !returningToCurrent);
+    const destinationPath = [destination?.environment?.name, destination?.subEnvironment?.name, destination?.room?.name]
+        .filter(Boolean).join(' / ');
+    const customWidths = fieldNodes.some(item => ['רוחב מלא', 'שליש רוחב'].includes(item.width));
+    const renderField = item => (
+        <div key={item.id} className="inquiry-room-fields__item" data-field-id={item.id} data-field-type={item.type}
+            data-field-width={item.width} data-learning-anchor={'room-field-'+item.id}>
+            {item.element}
+        </div>
+    );
+
     return (
         <section ref={cardRef} className="inquiry-panel inquiry-room-card flex h-full min-h-0 min-w-0 basis-[64%] flex-col overflow-hidden rounded-2xl p-4" dir="rtl">
-            <div className="inquiry-room-card__header">
-                <div className="flex min-w-0 items-center gap-2">
-                    <span className="h-4 w-1.5 rounded-full bg-slate-400" />
+            <div className="inquiry-room-card__header" data-external={sending} data-has-return={showReturnButton}>
+                <div className="inquiry-room-card__heading">
+                    <span className="inquiry-room-card__accent" aria-hidden="true" />
                     <h2 className="inquiry-room-card__title">{LABEL_ROOM_FIELDS}</h2>
                 </div>
-                <div className="inquiry-room-hierarchy" role="group" aria-label="בחירת סביבה וחדר">
-                    <HierarchySelect prefix={LABEL_ENVIRONMENT} value={environmentId} onChange={(event) => setEnvironmentId(event.target.value)} options={environments} />
-                    <HierarchySelect prefix={LABEL_SUB_ENVIRONMENT} value={subEnvironmentId} onChange={(event) => setSubEnvironmentId(event.target.value)} options={selectedEnvironment?.subEnvironments ?? []} disabled={!selectedEnvironment?.subEnvironments?.length} />
-                    <HierarchySelect prefix={LABEL_ROOM} value={roomId} onChange={(event) => setRoomId(event.target.value)} options={selectedSubEnvironment?.rooms ?? []} disabled={!selectedSubEnvironment?.rooms?.length} />
+                <div className="inquiry-room-destination__summary" data-learning-anchor="form-room"
+                    title={sending ? destinationPath : undefined} aria-live="polite">
+                    <Icon name={sending ? 'sendPaperPlane' : 'home'} className="h-4 w-4 shrink-0" />
+                    <div className="inquiry-room-destination__text">
+                        <div className="inquiry-room-destination__label">
+                            {sending ? 'הפנייה עוברת לחדר אחר' : 'הפנייה עוברת לחדר הנוכחי'}
+                        </div>
+                        {sending && (
+                            <div className="inquiry-room-destination__path">
+                                <bdi title={destination?.environment?.name}>{destination?.environment?.name}</bdi>
+                                <span aria-hidden="true">/</span>
+                                <bdi title={destination?.subEnvironment?.name}>{destination?.subEnvironment?.name}</bdi>
+                                <span aria-hidden="true">/</span>
+                                <strong title={destination?.room?.name}><bdi>{destination?.room?.name}</bdi></strong>
+                            </div>
+                        )}
+                    </div>
                 </div>
-                <div className="inquiry-room-card__required">
+                {onOpenDestination && (
+                    <>
+                        <button type="button" className="inquiry-control inquiry-room-destination__open" aria-haspopup="dialog"
+                            aria-expanded={destinationOpen} disabled={publishing} onClick={onOpenDestination}>
+                            <Icon name="sendPaperPlane" className="h-4 w-4 shrink-0" />
+                            {sending ? 'שינוי חדר יעד' : 'שליחת פנייה לחדר אחר'}
+                        </button>
+                        {showReturnButton && <button type="button" className="inquiry-control inquiry-room-destination__return"
+                            disabled={publishing} onClick={onReturnToCurrentRoom}>
+                            חזרה לחדר הנוכחי
+                            <Icon name="arrowLeft" className="h-4 w-4 shrink-0" />
+                        </button>}
+                    </>
+                )}
+                <div data-learning-anchor="form-required" className="inquiry-room-card__required">
                     <span>{LABEL_REQUIRED}</span>
-                    <span dir="ltr">{requiredDone}{requiredTotal != null && ` / ${requiredTotal}`}</span>
+                    <span dir="ltr">{targetBlocked ? '—' : `${requiredDone}${requiredTotal == null ? '' : ` / ${requiredTotal}`}`}</span>
                 </div>
             </div>
 
             <div className="inquiry-room-card__body min-h-0 flex-1 overflow-y-auto px-1 pb-1 pt-3">
-                <div className="inquiry-room-fields">
-                    {columns.map((column, index) => (
-                        <div key={index} className="inquiry-room-fields__column">
-                            {column.map((item) => (
-                                <div key={item.id} className="inquiry-room-fields__item" data-field-id={item.id} data-field-type={item.type}>
-                                    {item.element}
-                                </div>
-                            ))}
-                        </div>
-                    ))}
+                {targetError && <p role="alert" className="inquiry-room-destination__error">{targetError}</p>}
+                {pendingTarget && <p role="status" className="inquiry-room-destination__loading">
+                    <span className="inquiry-room-destination__spinner" aria-hidden="true" />
+                    טוען את הגדרות החדר <bdi>{pendingTarget.name}</bdi>
+                </p>}
+                <div className={`inquiry-room-fields${customWidths ? ' inquiry-room-fields--configured-widths' : ''}`} aria-busy={Boolean(pendingTarget)}>
+                    {!targetBlocked && (customWidths ? fieldNodes.map(renderField) : columns.map((column, index) => (
+                        <div key={index} className="inquiry-room-fields__column">{column.map(renderField)}</div>
+                    )))}
                 </div>
             </div>
         </section>

@@ -9,7 +9,7 @@ test('read-only storage preflight recognizes deployed v1 and current v2 without 
     const current = expected.$jsonSchema.oneOf.find(row => row.properties.recordKind.enum.includes('CUSTOMER_EMAIL'));
     assert.deepEqual(current.properties.templateVersion.enum, [1, 2]);
     // Approved IT-Zi topology adds client/directory and per-environment intake storage.
-    assert.deepEqual(Object.values(topology.COLLECTIONS).map(names => names.length), [4, 8, 16]);
+    assert.deepEqual(Object.values(topology.COLLECTIONS).map(names => names.length), [5, 8, 16]);
     const id = '000000000000000000000999';
     const databaseName = topology.environmentDatabaseName(id, 'בדיקת גרסה');
     let actual = structuredClone(expected), writes = 0;

@@ -15,7 +15,7 @@ export default function ResponsiveNavigation(props) {
     const close = () => dialog.current?.close();
     return <>
         <div className="tamar-mobile-navigation-bar">
-            <button type="button" onClick={() => dialog.current?.showModal()} aria-haspopup="dialog">פתיחת תפריט ניווט</button>
+            <button type="button" data-learning-anchor="mobile-navigation" onClick={() => dialog.current?.showModal()} aria-haspopup="dialog">פתיחת תפריט ניווט</button>
         </div>
         <dialog ref={dialog} className="tamar-mobile-navigation-dialog" aria-label="תפריט ניווט" dir="rtl" onClick={event => { if (event.target === event.currentTarget) close(); }}>
             <button type="button" className="tamar-mobile-navigation-close" onClick={close} autoFocus>סגירת תפריט</button>

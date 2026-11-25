@@ -10,7 +10,7 @@ const parseVersion = (request) => {
     return Number(normalized);
 };
 
-function createSettingsController({ settingsService, customerEmailConfig }) {
+function createSettingsController({ settingsService }) {
     return {
         customerEmailPreview: async (request, response) => {
             assertExactKeys(request.query, ['type'], 'query');
@@ -20,8 +20,8 @@ function createSettingsController({ settingsService, customerEmailConfig }) {
             }
             // Reuse the settings management permission, without calling get/save or
             // reading any inquiry. "write" selects the permission; authorize is read-only.
-            await settingsService.authorize(request.user._id, roomId, { write: true });
-            const result = createCustomerEmailPreview(request.query.type, { from: customerEmailConfig?.from });
+            const lineage = await settingsService.authorize(request.user._id, roomId, { write: true });
+            const result = createCustomerEmailPreview(request.query.type, { from: lineage?.environment?.emailSettings?.fromAddress });
             response.setHeader('Cache-Control', 'no-store');
             response.json({ success: true, data: result });
         },

@@ -4,7 +4,7 @@ const { test, before, beforeEach, after } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const { connectTestDatabase, clearTestCollections, dropAndDisconnectTestDatabase } = require('./helpers/testDatabase.js');
-const { application, createFixture, request, ingest, configure, configPath, configInput, detail, approval, id } = require('../../e2e/itzi/fixture.cjs');
+const { application, createFixture, request, ingest, configure, configPath, configInput, detail, approval, id } = require('../../e2e/itzi/windows-fixture.cjs');
 const { Intake, Routing, Directory } = require('../src/modules/itzi/models.js');
 const Setting = require('../src/modules/settings/models/OrganizationSetting.js');
 const Ticket = require('../src/modules/tickets/models/Ticket.js');
@@ -32,7 +32,7 @@ test('Revalidation: disabled external ingress preserves authenticated internal c
         const unavailable = capture('internal-room-before-config', await request(runtime, roomPath(fixture, 0, 'availability'), { token: fixture.users.manager.token }));
         ok(unavailable); assert.equal(unavailable.data.enabled, false);
         const disabled = capture('external-disabled', await ingest(runtime, fixture));
-        ok(disabled, 503); assert.equal(disabled.body.error.code, 'ITZI_DISABLED');
+        ok(disabled, 503); assert.equal((disabled.body.error || disabled.body).code, 'ITZI_DISABLED');
         const unauthorized = capture('internal-no-token', await request(runtime, configPath(fixture)));
         ok(unauthorized, 401);
         const forbidden = capture('internal-manager-config-forbidden', await request(runtime, configPath(fixture), { token: fixture.users.manager.token }));

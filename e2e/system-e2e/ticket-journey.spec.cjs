@@ -1,3 +1,4 @@
+const { selectTransferDestination } = require('../inquiry-ui/transfer-destination.cjs');
 const { assertAuditHistory } = require('../system-e2e-remediation/assert-audit-history.cjs');
 const path=require('node:path');
 const {test,expect,audit,runtime,login,api,shot,inspect,record,enterRoom,navigate,dbRead}=require('./helpers.cjs');
@@ -43,7 +44,7 @@ test('[CHAT-02] author edit/delete propagates and manager cannot override anothe
 });
 test('[XFER-01] connected A to B pending transfer and destination manager acceptance with source read-only',async({page,browser})=>{
     const ticket=journey();await login(page);await enterRoom(page);const modal=await openTicket(page,ticket);
-    await modal.getByRole('button',{name:'שליחת פנייה',exact:true}).click();await modal.getByRole('combobox',{name:'חדר יעד *',exact:true}).selectOption({label:'Environment E1 / SubEnvironment SE1 / Room B'});
+    await selectTransferDestination(modal, 'Environment E1 / SubEnvironment SE1 / Room B');
     await modal.getByPlaceholder('הסיבה להעברת הפנייה').fill('מסע מחובר A אל B');const pending=page.waitForResponse(r=>new URL(r.url()).pathname===`/api/tickets/${ticket.id}/transfers`&&r.request().method()==='POST');
     await modal.getByRole('button',{name:'שליחת הפנייה',exact:true}).click();const response=await pending;expect(response.ok()).toBe(true);
     const sent=(await response.json()).data;record('XFER-01-sent',{sent,ticket});
@@ -61,7 +62,7 @@ test('[XFER-01] connected A to B pending transfer and destination manager accept
 test('[XFER-03] connected B to C chain auto-acceptance by eligible manager preserves creator and prior room history',async({page})=>{
     const ticket=journey();await login(page,'990000004');await enterRoom(page,'Room B');const modal=await openTicket(page,ticket);
     const before=(await api(page,`/api/tickets/${ticket.id}`)).data;
-    await modal.getByRole('button',{name:'שליחת פנייה',exact:true}).click();await modal.getByRole('combobox',{name:'חדר יעד *',exact:true}).selectOption({label:'Environment E1 / SubEnvironment SE1 / Room C'});
+    await selectTransferDestination(modal, 'Environment E1 / SubEnvironment SE1 / Room C');
     await modal.getByPlaceholder('הסיבה להעברת הפנייה').fill('המשך מסע B אל C');const pending=page.waitForResponse(r=>new URL(r.url()).pathname===`/api/tickets/${ticket.id}/transfers`&&r.request().method()==='POST');
     await modal.getByRole('button',{name:'שליחת הפנייה',exact:true}).click();const response=await pending;expect(response.ok()).toBe(true);const transfer=(await response.json()).data;
     const fresh=(await api(page,`/api/tickets/${ticket.id}`)).data;expect(fresh.currentRoomId).toBe('6ab808917877f1e54dc99f38');expect(fresh.activeTransferId).toBe(null);expect(fresh.creator).toEqual(before.creator);expect(fresh.visibleRoomIds).toEqual(expect.arrayContaining([runtime.roomId,'6ab808917877f1e54dc99f37','6ab808917877f1e54dc99f38']));

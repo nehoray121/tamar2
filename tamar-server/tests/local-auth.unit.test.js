@@ -25,6 +25,7 @@ const localSource = (overrides = {}) => ({
 });
 const backendSource = (overrides = {}) => ({
     NODE_ENV: 'development',
+    TAMAR_EMAIL_DOMAIN: '@example.test',
     PORT: '4000',
     CLIENT_ORIGINS: 'http://127.0.0.1:5174',
     MONGODB_URI: 'mongodb://127.0.0.1:27017/?replicaSet=rs0',
@@ -41,17 +42,20 @@ const backendSource = (overrides = {}) => ({
     SSO_PERSONAL_NUMBER_CLAIM: 'personal_number',
     SSO_DISPLAY_NAME_CLAIM: 'name',
     SSO_EMAIL_CLAIM: '',
-    SSO_PERSONAL_NUMBER_PATTERN: '^(?:[0-9]{7}|[0-9]{9})$',
+    SSO_PERSONAL_NUMBER_PATTERN: '^[A-Za-z0-9]{1,10}$',
     IDENTITY_SIGNING_KEY: 'local-auth-test-hmac-key-with-at-least-32-bytes',
     ...overrides
 });
 
-test('local identity normalization accepts approved seven- and nine-digit synthetic identifiers only', () => {
-    assert.equal(normalizeDevelopmentPersonalNumber(' 1234567 '), '1234567');
-    assert.equal(normalizeDevelopmentPersonalNumber(' 990000001 '), '990000001');
-    assert.equal(normalizeDevelopmentPersonalNumber('123456'), null);
-    assert.equal(normalizeDevelopmentPersonalNumber('12345678'), null);
-    assert.equal(normalizeDevelopmentPersonalNumber('12345A7'), null);
+test('local identity normalization accepts 1-10 ASCII alphanumeric identifiers and preserves the raw value', () => {
+    assert.equal(normalizeDevelopmentPersonalNumber(' 1234567 '), null);
+    assert.equal(normalizeDevelopmentPersonalNumber(' 990000001 '), null);
+    assert.equal(normalizeDevelopmentPersonalNumber('123456'), '123456');
+    assert.equal(normalizeDevelopmentPersonalNumber('12345678'), '12345678');
+    assert.equal(normalizeDevelopmentPersonalNumber('12345A7'), '12345A7');
+    assert.equal(normalizeDevelopmentPersonalNumber('Ab12CD3456'), 'Ab12CD3456');
+    assert.equal(normalizeDevelopmentPersonalNumber('Ab12CD34567'), null);
+    assert.equal(normalizeDevelopmentPersonalNumber('Ab12CD3456\n'), null);
     assert.equal(createDevelopmentSubject('1234567'), createDevelopmentSubject('1234567'));
     assert.notEqual(createDevelopmentSubject('1234567'), createDevelopmentSubject('990000001'));
 });

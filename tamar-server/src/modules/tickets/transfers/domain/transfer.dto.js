@@ -8,32 +8,34 @@ const deriveExternalState = (transfer, ticket) => {
     return ticket?.status === 'CLOSED' ? EXTERNAL_TRANSFER_STATES.DONE : EXTERNAL_TRANSFER_STATES.PROCESSING;
 };
 
-const toSafeUser = (value, summaries) => {
+const toSafeUser = (value, summaries, actor) => {
+    if (actor) return { email: summaries?.get(actor.id)?.email || null, ...actor };
     const userId = id(value);
     return userId ? (summaries?.get(userId) || { id: userId, displayName: null, email: null }) : null;
 };
 
+const transferActionSummary = transfer => ({
+    id: id(transfer._id), sequence: transfer.sequence, status: transfer.status,
+    sourceRoomId: id(transfer.sourceRoomId), sourceRoomName: transfer.sourceRoomName || null,
+    destinationRoomId: id(transfer.destinationRoomId), destinationRoomName: transfer.destinationRoomName || null,
+    initiatedAt: transfer.initiatedAt, acceptedAt: transfer.acceptedAt || null, cancelledAt: transfer.cancelledAt || null,
+    ...transfer.actors
+});
+
 const toTransferDto = (transfer, { ticket, capabilities, userSummaries } = {}) => ({
-    id: id(transfer._id),
     ticketId: id(transfer.ticketId),
     ticketNumber: transfer.ticketNumber,
     systemId: id(transfer.systemId),
     sourceEnvironmentId: id(transfer.sourceEnvironmentId),
     sourceSubEnvironmentId: id(transfer.sourceSubEnvironmentId),
-    sourceRoomId: id(transfer.sourceRoomId),
     destinationEnvironmentId: id(transfer.destinationEnvironmentId),
     destinationSubEnvironmentId: id(transfer.destinationSubEnvironmentId),
-    destinationRoomId: id(transfer.destinationRoomId),
-    status: transfer.status,
     externalState: ticket ? deriveExternalState(transfer, ticket) : undefined,
-    sequence: transfer.sequence,
+    ...transferActionSummary(transfer),
     reason: transfer.transferReason,
-    initiatedBy: toSafeUser(transfer.initiatedBy, userSummaries),
-    initiatedAt: transfer.initiatedAt,
-    acceptedBy: toSafeUser(transfer.acceptedBy, userSummaries),
-    acceptedAt: transfer.acceptedAt || null,
-    cancelledBy: toSafeUser(transfer.cancelledBy, userSummaries),
-    cancelledAt: transfer.cancelledAt || null,
+    initiatedBy: toSafeUser(transfer.initiatedBy, userSummaries, transfer.actors?.initiatedBy),
+    acceptedBy: toSafeUser(transfer.acceptedBy, userSummaries, transfer.actors?.acceptedBy),
+    cancelledBy: toSafeUser(transfer.cancelledBy, userSummaries, transfer.actors?.cancelledBy),
     cancellationReason: transfer.cancellationReason || null,
     ticketVersionBeforeInitiation: transfer.ticketVersionBeforeInitiation,
     ticketVersionAfterInitiation: transfer.ticketVersionAfterInitiation,
@@ -58,4 +60,4 @@ const toTicketSummary = (ticket) => ticket ? ({
 
 const toRoomSummary = (room) => room ? ({ id: id(room._id), key: room.key, name: room.name }) : null;
 
-module.exports = { deriveExternalState, toRoomSummary, toTicketSummary, toTransferDto };
+module.exports = { transferActionSummary, deriveExternalState, toRoomSummary, toTicketSummary, toTransferDto };

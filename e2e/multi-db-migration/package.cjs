@@ -52,7 +52,7 @@ function evidence(source, target) {
 }
 const changes = candidate.files.filter(file => prior.get(file.path)?.sha256 !== file.sha256);
 const scoped = changes.filter(file => /^(?:tamar-front\/src\/|tamar-server\/(?:src|scripts|tests|migrations)\/|scripts\/|e2e\/|tests\/)/.test(file.path)
-    || ['docs/multi-db-migration.md', 'docs/local-auth-verification-matrix.md', 'tamar-server/.env.example', 'package.json', 'tamar-server/package.json'].includes(file.path));
+    || ['docs/multi-db-migration.md', 'docs/local-auth-verification-matrix.md', 'ENV-GUIDE.md', 'package.json', 'tamar-server/package.json'].includes(file.path));
 let diff = '';
 for (const file of scoped) {
     if (/\.(?:woff2?|ttf|otf|pem|key|png|zip)$/i.test(file.path)) throw Error('Unexpected binary/private changed source: ' + file.path);

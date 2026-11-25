@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const mongoose = require('mongoose');
+const { readReplicaStatus } = require('../src/infrastructure/database/readReplicaStatus.js');
 const User = require('../src/modules/users/models/User.js');
 const UserRepository = require('../src/modules/users/repositories/UserRepository.js');
 const PersonalNumberService = require('../src/shared/auth/PersonalNumberService.js');
@@ -54,7 +55,7 @@ before(async () => {
     assert.ok(['127.0.0.1', 'localhost'].includes(parsed.hostname));
     assert.ok(parsed.port && parsed.port !== '27017', 'Refusing the normal MongoDB instance');
     await connectTestDatabase();
-    assert.equal((await mongoose.connection.db.admin().command({hello:1})).setName, owner.replicaSet);
+    assert.equal((await readReplicaStatus(mongoose.connection.db.admin())).setName, owner.replicaSet);
     assert.equal(mongoose.connection.db.databaseName, TEST_DATABASE_NAME);
     const existing = await mongoose.connection.db.admin().listDatabases({ nameOnly: true, filter: { name: DATABASE } });
     assert.equal(existing.databases.length, 0, 'Test database must not already exist');

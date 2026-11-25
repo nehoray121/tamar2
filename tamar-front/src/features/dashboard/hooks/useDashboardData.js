@@ -70,6 +70,7 @@ export function useDashboardData() {
     const [categoryFields, setCategoryFields] = useState([]);
     const [state, setState] = useState({ status: 'idle', data: emptyData, error: '' });
     const requestSequence = useRef(0);
+    const activeRequest = useRef(null);
     const liveScope = useRef(scopeKey); liveScope.current = scopeKey;
     const queryKey = dashboardQueryKey({ roomId: selectedRoom?.id, userId, filters });
     useEffect(() => { setFilters(current => ({ ...current, source: 'all' })); }, [scopeKey, setFilters]);
@@ -90,9 +91,13 @@ export function useDashboardData() {
         return () => { alive = false; };
     }, [authStatus, selectedRoom?.id]);
 
-    const load = useCallback(async ({ signal } = {}) => {
+    const load = useCallback(async () => {
         if (authStatus !== 'authenticated') return;
         const sequence = ++requestSequence.current;
+        activeRequest.current?.abort();
+        const controller = new AbortController();
+        activeRequest.current = controller;
+        const { signal } = controller;
         // Rapid filter changes can overlap a refresh. Keep the current scope's
         // controls mounted so keyboard focus survives; currentData below still
         // fences every stale query/room result until the new response arrives.
@@ -110,7 +115,7 @@ export function useDashboardData() {
                 groupField: filters.category === 'period' ? undefined : filters.category
             }, { signal });
             if (signal?.aborted || sequence !== requestSequence.current || liveScope.current !== scopeKey) return;
-            const payload = response.data || emptyData;
+            const payload = response.data;
             if (!payload.sourceCapability?.eligible && filters.source !== 'all') setFilters(current => ({ ...current, source: 'all' }));
             // The existing trend response already contains the complete authorized population.
             // Reuse it by reference instead of transmitting a second, unbounded inquiries copy.
@@ -120,26 +125,33 @@ export function useDashboardData() {
             setState({ status: 'ready', data: { ...payload, inquiries }, scopeKey, queryKey, exportMemberships: memberships, error: '' });
         } catch (error) {
             if (error?.name === 'AbortError' || sequence !== requestSequence.current || liveScope.current !== scopeKey) return;
-            setState((current) => ({ ...current, status: 'error', error: error?.message || 'לא ניתן לטעון את נתוני לוח הבקרה.' }));
+            setState({ status: 'error', data: emptyData, scopeKey, queryKey,
+                error: error?.message || 'לא ניתן לטעון את נתוני לוח הבקרה.' });
+        } finally {
+            if (activeRequest.current === controller) activeRequest.current = null;
         }
     }, [authStatus, selectedRoom?.id, scopeKey, filters.dateFrom, filters.dateTo, filters.grouping, filters.category, filters.slaStatus, filters.source, queryKey, memberships, setFilters]);
     const liveLoad = useRef(load); liveLoad.current = load;
 
     useEffect(() => {
-        const controller = new AbortController();
-        load({ signal: controller.signal });
-        return () => { controller.abort(); requestSequence.current += 1; };
+        load();
+        return () => { activeRequest.current?.abort(); requestSequence.current += 1; };
     }, [load]);
 
     useEffect(() => {
         if (authStatus !== 'authenticated' || !selectedRoom?.id) return undefined;
+        let timer;
+        const invalidate = () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => liveLoad.current(), 200);
+        };
         const subscriptions = ['OPEN', 'CLOSED'].map((boardType) => subscribeBoardRealtime({
             roomId: selectedRoom.id,
             boardType,
-            onInvalidate: () => liveLoad.current()
+            onInvalidate: invalidate
         }));
-        subscriptions.push(subscribeItziRealtime({ roomId: selectedRoom.id, onInvalidate: () => liveLoad.current() }));
-        return () => subscriptions.forEach((unsubscribe) => unsubscribe?.());
+        subscriptions.push(subscribeItziRealtime({ roomId: selectedRoom.id, onInvalidate: invalidate }));
+        return () => { clearTimeout(timer); subscriptions.forEach(unsubscribe => unsubscribe?.()); };
     }, [authStatus, selectedRoom?.id, scopeKey]);
 
     useSlaRefresh(() => load(), authStatus === 'authenticated');

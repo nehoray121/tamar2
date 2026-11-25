@@ -59,6 +59,17 @@ test('B09 scoped super may change display properties while preserving source sem
     assert.throws(() => assertManagedFieldUpdate(before, after), { code: 'ITZI_FIELD_UPDATE_FORBIDDEN' });
 });
 
+test('table column overrides honor existing managed-field display permissions', () => {
+    const before = fixture();
+    for (const config of [{ title: 'כותרת' }, { visible: false }, { width: 'wide' }, { wrap: true }]) {
+        const after = { ...structuredClone(before), tableColumnSettings: { 'itzi-host': config } };
+        assert.throws(() => assertManagedFieldUpdate(before, after), { code: 'ITZI_FIELD_UPDATE_FORBIDDEN' });
+        assert.doesNotThrow(() => assertManagedFieldUpdate(before, after, { isSuperAdmin: true }));
+    }
+    const normalizedDefault = { ...structuredClone(before), tableColumnSettings: { 'itzi-host': { width: 'auto', visible: true, wrap: false } } };
+    assert.doesNotThrow(() => assertManagedFieldUpdate(before, normalizedDefault));
+});
+
 test('B07 ordinary fields cannot acquire forged integration ownership, even for super', () => {
     const before = { fields: [] };
     assert.throws(() => assertManagedFieldUpdate(before, fixture(), { isSuperAdmin: true }), { code: 'ITZI_FIELD_BINDING_PROTECTED' });

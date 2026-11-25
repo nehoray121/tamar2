@@ -174,6 +174,39 @@ test('destination ROOM_USER may accept and the immediate source may cancel a pen
     assert.equal(cancelled.ticket.activeTransferId, null);
 });
 
+test('a new inquiry sent to a different environment preserves its sender, recipient, and audit history', async () => {
+    const { a, b, sourceManager, destinationUser } = await fixture();
+    const sourceRoomId = String(a.room._id);
+    const destinationRoomId = String(b.room._id);
+    const ticket = await services.tickets.ticketService.create(sourceManager._id, {
+        roomId: sourceRoomId, destinationRoomId, subject: 'New cross-environment inquiry',
+        description: 'Synthetic new inquiry', priority: 'LOW', fieldValues: ticketCustomerFields()
+    });
+    assert.equal(ticket.originalRoomId, sourceRoomId);
+    assert.equal(ticket.currentRoomId, destinationRoomId);
+    assert.equal(ticket.creator.id, String(sourceManager._id));
+
+    const incoming = await services.tickets.transferQueryService.list(destinationUser._id, listQuery({
+        roomId: destinationRoomId
+    }));
+    const transfer = incoming.items.find(item => item.transfer.ticketId === ticket.id)?.transfer;
+    assert.ok(transfer);
+    assert.equal(transfer.sourceRoomId, sourceRoomId);
+    assert.equal(transfer.destinationRoomId, destinationRoomId);
+    assert.equal(transfer.initiatedBy.id, String(sourceManager._id));
+
+    const accepted = await services.tickets.transferService.accept(destinationUser._id, transfer.id, ticket.version);
+    assert.equal(accepted.transfer.acceptedBy.id, String(destinationUser._id));
+    const events = await TicketHistory.find({ ticketId: ticket.id }).lean();
+    for (const [eventType, actor] of [
+        ['TICKET_CREATED', sourceManager],
+        ['TICKET_TRANSFER_INITIATED', sourceManager],
+        ['TICKET_TRANSFER_ACCEPTED', destinationUser]
+    ]) {
+        assert.equal(String(events.find(event => event.eventType === eventType)?.actorUserId), String(actor._id), eventType);
+    }
+});
+
 test('A to B to C chain is sequential and cancellation returns to immediate source B without reactivating assignments', async () => {
     const data = await fixture();
     const first = await services.tickets.transferService.initiate(

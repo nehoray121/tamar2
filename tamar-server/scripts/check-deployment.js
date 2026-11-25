@@ -1,11 +1,14 @@
 'use strict';
-// Configuration/module preflight only. Never connects to MongoDB or SMTP.
+// Configuration and module preflight only.
 const { loadEnvironment } = require('../src/config/env.js');
 async function main() {
     if (process.versions.node !== '20.11.1') throw new Error('Production target must be Node.js 20.11.1');
     const config = loadEnvironment();
     if (config.nodeEnv !== 'production') throw new Error('NODE_ENV must be production');
-    const values = [...config.clientOrigins, config.auth.issuer, config.auth.jwksUri,
+    if (config.auth.mode === 'sharepoint') {
+        throw Object.assign(new Error('No trusted server-side SharePoint identity source is connected'), { code: 'SHAREPOINT_IDENTITY_NOT_VERIFIED' });
+    }
+    const values = [...config.clientOrigins, ...(config.auth.mode === 'access_token' ? [config.auth.issuer, config.auth.jwksUri] : []),
         config.mongodbUri, config.auth.identitySigningKey];
     if (values.some(value => /example\.(invalid|test|com)|REPLACE|replace-with|<|>/i.test(value))) {
         throw new Error('Replace all deployment placeholders');
@@ -20,13 +23,14 @@ async function main() {
         throw new Error('MongoDB TLS verification must remain enabled');
     }
     if (!client.options.replicaSet) throw new Error('Declare the confirmed replicaSet name in MONGODB_URI');
-    const jose = await import('jose');
-    for (const moduleName of ['socket.io', 'nodemailer/lib/smtp-connection', 'nodemailer/lib/mail-composer']) require(moduleName);
+    const jose = config.auth.mode === 'access_token' ? await import('jose') : null;
+    require('socket.io');
     require('../src/infrastructure/database/topology.js').loadModelCatalog();
-    if (typeof jose.jwtVerify !== 'function') throw new Error('JOSE unavailable');
+    if (jose && typeof jose.jwtVerify !== 'function') throw new Error('JOSE unavailable');
     console.log(JSON.stringify({ result: 'PASS', node: process.version, configurationOnly: true,
-        mongoose: mongoose.version, databaseConnected: false, smtpConnected: false,
-        customerEmailMode: config.customerEmail.mode, liveReadiness: 'NOT_VERIFIED' }, null, 2));
+        mongoose: mongoose.version, databaseConnected: false, emailIntegrationInvoked: false,
+        authMode: config.auth.mode, identityAssurance: config.auth.mode === 'personal_number' ? 'client-asserted' : 'signed-token',
+        liveReadiness: 'NOT_VERIFIED' }, null, 2));
 }
 main().catch(error => {
     // Environment or URI parser errors can include credentials. Do not echo them.

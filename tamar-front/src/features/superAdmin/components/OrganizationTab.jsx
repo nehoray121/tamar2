@@ -3,7 +3,6 @@ import Icon from '../../../components/common/Icon.jsx';
 import { CreateItemFormPanel } from '../../../pages/HierarchyPage/CreateItemModal.jsx';
 import { organizationHierarchyApi } from '../../rooms/services/organizationHierarchyApi.js';
 import { Drawer, MetricCard, StatusBadge, SuperAdminCard } from './SuperAdminPrimitives.jsx';
-import EnvironmentEmailSettings from '../../rooms/components/EnvironmentEmailSettings.jsx';
 import EnvironmentOuSettings from '../../rooms/components/EnvironmentOuSettings.jsx';
 import ItziEnvironmentSettings from './ItziEnvironmentSettings.jsx';
 
@@ -45,7 +44,7 @@ createSubTitle: 'יצירת תת-סביבה חדשה',
 const TYPE_LABELS = { environment: COPY.environment, sub: COPY.subEnvironment, room: COPY.room };
 const TYPE_STYLES = {
     environment: 'border-blue-400/30 bg-blue-500/10 text-blue-700 dark:text-blue-200',
-    sub: 'border-cyan-400/30 bg-cyan-500/10 text-cyan-700 dark:text-cyan-200',
+    sub: 'border-cyan-400/30 bg-cyan-500/10 text-cyan-800 dark:text-cyan-200',
     room: 'border-emerald-400/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200'
 };
 
@@ -103,11 +102,11 @@ const systemId = organization.systems?.[0]?.id
         ? [{ id: 'sub', label: COPY.createSub }]
         : current?.kind === 'sub' ? [{ id: 'room', label: COPY.createRoom }] : [];
 
-    const createEnvironment = async ({ name, description, emailSettings, ou }) => {
+    const createEnvironment = async ({ name, description, ou }) => {
     if (!systemId) throw new Error('לא נמצאה מערכת פעילה ליצירת הסביבה.');
     const response = await organizationHierarchyApi.createEnvironment({
         systemId,
-        input: { name, description, emailSettings, ou }
+        input: { name, description, ou }
     });
     const created = normalizeEntity(response.data, 'environment');
     setOrganization((state) => ({
@@ -187,7 +186,6 @@ const createSubEnvironment = async ({ name, description }) => {
                         <div className="mt-2 flex items-center gap-2"><h2 className="text-[24px] font-black text-[var(--color-text-primary)]">{current.name}</h2><span className={`rounded-md border px-2 py-0.5 text-[10px] font-black ${TYPE_STYLES[current.kind]}`}>{TYPE_LABELS[current.kind]}</span></div>
                     </div>
                     {current.kind === 'environment' && <EnvironmentOuSettings key={`ou-${current.id}`} environmentId={current.id} onSaved={() => onRefresh?.()} />}
-                    {current.kind === 'environment' && <EnvironmentEmailSettings key={current.id} environmentId={current.id} onSaved={() => onRefresh?.()} />}
                     {current.kind === 'environment' && <ItziEnvironmentSettings key={`itzi-${current.id}`} environmentId={current.id} organization={organization} onSaved={() => onRefresh?.()} />}
                     <div className="grid shrink-0 gap-3 md:grid-cols-3">
                         <MetricCard title={COPY.assignedUsers} value={data.users.rows.length} subtitle={COPY.currentScope} icon="users" tone="primary" />

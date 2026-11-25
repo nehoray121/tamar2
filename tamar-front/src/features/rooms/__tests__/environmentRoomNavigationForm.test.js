@@ -81,7 +81,6 @@ test('ENV-FORM fixed-parent SuperAdmin valid submission preserves its parent and
 test('ENV-OU creation requires exact digit text without trimming, coercion, padding or truncation', async () => {
  const created=[],f=fixture({type:'environment',onCreateEnvironment:async input=>{created.push(input);return{id:'created'};}});
  f.byId('organization-create-name').props.onChange({target:{value:'Synthetic environment'}});f.ui.render();
- flatten(f.ui.output).find(n=>n.type==='select'&&n.props['aria-label']==='דומיין דואר ברירת מחדל').props.onChange({target:{value:'army.idf.il'}});f.ui.render();
  assert.equal(f.byId('organization-create-ou').props.type,'text');assert.equal(f.byId('organization-create-ou').props.inputMode,'numeric');assert.equal(f.byId('organization-create-ou').props.required,true);
  for(const ou of ['', ' 123','123 ','+123','1e3','1.2','١٢٣','12345678901','123\n']) {
   f.byId('organization-create-ou').props.onChange({target:{value:ou}});f.ui.render();await f.byId('organization-create-submit').props.onClick();f.ui.render();
@@ -89,7 +88,7 @@ test('ENV-OU creation requires exact digit text without trimming, coercion, padd
  }
  for(const ou of ['001230','0000000000','0','1234567890']) {
   f.byId('organization-create-ou').props.onChange({target:{value:ou}});f.ui.render();await f.byId('organization-create-submit').props.onClick();f.ui.render();
-  assert.equal(created.at(-1).ou,ou);assert.equal(created.at(-1).name,'Synthetic environment');assert.deepEqual(created.at(-1).emailSettings,{defaultEmailDomain:'army.idf.il'});
+  assert.equal(created.at(-1).ou,ou);assert.equal(created.at(-1).name,'Synthetic environment');assert.equal(created.at(-1).emailSettings,undefined);
  }
  f.ui.unmount();
 });
@@ -98,7 +97,6 @@ test('ENV-OU create conflict keeps the exact draft and gives an OU-specific expl
  const f=fixture({type:'environment',onCreateEnvironment:async()=>{throw Object.assign(new Error('backend conflict'),{status:409,code:'ENVIRONMENT_OU_CONFLICT'});}});
  f.byId('organization-create-name').props.onChange({target:{value:'Synthetic'}});f.ui.render();
  f.byId('organization-create-ou').props.onChange({target:{value:'00123'}});f.ui.render();
- flatten(f.ui.output).find(n=>n.type==='select'&&n.props['aria-label']==='דומיין דואר ברירת מחדל').props.onChange({target:{value:'army.idf.il'}});f.ui.render();
  await f.byId('organization-create-submit').props.onClick();f.ui.render();
  assert.equal(f.byId('organization-create-ou').props.value,'00123');assert.match(flatten(f.ui.output).filter(n=>n.props.role==='alert').map(n=>n.props.children).join(''),/OU.*כבר משויך לסביבה אחרת/);f.ui.unmount();
 });

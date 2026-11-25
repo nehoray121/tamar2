@@ -6,11 +6,21 @@ const root = path.resolve(__dirname, '..');
 // The deployment runtime probe deliberately asserts exactly Node 20.11.1.
 // Keep it in test:node20, so ordinary tests also run on other supported Node versions.
 const dedicatedRuntimeTests = new Set(['node20-runtime.test.cjs']);
+// These protocol-era suites are retained as historical acceptance evidence.
+// Current delivery tests inject the external integration and open no mail socket.
+const retiredMailTests = new Set([
+    'customer-email-design.smtp.test.js',
+    'customer-notification-delivery.smtp.test.js',
+    'customer-notification-delivery.unit.test.js',
+    'customer-notification-integration.test.js',
+    'customer-notification-storage-review.test.js',
+    'customer-notification-unknown-review.test.js'
+]);
 // Discover current general test entry points, including .cjs suites.
 const discover = directory => fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const file = path.join(directory, entry.name);
     if (entry.isDirectory()) return entry.name === 'helpers' ? [] : discover(file);
-    return /\.test\.(?:js|cjs)$/.test(entry.name) && !dedicatedRuntimeTests.has(entry.name) ? [file] : [];
+    return /\.test\.(?:js|cjs)$/.test(entry.name) && !dedicatedRuntimeTests.has(entry.name) && !retiredMailTests.has(entry.name) ? [file] : [];
 });
 const testFiles = discover(path.join(root, 'tests')).sort();
 if (process.argv.includes('--list')) {

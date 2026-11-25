@@ -10,9 +10,9 @@ const { notificationIdentity } = CustomerNotificationService;
 const CustomerNotificationWorker = require('../src/modules/customerNotifications/CustomerNotificationWorker.js');
 const { backoffMs } = CustomerNotificationWorker;
 const topology = require('../src/infrastructure/database/topology.js');
-const config = readCustomerEmailConfig({ NODE_ENV: 'test', CUSTOMER_EMAIL_MODE: 'capture', SMTP_HOST: '127.0.0.1', SMTP_TLS_MODE: 'plain', SMTP_FROM: 'relay@example.test' });
+const config = readCustomerEmailConfig({ NODE_ENV: 'test', TAMAR_EMAIL_DOMAIN: '@example.test', CUSTOMER_EMAIL_MODE: 'capture', SMTP_HOST: '127.0.0.1', SMTP_TLS_MODE: 'plain', SMTP_FROM: 'relay@example.test' });
 const ticket = () => ({ _id: new ObjectId(), storageEnvironmentId: new ObjectId(), systemId: new ObjectId(), environmentId: new ObjectId(), currentRoomId: new ObjectId(),
-    ticketNumber: 'SYNTHETIC-42', fieldValues: { customerEmail: 'customer@example.test', customerName: 'לקוח בדיקה', customerId: 'never-in-email', other: 'internal-secret' }, description: 'internal description', closureSummary: 'internal summary' });
+    ticketNumber: 'SYNTHETIC-42', fieldValues: { customerEmail: 'customer@example.test', customerName: 'לקוח בדיקה', customerId: 's001234', other: 'internal-secret' }, description: 'internal description', closureSummary: 'internal summary' });
 test('email validator permits one practical address and preserves local case', () => {
     for (const value of [undefined, '', '   ']) assert.equal(normalizeCustomerEmail(value), '');
     assert.equal(normalizeCustomerEmail(' Case.Test+tag@INTERNAL '), 'Case.Test+tag@INTERNAL');
@@ -21,14 +21,14 @@ test('email validator permits one practical address and preserves local case', (
     assert.equal(maskEmail('synthetic@example.test'), 's***@e***');
 });
 test('safe disabled default and server-only relay options', () => {
-    assert.equal(readCustomerEmailConfig({}).mode, 'disabled');
-    assert.equal(readCustomerEmailConfig({ CUSTOMER_EMAIL_MODE: 'smtp' }).configurationError, 'SMTP_CONFIGURATION_INVALID');
-    assert.throws(() => readCustomerEmailConfig({ CUSTOMER_EMAIL_MODE: 'smtp', SMTP_TLS_MODE: 'plain' }), /requires TLS/);
+    assert.equal(readCustomerEmailConfig({ NODE_ENV: 'test' }).mode, 'disabled');
+    assert.equal(readCustomerEmailConfig({ TAMAR_EMAIL_DOMAIN: '@example.test', CUSTOMER_EMAIL_MODE: 'smtp' }).configurationError, 'SMTP_CONFIGURATION_INVALID');
+    assert.throws(() => readCustomerEmailConfig({ TAMAR_EMAIL_DOMAIN: '@example.test', CUSTOMER_EMAIL_MODE: 'smtp', SMTP_TLS_MODE: 'plain' }), /requires TLS/);
     assert.throws(() => readCustomerEmailConfig({ NODE_ENV: 'production', CUSTOMER_EMAIL_MODE: 'capture', SMTP_HOST: '127.0.0.1' }), /outside production/);
-    assert.throws(() => readCustomerEmailConfig({ CUSTOMER_EMAIL_MODE: 'capture', SMTP_HOST: 'remote.example' }), /loopback/);
-    assert.throws(() => readCustomerEmailConfig({ CUSTOMER_EMAIL_LEASE_MS: '2000' }), /must exceed/);
-    assert.equal(readCustomerEmailConfig({ CUSTOMER_EMAIL_MODE: 'smtp', SMTP_HOST: 'relay.internal', SMTP_FROM: 'noreply@internal' }).configurationError, null);
-    assert.equal(readCustomerEmailConfig({ CUSTOMER_EMAIL_MODE: 'smtp', SMTP_HOST: 'relay.internal', SMTP_FROM: 'noreply@internal', SMTP_USER: 'user' }).configurationError, 'SMTP_CONFIGURATION_INVALID');
+    assert.throws(() => readCustomerEmailConfig({ TAMAR_EMAIL_DOMAIN: '@example.test', CUSTOMER_EMAIL_MODE: 'capture', SMTP_HOST: 'remote.example' }), /loopback/);
+    assert.throws(() => readCustomerEmailConfig({ TAMAR_EMAIL_DOMAIN: '@example.test', CUSTOMER_EMAIL_LEASE_MS: '2000' }), /must exceed/);
+    assert.equal(readCustomerEmailConfig({ TAMAR_EMAIL_DOMAIN: '@example.test', CUSTOMER_EMAIL_MODE: 'smtp', SMTP_HOST: 'relay.internal', SMTP_FROM: 'noreply@internal' }).configurationError, null);
+    assert.equal(readCustomerEmailConfig({ TAMAR_EMAIL_DOMAIN: '@example.test', CUSTOMER_EMAIL_MODE: 'smtp', SMTP_HOST: 'relay.internal', SMTP_FROM: 'noreply@internal', SMTP_USER: 'user' }).configurationError, 'SMTP_CONFIGURATION_INVALID');
 });
 test('transport diagnostics distinguish explicit rejection, unknown acknowledgement and pre-send failure without raw response', () => {
     const raw = { responseCode: 450, response: 'private recipient and password', code: 'EENVELOPE' };
@@ -57,24 +57,24 @@ test('atomic enqueue requires session and snapshots only customer-safe fields', 
     await service.enqueue({ ...input, session });
     const document = writes[0][1].$setOnInsert;
     assert.equal(writes[0][2].session, session);
-    assert.equal(document.recipient, input.ticket.fieldValues.customerEmail);
+    assert.equal(document.recipient, 's001234@example.test');
     assert.equal(document.snapshot.customerName, 'לקוח בדיקה');
     assert.equal(document.snapshot.eventAt.toISOString(), '2026-10-10T12:00:00.000Z');
     assert.equal(document.state, 'QUEUED');
     assert.equal(JSON.stringify(document).includes('internal-secret'), false);
     assert.equal(JSON.stringify(document).includes('internal summary'), false);
     input.ticket.fieldValues.customerEmail = 'later@example.test';
-    assert.equal(document.recipient, 'customer@example.test');
+    assert.equal(document.recipient, 's001234@example.test');
 });
 test('disabled and missing-recipient events are terminal skipped records', async () => {
-    const service = new CustomerNotificationService();
+    const service = new CustomerNotificationService({ config: { ...config, mode: 'disabled' } });
     const documents = [];
     service.model = async () => ({ async updateOne(filter, update) { documents.push(update.$setOnInsert); } });
     const value = ticket();
     const base = { ticket: value, eventType: 'OPENED', eventId: new ObjectId(), eventSequence: 1, eventAt: new Date(), session: { inTransaction: () => true } };
     await service.enqueue(base);
     assert.equal(documents[0].state, 'SKIPPED'); assert.equal(documents[0].skipReason, 'DELIVERY_DISABLED');
-    delete value.fieldValues.customerEmail;
+    delete value.fieldValues.customerId;
     await service.enqueue(base);
     assert.equal(documents[1].skipReason, 'MISSING_RECIPIENT'); assert.equal(documents[1].nextAttemptAt, null);
 });
@@ -88,8 +88,8 @@ test('status masks addresses and never exposes raw payload or message content', 
     assert.equal(service.toDto({ ...source, manualRetryCount: 3 }).retryable, false);
     assert.equal(service.toDto(source, { includeRecipient: true }).recipient, source.recipient);
 });
-test('fresh IT-Zi topology has exact 4/8/16 counts and typed durable outbox constraints', () => {
-    assert.deepEqual(Object.values(topology.COLLECTIONS).map(rows => rows.length), [4, 8, 16]);
+test('fresh topology has the expected collections and typed durable outbox constraints', () => {
+    assert.deepEqual(Object.values(topology.COLLECTIONS).map(rows => rows.length), [5, 8, 16]);
     const validator = topology.validatorFor('environment', 'runtime');
     assert.deepEqual(validator.$jsonSchema.properties.recordKind.enum, ['SLA_WORKER', 'CUSTOMER_EMAIL']);
     assert.equal(validator.$jsonSchema.oneOf[1].additionalProperties, false);
@@ -109,7 +109,7 @@ test('lease recovery quarantines uncertain attempts and never requeues them', as
 test('bounded exponential retry and database acknowledgement failure do not trigger resend', async () => {
     assert.equal(backoffMs(1, config), 30000); assert.equal(backoffMs(10, config), config.retryMaxMs);
     let sends = 0, writes = 0;
-    const worker = new CustomerNotificationWorker({ config, transport: { async send() { sends++; } } });
+    const worker = new CustomerNotificationWorker({ config, loadCustomerId: async () => 's001234', transport: { async send() { sends++; } } });
     worker.claim = async () => ({ _id: 'synthetic', deliveryMode: 'capture', attemptCount: 1, maxAttempts: 3,
         eventType: 'OPENED', templateVersion: 1, snapshot: { ticketNumber: 'SYNTHETIC-42', status: 'OPEN', eventAt: new Date() } });
     await assert.rejects(worker.process({ async updateOne() { writes++; throw new Error('lost database acknowledgement'); } }, {}));
@@ -122,7 +122,7 @@ test('unknown SMTP result is terminal while explicit transient errors retry only
         [{ code: 'SMTP_TEMPORARY_REJECTION', permanent: false, responseCode: 450 }, 3, 'FAILED'],
         [{ code: 'SMTP_PERMANENT_REJECTION', permanent: true, responseCode: 550 }, 1, 'FAILED']
     ]) {
-        const worker = new CustomerNotificationWorker({ config, transport: { async send() { throw error; } } });
+        const worker = new CustomerNotificationWorker({ config, loadCustomerId: async () => 's001234', transport: { async send() { throw error; } } });
         worker.claim = async () => ({ _id: 'synthetic', deliveryMode: 'capture', attemptCount, maxAttempts: 3,
             eventType: 'OPENED', templateVersion: 1, snapshot: { ticketNumber: 'SYNTHETIC-42', status: 'OPEN', eventAt: new Date() } });
         let write;
@@ -174,4 +174,32 @@ test('worker bounds concurrency across inquiries and serializes each lifecycle g
     } finally {
         Object.assign(factory, original); require.cache[workerPath] = originalModule;
     }
+});
+
+test('server validates the suffix and derives a mailbox without converting or folding the identifier', () => {
+    const { recipientEmail } = require('../src/modules/customerNotifications/emailAddress.js');
+    for (const domain of ['', 'missing-at', '@bad..host', '@bad host', '@x@host']) {
+        assert.throws(() => readCustomerEmailConfig({ NODE_ENV: 'production', TAMAR_EMAIL_DOMAIN: domain }), /TAMAR_EMAIL_DOMAIN/);
+    }
+    for (const domain of ['@ONE.test', '@another.test']) {
+        const config = readCustomerEmailConfig({ NODE_ENV: 'development', CUSTOMER_EMAIL_MODE: 'disabled', TAMAR_EMAIL_DOMAIN: domain });
+        assert.equal(config.mode, 'smtp');
+        assert.equal(recipientEmail(' 00aBc12345 ', config.domain), '00aBc12345' + domain);
+        for (const invalid of [null, 123, '12345678901', 'a@evil', '']) assert.equal(recipientEmail(invalid, domain), null);
+        assert.equal(recipientEmail('a123', domain, /^[0-9]+$/u), null);
+    }
+    assert.throws(() => readCustomerEmailConfig({ NODE_ENV: 'test', CUSTOMER_EMAIL_MODE: 'smtp' }), /loopback capture/);
+});
+
+test('on-behalf IT-Zi intake retains the claimed customer personal number and its leading zeros', () => {
+    const { validatePayload } = require('../src/modules/itzi/validation.js');
+    const { sourceValues } = require('../src/modules/itzi/ItziService.js');
+    const id = '12345678-1234-4123-8123-123456789abc';
+    const body = { schemaVersion: 2, ou: '01', reportedAt: '2026-11-17T00:00:00Z', externalRequestId: id, subject: 'Example', description: 'Example',
+        priority: 'LOW', submission: { mode: 'ON_BEHALF', deviceRelationship: 'UNKNOWN', diagnosticsSource: 'NOT_COLLECTED' },
+        requester: { claimedPersonalNumber: ' 00aB123456 ', displayName: 'Customer' } };
+    assert.equal(sourceValues(validatePayload(body, id)).customerId, '00aB123456');
+    body.requester.claimedPersonalNumber = '12345678901';
+    assert.throws(() => validatePayload(body, id), { code: 'INVALID_ITZI_FIELD' });
+    assert.doesNotThrow(() => validatePayload(body, id, { legacyReplay: true }));
 });

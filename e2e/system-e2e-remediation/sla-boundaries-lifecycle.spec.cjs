@@ -1,4 +1,5 @@
 'use strict';
+const { selectTransferDestination } = require('../inquiry-ui/transfer-destination.cjs');
 const { assertAuditHistory } = require('./assert-audit-history.cjs');
 // DRAFT: copy into e2e/system-e2e-remediation only after the current frozen run.
 // Imports intentionally target that eventual location. No fake clock or worker.
@@ -124,8 +125,7 @@ test('[SLA-06] original SLA survives actual pending transfer acceptance, frozen 
     try {
         await login(source, f.users[0].number); await enterRoom(source, f.room.name);
         const sourceModal = await openTicket(source, ticket);
-        await sourceModal.getByRole('button', { name: 'שליחת פנייה', exact: true }).click();
-        await sourceModal.getByRole('combobox', { name: 'חדר יעד *', exact: true }).selectOption(destination.id);
+        await selectTransferDestination(sourceModal, destination.id);
         await sourceModal.getByPlaceholder('הסיבה להעברת הפנייה').fill('SLA original timestamp continuity');
         const sentResponse = responseFor(source, `/api/tickets/${ticket.id}/transfers`);
         await sourceModal.getByRole('button', { name: 'שליחת הפנייה', exact: true }).click(); expect((await sentResponse).ok()).toBe(true);

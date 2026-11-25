@@ -5,26 +5,28 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "dev:watch": "vite --mode watch",
+    "build": "node scripts/build-production.mjs",
     "build:production": "node scripts/build-production.mjs",
-    "preview": "vite preview",
+    "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
     "test": "node scripts/run-tests.cjs",
     "test:inquiry-layout": "node --test --experimental-test-isolation=none src/features/settings/__tests__/inquiryLayoutBuilder.test.js"
   },
   "dependencies": {
-    "@vitejs/plugin-react": "^4.3.4",
     "exceljs": "4.4.0",
     "jszip": "3.10.1",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "socket.io-client": "^4.8.3",
-    "vite": "^6.0.7",
-    "zustand": "^5.0.14"
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-router-dom": "6.30.6",
+    "socket.io-client": "4.8.3",
+    "zustand": "5.0.16"
   },
   "devDependencies": {
-    "autoprefixer": "^10.4.20",
-    "postcss": "8.5.23",
-    "tailwindcss": "^3.4.17"
+    "@vitejs/plugin-react": "4.7.0",
+    "autoprefixer": "10.6.2",
+    "postcss": "8.5.32",
+    "tailwindcss": "3.4.19",
+    "vite": "6.4.5"
   },
   "overrides": {
     "exceljs": {

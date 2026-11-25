@@ -2,7 +2,7 @@
 // "handler" was the reserved system field ID. The field editor creates
 // field-<type>-<UUID> IDs for custom fields, independently of their labels.
 // Never identify retired fields by a display name, scope, type or value.
-export const isRetiredSystemFieldId = (id) => typeof id === 'string' && id.trim() === 'handler';
+export const isRetiredSystemFieldId = (id) => typeof id === 'string' && ['handler', 'customerEmail'].includes(id.trim());
 
 export const isRetiredSystemField = (field) => isRetiredSystemFieldId(field?.id);
 

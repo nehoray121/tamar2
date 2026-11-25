@@ -1,0 +1,86 @@
+/* Separate distance-viewing profile. Geometry retains the approved 1920x1080
+   proportions through --live-space; text retains the user's rem preference.
+   CSS viewport dimensions already include OS scaling and browser zoom. */
+:root {
+  --live-width: 100vw;
+  --live-height: 100vh;
+  --live-space: min(calc(var(--live-width) / 120), calc(var(--live-height) / 67.5));
+  --live-fluid: min(calc(var(--live-width) / 192), calc(var(--live-height) / 108));
+  --live-meta: clamp(.8125rem, calc(.5rem + var(--live-fluid) * 1.1), 2.1rem);
+  --live-body: clamp(1rem, calc(.625rem + var(--live-fluid) * 1.3), 2.6rem);
+  --live-label: clamp(1.1rem, calc(.65rem + var(--live-fluid) * 1.5), 3rem);
+  --live-heading: clamp(1.5rem, calc(.75rem + var(--live-fluid) * 3.6), 5.5rem);
+  --live-person: clamp(1.2rem, calc(.8rem + var(--live-fluid) * 2), 4rem);
+  --live-number: clamp(1.75rem, calc(1rem + var(--live-fluid) * 3.6), 5.5rem);
+  --live-subject: clamp(2rem, calc(1rem + var(--live-fluid) * 5.5), 7rem);
+  --live-subject-medium: clamp(1.6rem, calc(.8rem + var(--live-fluid) * 3.6), 5.5rem);
+  --live-subject-long: clamp(1.4rem, calc(.7rem + var(--live-fluid) * 2.8), 4.5rem);
+}
+html { font-size: 100%; }
+body { font-family: "Assistant", "Segoe UI", Tahoma, sans-serif; font-size: var(--live-body); display: grid; place-items: center; }
+#app {
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, 56.25vw);
+  min-width: 0;
+  grid-template-rows: calc(6 * var(--live-space)) calc(4.8 * var(--live-space)) minmax(0,1fr) max(calc(13 * var(--live-space)), calc(9.2 * var(--live-body))) calc(2.4 * var(--live-space));
+}
+.lg h1 { font-size: var(--live-heading); }
+.lg small,.cl small,.pill,.k small,.top,.h small,.ft,.ctl button,.ctl select,
+.ib small,.sc small,.rs .tg,.live-source-tag,.ar .live-source-tag { font-size: var(--live-meta); }
+.k b,.h h2 { font-size: var(--live-label); }
+.cl strong,.k strong,.num { font-size: var(--live-number); }
+.cl strong,.num bdi,.ar .id bdi,.sc .id bdi,.tn bdi { direction: ltr; unicode-bidi: isolate; }
+.ds,.tg,.ar .id,.ar .t,.sc .id,.sc .m,.em,.tm { font-size: var(--live-body); }
+.sc .s,.ts,.th,.tn { font-size: var(--live-label); }
+.ib strong { font-size: var(--live-person); }
+.live-source-stack b { font-size: var(--live-body); }
+.live-source-stack > span,.tm .live-source-tag { font-size: var(--live-meta); }
+.tamar-live-header-mode .tamar-dashboard-mode-switch,
+.tamar-live-toast-mode .tamar-dashboard-mode-switch { height: auto; min-height: 2em; }
+.tamar-live-header-mode .tamar-dashboard-mode-switch button,
+.tamar-live-toast-mode .tamar-dashboard-mode-switch button { font-size: var(--live-meta); }
+.lg,.lg > div,.cl,.k > div,.top > span,.ft > span { min-width: 0; }
+.lg { max-width: 58%; }
+.lg h1,.lg small,.ib small,.sc small,.k b,.k small,.ft > span {
+  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.k { gap: calc(.6 * var(--live-space)); }
+.k strong,.num { flex-shrink: 0; }
+#fb { gap: calc(.45 * var(--live-space)); }
+#fb > * { flex-shrink: 0; }
+.sub,.ds,.ts { overflow-wrap: anywhere; text-align: right; }
+.sub,.ts { line-height: 1.16; }
+.num { min-width: 0; max-width: 100%; direction: rtl; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ib { flex-shrink: 0; }
+.ib strong { line-height: 1.3; }
+.ib strong[dir] { text-align: right; }
+.cnt { font-size: var(--live-meta); }
+.ar { height: max(calc(5.2 * var(--live-space)), 3.4em); }
+.ar > div,.rs { min-width: 0; }
+.ar .id { flex-shrink: 0; }
+.rs { overflow: hidden; }
+.tgs { gap: calc(.5 * var(--live-space)); }
+.tg { padding: calc(.25 * var(--live-space)) calc(.7 * var(--live-space)); }
+.ctl button,.ctl select { white-space: nowrap; }
+.sc { gap: calc(.15 * var(--live-space)); padding-block: calc(.35 * var(--live-space)); }
+.sc > div,.sc small { flex-shrink: 0; line-height: 1.15; }
+.sc .s { min-height: 1.15em; }
+@media (max-height: 46rem) {
+  #fb { gap: calc(.33 * var(--live-space)); }
+}
+@media (max-height: 75rem) {
+  .sc .s { -webkit-line-clamp: 1; }
+}
+
+/* When zoom or a large default font leaves insufficient physical room, keep
+   all details reachable. Normal 16:9 desktop/TV sizes retain a single screen. */
+@media (max-height: 42rem), (max-width: 60rem) {
+  body { overflow: auto; display: block; }
+  #app { width: 100%; height: auto; min-height: 100%; grid-template-rows: auto auto minmax(min-content,1fr) auto auto; }
+  #main { grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); }
+  #fb { gap: .5rem; }
+  #sw { min-height: 10rem; }
+  #st { min-height: 8rem; }
+  .hd,.ft { flex-wrap: wrap; gap: .5rem; }
+  .cl { gap: .5rem; }
+}

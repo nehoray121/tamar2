@@ -31,7 +31,7 @@ test('route registry and OpenAPI agree on the canonical bulk assignment endpoint
     assert.match(routeSource, /router\.post\('\/bulk\/assignees'/);
     assert.ok(openApi.paths['/tickets/bulk/assignees']?.post);
     assert.equal(openApi.paths['/tickets/assignees/bulk'], undefined);
-    assert.equal(routeMap.split('\n').filter((line) => /^\| (?:GET|POST|PUT|PATCH|DELETE) \|/.test(line)).length, 40);
+    assert.equal(routeMap.split('\n').filter((line) => /^\| (?:GET|POST|PUT|PATCH|DELETE) \|/.test(line)).length, 41);
     assert.ok(routeMap.includes('| POST | `/api/tickets/bulk/assignees` |'));
     assert.ok(routeMap.includes('| POST | `/api/environments/:environmentId/sub-environments` |'));
     assert.ok(routeMap.includes('| POST | `/api/sub-environments/:subEnvironmentId/rooms` |'));    assert.doesNotMatch(routeSource, /assignees\/bulk|assign-me|transfer/i);

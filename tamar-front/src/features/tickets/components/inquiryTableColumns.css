@@ -1,0 +1,31 @@
+article.tamar-configured-inquiry-row { flex: 0 0 auto; }
+article.tamar-configured-inquiry-row:not([data-board-type="INTAKE"]) { height: 56px; min-height: 56px; grid-template-rows: minmax(0, 1fr); }
+article.tamar-configured-inquiry-row:not([data-board-type="INTAKE"]) > [data-column-id] { max-height: 100%; overflow: hidden; }
+.tamar-fixed-inquiry-number { position: sticky; inset-inline-start: 0; z-index: 1; align-self: stretch; display: flex; flex-direction: column; justify-content: center; background: var(--color-surface-raised); }
+.tamar-fixed-inquiry-number .inquiry-secondary-text { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+.tamar-fixed-inquiry-number .operations-row-identity { flex-wrap: nowrap; }
+.tamar-fixed-inquiry-number .operations-row-slot:has(> *) { margin-inline-start: 0; }
+.tamar-fixed-inquiry-number .operations-row-slot:empty { display: none; }
+.tamar-configured-inquiry-row .tamar-table-wrap .inquiry-secondary-text { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.tamar-configured-inquiry-row .tamar-table-creator { overflow: hidden; }
+.tamar-configured-inquiry-row .tamar-table-creator > .inquiry-secondary-text { flex: 1; }
+.tamar-configured-inquiry-row .tamar-table-creator .inquiry-secondary-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; unicode-bidi: isolate; }
+.tamar-configured-inquiry-row .tamar-row-actions { position: sticky; inset-inline-end: 0; z-index: 2; background: var(--color-surface-raised); }
+.tamar-configured-inquiry-row[data-column-layout] {
+  --inquiry-row-status-width: 11rem;
+  --inquiry-row-trailing-width: calc(var(--inquiry-row-action-count) * (var(--size-icon-button) + var(--space-control)) + var(--inquiry-row-status-width));
+}
+.tamar-configured-inquiry-row[data-column-layout="external"] { --inquiry-row-status-width: 16rem; }
+.tamar-configured-inquiry-row[data-column-layout] .tamar-row-actions { gap: var(--space-control); }
+.tamar-row-action-slot {
+  display: grid;
+  flex: 0 0 var(--size-icon-button);
+  inline-size: var(--size-icon-button);
+  block-size: var(--size-icon-button);
+  place-items: center;
+}
+.tamar-configured-inquiry-row[data-column-layout] .tamar-row-workflow {
+  inline-size: var(--inquiry-row-status-width);
+  justify-content: flex-end;
+}
+@media (max-height: 720px) { .tamar-ticket-rows.flex { row-gap: 2px; } }

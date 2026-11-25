@@ -12,7 +12,7 @@ const InquiryCategoryBadge = ({ category, compact = false }) => {
             dir="rtl"
         >
             <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
-            <span className="max-w-[130px] truncate">{category.name}</span>
+            <span dir="auto" title={category.name} className="max-w-[130px] truncate">{category.name}</span>
             {category.archived && <span className="text-[9px] inquiry-muted-text">בארכיון</span>}
         </span>
     );

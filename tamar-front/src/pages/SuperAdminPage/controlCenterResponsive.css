@@ -38,3 +38,31 @@
     flex: 0 0 auto;
     min-height: min-content;
 }
+
+.tamar-control-center-date-field {
+    inline-size: 10rem;
+    max-inline-size: 100%;
+}
+
+.tamar-control-center-date-input {
+    direction: ltr;
+    unicode-bidi: isolate;
+    font-variant-numeric: tabular-nums;
+}
+
+.tamar-control-center-table:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+@media (max-width: 639px) {
+    .tamar-control-center-page > nav {
+        flex-wrap: wrap;
+        overflow-x: visible;
+    }
+
+    .tamar-control-center-page > nav > button {
+        flex: 1 1 9rem;
+        justify-content: center;
+    }
+}

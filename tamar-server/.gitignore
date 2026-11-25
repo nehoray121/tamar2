@@ -1,9 +1,6 @@
 node_modules/
 .env
 .env.*
-!.env.customer-email.example
-!.env.example
-!.env.production.example
 logs/
 *.log
 coverage/

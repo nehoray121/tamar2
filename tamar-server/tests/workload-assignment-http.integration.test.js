@@ -92,10 +92,13 @@ const Membership=require('../src/modules/memberships/models/OrganizationMembersh
 const Setting=require('../src/modules/settings/models/OrganizationSetting.js');
 const {createDefaultRoomSettings}=require('../src/modules/settings/services/defaultRoomSettings.js');
 const {roomWorkload}=require('../src/modules/analytics/RoomWorkloadService.js');
-const person=async(f,role='ROOM_USER',active=true)=>{
+const person=async(f,role='ROOM_USER',active=true,recent=true)=>{
     const id=++counter,subject='recommend-person-'+id,number='7'+String(id).padStart(6,'0'),canonicalNumber = services.auth.personalNumberService.normalize(number);
     const user=await services.userRepository.create({externalIdentity:{provider:config.auth.providerKey,subject},personalNumber: canonicalNumber,displayName:'Agent '+id,isActive:active});
     const membership=await services.membershipRepository.create({userId:user._id,role,scopeType:'ROOM',scopeId:f.room._id,systemId:f.system._id,environmentId:f.environment._id,subEnvironmentId:f.subEnvironment._id,roomId:f.room._id,isActive:true,assignedBy:f.user._id});
+    if (recent && active && role === 'ROOM_USER') {
+        await services.tickets.ticketService.create(user._id, createBody(f, { subject: 'Eligibility fixture' }));
+    }
     return {user,membership,token:await signToken({subject,personalNumber:number,displayName:user.displayName})};
 };
 const enable=async(f,general={})=>{
@@ -106,6 +109,81 @@ const recommend=async(f,token=f.token)=>requestJson('/api/tickets/assignment-rec
 const post=async(f,extra={},token=f.token)=>requestJson('/api/tickets',{token,method:'POST',body:createBody(f,{clientRequestId:crypto.randomUUID(),...extra})});
 const load=async(f,user,count)=>{const tickets=[];for(let i=0;i<count;i++){const t=await services.tickets.ticketService.create(f.user._id,createBody(f));const assigned=await services.tickets.assignmentService.replace(f.user._id,t.id,t.version,[String(user._id)]);tickets.push(assigned);}return tickets;};
 const counts=f=>roomWorkload(f.room,services.scopeResolver);
+
+test('rolling 168h uses the performer, action time and origin database, including legacy records', async () => {
+    const f = await createFixture();
+    const { modelForEnvironment } = require('../src/infrastructure/database/modelFactory.js');
+    const { recentAssignmentActivity } = require('../src/modules/tickets/services/recentAssignmentActivity.js');
+    const { ObjectId } = require('mongoose').Types;
+    const physical = await modelForEnvironment('Ticket', f.environment._id);
+    const history = physical.db.collection('events');
+    const now = new Date('2026-10-30T12:00:00Z');
+    const hoursAgo = hours => new Date(+now - hours * 3600000);
+    const edge = hoursAgo(168), old = new Date(+edge - 1);
+    const ids = Array.from({ length: 15 }, () => new ObjectId());
+    const cases = [
+        { createdBy: ids[0], createdAt: hoursAgo(23) },
+        { closedBy: ids[1], closedAt: hoursAgo(144), status: 'CLOSED' },
+        { createdBy: ids[2], createdAt: edge },
+        { createdBy: ids[3], createdAt: old, updatedAt: now },
+        { closedBy: ids[4], closedAt: new Date(+now + 1), status: 'CLOSED' },
+        { createdBy: ids[5], createdAt: hoursAgo(2), closedBy: ids[5], closedAt: now, status: 'CLOSED' },
+        { activeAssigneeIds: [ids[6]], updatedAt: now },
+        { createdBy: ids[7].toHexString(), createdAt: hoursAgo(100) },
+        { version: 4, status: 'OPEN' }, // reopened: history is the only surviving closure
+        { status: 'CLOSED', closedByExternal: { source: 'ITZI' }, closedBy: ids[9], closedAt: now },
+        { createdBy: ids[10], createdAt: old }, // later history insertion must not extend the window
+        {}, // legacy creation: actor and time only on the explicit creation event
+        { updatedBy: ids[12], updatedAt: now },
+        { closedBy: ids[13], closedAt: old, status: 'CLOSED', version: 2 },
+        { createdBy: new ObjectId() } // conflicting legacy actor evidence
+    ];
+    const docs = cases.map((row, i) => ({ _id: new ObjectId(), ticketNumber: 'ACT-' + i,
+        sequenceNumber: i + 1, systemId: f.system._id, version: 2, ...row }));
+    await physical.collection.insertMany(docs);
+    const event = (i, eventType, extra = {}) => ({ ticketId: docs[i]._id, recordKind: 'TICKET_HISTORY',
+        eventType, actorUserId: ids[i], versionAfter: 2, createdAt: now, ...extra });
+    await history.insertMany([event(6, 'TICKET_TRANSFER_ACCEPTED'), event(8, 'TICKET_CLOSED'),
+        event(9, 'TICKET_CLOSED', { externalActor: { source: 'ITZI' } }), event(10, 'TICKET_CREATED'),
+        event(11, 'TICKET_CREATED', { actorUserId: String(ids[11]) }), event(12, 'TICKET_UPDATED'),
+        event(13, 'TICKET_CLOSED'), event(14, 'TICKET_CREATED')]);
+    const active = await recentAssignmentActivity(ids, { now });
+    assert.deepEqual(active, new Set([0, 1, 2, 5, 7, 8, 11].map(i => String(ids[i]))));
+    for (const [collection, field, date, name, extra] of [
+        [physical.collection, 'createdBy', 'createdAt', 'ticket_creator_opened', {}],
+        [physical.collection, 'closedBy', 'closedAt', 'ticket_closer_closed', {}],
+        [history, 'actorUserId', 'createdAt', 'ticket_history_actor_action_time', { recordKind: 'TICKET_HISTORY', eventType: 'TICKET_CLOSED' }]
+    ]) {
+        const explain = await collection.find({ [field]: ids[0], [date]: { $gte: edge, $lte: now }, ...extra })
+            .hint(name).explain('executionStats');
+        assert.match(JSON.stringify(explain.queryPlanner.winningPlan), /IXSCAN/);
+    }
+});
+
+test('only eligible handlers rank, activity in another environment counts, manual assignment stays available', async () => {
+    const f = await createFixture(), other = await createFixture();
+    const idle = await person(f, 'ROOM_USER', true, false);
+    const active = await person(other);
+    await person(other); // active outsider
+    await enable(f);
+    assert.equal((await recommend(f)).body.data.candidate, null);
+    await services.membershipRepository.create({ userId: active.user._id, role: 'ROOM_USER', scopeType: 'ROOM',
+        scopeId: f.room._id, roomId: f.room._id, subEnvironmentId: f.subEnvironment._id,
+        environmentId: f.environment._id, systemId: f.system._id, isActive: true, assignedBy: f.user._id });
+    await load(f, active.user, 2);
+    const rec = (await recommend(f)).body.data;
+    assert.equal(rec.candidate.userId, String(active.user._id));
+    // Last eligible handler disappears between preview and commit.
+    await User.updateOne({ _id: active.user._id }, { $set: { isActive: false } });
+    const result = await post(f, { assignmentConfirmation: rec.confirmationToken });
+    assert.equal(result.response.status, 201);
+    const ticket = result.body.data;
+    assert.equal(ticket.currentRoomId, String(f.room._id));
+    assert.deepEqual(ticket.activeAssigneeIds, []);
+    const manual = await services.tickets.assignmentService.replace(f.user._id, ticket.id, ticket.version, [String(idle.user._id)]);
+    assert.deepEqual(manual.activeAssigneeIds, [String(idle.user._id)]);
+    assert.equal((await recommend(f)).body.data.candidate, null);
+});
 
 test('R14 read-only preview chooses loads 0/2/4 and excludes target-room managers and inactive users',async()=>{
     const f=await createFixture(),zero=await person(f),two=await person(f),four=await person(f);await person(f,'ROOM_MANAGER');await person(f,'ROOM_USER',false);await enable(f);await load(f,two.user,2);await load(f,four.user,4);
@@ -140,12 +218,12 @@ test('R14 simultaneous confirmations serialize per room and reject changed load 
     const first=(await recommend(f)).body.data,second=(await recommend(f,secondManager.token)).body.data;
     assert.equal(first.candidate.userId,second.candidate.userId);
     const results=await Promise.all([post(f,{assignmentConfirmation:first.confirmationToken}),post(f,{assignmentConfirmation:second.confirmationToken},secondManager.token)]);
-    assert.deepEqual(results.map(r=>r.response.status).sort(),[201,409]);assert.equal(await Ticket.countDocuments({currentRoomId:f.room._id}),1);assert.equal(await Assignment.countDocuments({roomId:f.room._id,isActive:true}),1);
+    assert.deepEqual(results.map(r=>r.response.status).sort(),[201,409]);assert.equal(await Ticket.countDocuments({currentRoomId:f.room._id,createdBy:{$in:[f.user._id,secondManager.user._id]}}),1);assert.equal(await Assignment.countDocuments({roomId:f.room._id,isActive:true}),1);
     const next=(await recommend(f)).body.data;assert.notEqual(next.candidate.userId,first.candidate.userId);
 });
 test('R14 simultaneous retries commit exactly one ticket, history pair and assignment',async()=>{
     const f=await createFixture();await person(f);await enable(f);const rec=(await recommend(f)).body.data,body={clientRequestId:crypto.randomUUID(),assignmentConfirmation:rec.confirmationToken};
-    const [a,b]=await Promise.all([post(f,body),post(f,body)]);assert.equal(a.response.status,201);assert.equal(b.response.status,201);assert.equal(a.body.data.id,b.body.data.id);assert.equal(await Ticket.countDocuments(),1);assert.equal(await Assignment.countDocuments(),1);assert.equal(await History.countDocuments(),2);
+    const [a,b]=await Promise.all([post(f,body),post(f,body)]);assert.equal(a.response.status,201);assert.equal(b.response.status,201);assert.equal(a.body.data.id,b.body.data.id);assert.equal(await Ticket.countDocuments({createdBy:f.user._id}),1);assert.equal(await Assignment.countDocuments(),1);assert.equal(await History.countDocuments({ticketId:a.body.data.id}),2);
 });
 for(const change of ['deactivate','promote','membership','settings','load','manager','room'])test('R14 stale recommendation rejects '+change,async()=>{
     const f=await createFixture(),u=await person(f);await person(f);await enable(f);const rec=(await recommend(f)).body.data,body={assignmentConfirmation:rec.confirmationToken};
@@ -161,7 +239,7 @@ for(const change of ['deactivate','promote','membership','settings','load','mana
 test('R14 assignment write failure rolls back ticket, reservation consumption, history and assignment',async()=>{
     const f=await createFixture();await person(f);await enable(f);const rec=(await recommend(f)).body.data,reservation=await services.tickets.ticketService.reserveNumber(f.user._id,String(f.room._id)),original=services.tickets.assignmentService.assignmentRepository.createMany;
     services.tickets.assignmentService.assignmentRepository.createMany=async()=>{throw Error('Synthetic transactional failure');};
-    try{const result=await post(f,{reservationId:reservation.id,assignmentConfirmation:rec.confirmationToken});assert.equal(result.response.status,500);assert.equal(await Ticket.countDocuments(),0);assert.equal(await Assignment.countDocuments(),0);assert.equal(await History.countDocuments(),0);}finally{services.tickets.assignmentService.assignmentRepository.createMany=original;}
+    try{const result=await post(f,{reservationId:reservation.id,assignmentConfirmation:rec.confirmationToken});assert.equal(result.response.status,500);assert.equal(await Ticket.countDocuments({createdBy:f.user._id}),0);assert.equal(await Assignment.countDocuments(),0);assert.equal(await History.countDocuments({actorUserId:f.user._id}),0);}finally{services.tickets.assignmentService.assignmentRepository.createMany=original;}
     assert.equal((await post(f,{reservationId:reservation.id,assignmentConfirmation:rec.confirmationToken})).response.status,201);
 });
 test('R14 no candidate allows unassigned creation and all-busy candidates still rank by minimum',async()=>{

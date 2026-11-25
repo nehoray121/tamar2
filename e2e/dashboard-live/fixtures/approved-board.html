@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>תמר · לוח פניות</title>
+<style>
+:root{--bg:#06111D;--card:#0D1B2B;--surf:#12243A;--bd:#24364B;--tx:#F5F8FC;--tx2:#A8B6C8;--ac:#8DB7FF;--ok:#42D6AA;--warn:#F3BD72;--err:#FF6B7C;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+html{font-size:min(.8333vw,1.4815vh)}
+body{background:radial-gradient(70rem 30rem at 85% -10%,#12335c66,transparent),var(--bg);color:var(--tx);font:1.4rem 'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;overflow:hidden}
+#app{height:100%;display:grid;grid-template-rows:6rem 4.8rem 1fr 13rem 2.4rem;gap:1rem;padding:1rem 1.6rem .6rem}
+.c{background:linear-gradient(160deg,#0f2138,var(--card));border:1px solid var(--bd);border-radius:1.4rem;min-height:0;overflow:hidden}
+.n{font-variant-numeric:tabular-nums}
+.hd{display:flex;justify-content:space-between;align-items:center}
+.lg{display:flex;align-items:center;gap:1.2rem}.lg i{width:4.4rem;height:4.4rem;border-radius:1.2rem;background:var(--surf);border:1px solid var(--bd);color:var(--ac);font:800 2.4rem/4.2rem inherit;text-align:center;font-style:normal}
+.lg h1{margin:0;font-size:3rem;line-height:1.1;font-weight:800}.lg small{color:var(--tx2);font-size:1.2rem}
+.cl{display:flex;align-items:center;gap:1.6rem}.cl strong{font-size:4.6rem;line-height:1;font-weight:800;letter-spacing:.02em;direction:ltr}.cl small{display:block;color:var(--tx2);font-size:1.3rem;margin-top:.3rem}
+.pill{display:inline-flex;gap:.6rem;align-items:center;padding:.4rem 1.2rem;border-radius:2rem;font-weight:700;font-size:1.2rem;border:1px solid var(--bd);background:var(--card);white-space:nowrap}
+.pill.ok{color:var(--ok)}.pill.retry,.pill.stale{color:var(--warn)}.pill.down{color:var(--err)}
+#kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem}
+.k{display:flex;justify-content:space-between;align-items:center;padding:0 1.8rem}
+.k b{font-size:1.6rem;display:block;line-height:1.2}.k small{color:var(--tx2);font-size:1.05rem;line-height:1.2}.k strong{font-size:4rem;font-weight:800;line-height:1}
+#main{display:grid;grid-template-columns:7fr 3fr;gap:1rem;min-height:0}
+#fc{padding:1.4rem 2rem 0;display:flex;flex-direction:column;position:relative;background:linear-gradient(160deg,#12294a,var(--card) 60%)}
+.top{display:flex;justify-content:space-between;align-items:center;color:var(--tx2);font-size:1.3rem;font-weight:700}
+#fb{flex:1;display:flex;flex-direction:column;justify-content:space-between;min-height:0;padding:.6rem 0 1.8rem;transition:opacity .35s}
+#fb.sw{opacity:0}
+.num{direction:ltr;unicode-bidi:isolate;color:var(--ac);font-size:3.6rem;font-weight:800;text-align:right;line-height:1}
+.sub{font-weight:800;line-height:1.1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ds{color:var(--tx2);font-size:1.6rem;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ib{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem}
+.ib div{background:#0a1829;border:1px solid var(--bd);border-radius:1rem;padding:1rem 1.4rem;min-width:0}
+.ib small{color:var(--tx2);font-size:1.2rem;display:block}.ib strong{font-size:2.5rem;font-weight:800;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tgs{display:flex;gap:.8rem;flex-wrap:wrap}
+.tg{padding:.4rem 1.3rem;border-radius:.7rem;border:1px solid;font-weight:700;font-size:1.4rem;white-space:nowrap}
+#pg{position:absolute;inset:auto 0 0 0;height:.5rem;background:#0a1829}#pg i{display:block;height:100%;background:linear-gradient(90deg,var(--ac),var(--ok));transition:width .25s linear;margin-inline-start:auto}
+.q{display:flex;flex-direction:column}
+.h{display:flex;justify-content:space-between;align-items:center;padding:1rem 1.4rem .6rem}.h h2{margin:0;font-size:1.9rem;font-weight:800}.h small{color:var(--tx2);font-size:1.1rem}
+.cnt{min-width:2.8rem;text-align:center;padding:.1rem .7rem;border-radius:.6rem;background:var(--surf);border:1px solid var(--bd);color:var(--warn);font-weight:800;font-size:1.4rem;white-space:nowrap}
+#ad{flex:1;min-height:0;overflow:hidden}
+.ar{padding:.5rem 1.4rem;border-top:1px solid var(--bd);height:5.2rem;display:flex;flex-direction:column;justify-content:center;gap:.3rem}
+.ar>div{display:flex;justify-content:space-between;align-items:center;gap:.6rem;white-space:nowrap}
+.id{direction:ltr;unicode-bidi:isolate}
+.ar .id{color:var(--ac);font-weight:800;font-size:1.4rem}.ar .t{font-size:1.4rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rs{display:flex;gap:.5rem}.rs .tg{font-size:1.1rem;padding:.1rem .7rem}
+#sw{display:flex;flex-direction:column}#sw .h{padding:.7rem 1.4rem .3rem}
+#st{flex:1;display:flex;gap:1rem;overflow:hidden;padding:0 1.2rem 1rem}
+.sc{flex:0 0 28rem;height:100%;background:var(--surf);border:1px solid var(--bd);border-radius:1rem;padding:.6rem 1.2rem;border-inline-start:.5rem solid var(--bd);display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+.sc.on{outline:2px solid var(--ac)}
+.sc>div{display:flex;justify-content:space-between;gap:.6rem;white-space:nowrap}
+.sc .id{color:var(--ac);font-size:1.3rem;font-weight:700}.sc .s{font-size:1.5rem;font-weight:800;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}.sc .m{font-size:1.25rem;color:var(--tx2);overflow:hidden;text-overflow:ellipsis}
+.em{padding:1.6rem 1.4rem;color:var(--tx2);font-size:1.5rem}
+.ft{display:flex;justify-content:space-between;align-items:center;font-size:1.05rem;color:var(--tx2)}
+.ctl{display:flex;gap:.5rem;transition:opacity .6s}.ctl.hide{opacity:0}
+.ctl button,.ctl select{font:inherit;font-size:1.05rem;font-weight:700;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:.6rem;padding:.2rem .9rem;cursor:pointer}
+.stale #main,.down #main{opacity:.8}
+#toast{position:fixed;top:1rem;left:50%;width:66rem;max-width:92vw;transform:translate(-50%,-130%);opacity:0;pointer-events:none;z-index:50;background:linear-gradient(160deg,#12294a,#0D1B2B);border:1px solid #3b5f95;border-radius:1.4rem;box-shadow:0 1.2rem 3rem rgba(0,0,0,.45);overflow:hidden;transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .35s}
+#toast.on{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+#toast.crit{border-color:var(--err);box-shadow:0 1.2rem 3rem rgba(0,0,0,.45),0 0 0 1px color-mix(in srgb,var(--err) 40%,transparent)}
+.th{display:flex;align-items:center;gap:1rem;padding:1rem 1.4rem .3rem;font-size:1.8rem}.th b{flex:1;font-weight:800}
+.ti{width:3.4rem;height:3.4rem;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 18%,transparent);color:var(--ac)}.crit .ti{background:color-mix(in srgb,var(--err) 20%,transparent);color:var(--err)}
+.tx{font:inherit;font-size:2.2rem;line-height:1;width:3rem;height:3rem;border:0;border-radius:.6rem;background:transparent;color:var(--tx2);cursor:pointer}.tx:hover{background:var(--surf);color:var(--tx)}
+.tb{padding:.2rem 1.6rem 1.2rem}.tn{direction:ltr;unicode-bidi:isolate;color:var(--ac);font-size:1.7rem;font-weight:800;text-align:right}
+.ts{font-size:2.4rem;font-weight:800;line-height:1.15;margin:.3rem 0 .9rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tm{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;font-size:1.6rem;color:var(--tx2)}.tm b{color:var(--tx)}
+.tp{display:block;height:.35rem;background:var(--ac);animation:tp 5s linear forwards;margin-inline-start:auto}.crit .tp{background:var(--err)}
+@keyframes tp{from{width:100%}to{width:0}}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+@media (prefers-reduced-motion:reduce){#fb{transition:none}#pg i{transition:none}}
+</style></head><body>
+<div id="app">
+ <header class="hd">
+  <div class="lg"><i>ת</i><div><h1 id="ttl"></h1><small id="path"></small></div></div>
+  <div class="cl"><span class="pill ok" id="cn"></span><div><strong class="n" id="ck"></strong><small id="dt"></small></div></div>
+ </header>
+ <section id="kpi"></section>
+ <section id="main">
+  <div class="c" id="fc"><div class="top"><span>פנייה במיקוד</span><span class="n" id="fi"></span></div><div id="fb"></div><div id="pg"><i></i></div></div>
+  <div class="c q"><div class="h"><h2>דורש תשומת לב</h2><span class="cnt n" id="uc"></span></div><div id="ad"></div></div>
+ </section>
+ <section class="c" id="sw"><div class="h"><h2>פניות פתוחות</h2><small>מספר תקלה · נושא · סטטוס · טכנאי</small></div><div id="st"></div></section>
+ <footer class="ft"><div class="ctl" id="ctl"><select id="vw"></select><button id="bp">השהיית סבב</button><button id="bn">+ הדמיית פנייה חדשה</button><button id="bo">יצירת ניתוק</button><button id="bf">מסך מלא</button></div><span id="up"></span></footer>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+const TZ='Asia/Jerusalem',M=60000,now=()=>Date.now(),$=s=>document.querySelector(s),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const jm=()=>{const p={};new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).forEach(x=>p[x.type]=x.value);return +p.hour*60+ +p.minute+ +p.second/60};
+const hms=t=>new Date(t).toLocaleTimeString('he-IL',{timeZone:TZ,hour12:false});
+const fm=m=>m<1?'ממש עכשיו':m<60?Math.round(m)+' דקות':m<1440?Math.floor(m/60)+' שעות':Math.floor(m/1440)+' ימים';
+const LB={LOW:'נמוכה',MEDIUM:'בינונית',HIGH:'גבוהה',CRITICAL:'קריטית'},RK={CRITICAL:4,HIGH:3,MEDIUM:2,LOW:1},UC={CRITICAL:'var(--err)',HIGH:'var(--warn)',MEDIUM:'var(--ac)',LOW:'var(--tx2)'};
+const SC={'חדשה':'var(--ac)','בטיפול':'var(--ok)','ממתינה למשתמש':'var(--warn)','ממתינה לספק':'var(--tx2)'},STAT=Object.keys(SC);
+const LIM={CRITICAL:240,HIGH:1440,MEDIUM:4320,LOW:7200}; /* הדגמה: כללי SLA אמיתיים מגיעים מתמר */
+const age=t=>(now()-t.created)/M,brch=t=>age(t)>LIM[t.urgency];
+
+/* ===== DATA LAYER (demo) — replace `api` with Tamar REST/Socket.IO; the UI only reads the snapshot ===== */
+const ROOMS=[{id:'r1',name:'חדר טכנאים א׳',path:'מערכת תמר · סביבת פיתוח · תת־סביבה א׳'},{id:'r2',name:'חדר טכנאים ב׳',path:'מערכת תמר · סביבת פיתוח · תת־סביבה ב׳'},{id:'r3',name:'מוקד תשתיות',path:'מערכת תמר · סביבת תפעול · תת־סביבה ג׳'}];
+const SUBJ=[['אין שמע בטלפון ה־Cisco בעמדה','הצד השני לא שומע את המשתמש בשיחות נכנסות ויוצאות.'],['תקלה במדפסת הרשת בחמ״ל','המדפסת מציגה שגיאת נייר תקוע אך אין נייר במסלול.'],['בעיה בזיהוי כרטיס חכם','הקורא לא מזהה את הכרטיס והמשתמש נעול מחוץ למערכת.'],['איפוס סיסמה למשתמש חדש','המשתמש לא הצליח להיכנס בכניסה הראשונה.'],['האטה חמורה בשרת הקבצים','פתיחת קבצים לוקחת יותר מדקה אצל כל הצוות.'],['לא ניתן להתחבר ל־VPN מהבית','החיבור נכשל עם שגיאת אימות לאחר עדכון.'],['תקלה ממושכת בחיבור לשרת הדפוס הארגוני ובעיות הדפסה חוזרות בכל קומות הבניין','ההדפסות נתקעות בתור ונמחקות ללא הודעת שגיאה.'],['מחשב נייד לא עולה','המסך נשאר שחור לאחר לוגו היצרן.']];
+const NAMES=['תומר אלון','נועה ברק','יובל שמש','רחל מזרחי','אסף גבאי','מירב דהן','עידו פרץ'],TECH=['יותם כהן','דנה לוי','רן אזולאי','מיכל ביטון'];
+let seed=23;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const ri=(a,b)=>Math.floor(a+rnd()*(b-a+1)),pick=a=>a[Math.floor(rnd()*a.length)];
+let N=104200,RQ=1020;const S={tickets:[],pending:[],closedN:0};
+const urg=()=>{const r=rnd();return r<.12?'CRITICAL':r<.35?'HIGH':r<.75?'MEDIUM':'LOW'};
+function mk(closed){const mt=Math.max(10,Math.round(jm())),sb=pick(SUBJ),id=++N;const t={id:'TAMAR-'+String(id).padStart(8,'0'),room:pick(ROOMS).id,subject:sb[0],desc:sb[1],reporter:pick(NAMES),phone:'050-000-'+String(1000+id%900).padStart(4,'0'),status:pick(STAT),urgency:urg(),tech:rnd()<.2?null:pick(TECH),created:now()-(rnd()<.45?ri(3,mt):ri(mt,5*1440))*M,closed:null};
+ if(closed){t.closed=now()-ri(3,mt)*M;t.created=t.closed-ri(20,2500)*M;t.status='סגורה'}return t}
+const newReq=()=>({id:'REQ-'+(++RQ),subject:pick(SUBJ)[0],type:'אישור קליטת בקשה',room:pick(ROOMS).id,reporter:pick(NAMES),since:now()-ri(3,40)*M});
+(function(){for(let i=0;i<14;i++)S.tickets.push(mk());for(let i=0;i<6;i++)S.tickets.push(mk(true));for(let i=0;i<5;i++)S.pending.push(newReq());S.pending[0].since=now()-95*M;
+ const o=S.tickets.filter(t=>!t.closed);o[0].urgency='CRITICAL';o[1].tech=null;o[2].subject=SUBJ[6][0]})();
+function mutate(force){const op=S.tickets.filter(t=>!t.closed),r=force?0:rnd();
+ if(r<.3){const t=mk();Object.assign(t,{created:now(),status:'חדשה',tech:null,urgency:force&&rnd()<.7||rnd()<.3?'CRITICAL':t.urgency});S.tickets.push(t)}
+ else if(r<.5&&op.length>3){const t=pick(op);t.closed=now();t.status='סגורה'}
+ else if(r<.65&&S.pending.length){const p=S.pending.shift(),t=mk();Object.assign(t,{subject:p.subject,room:p.room,reporter:p.reporter,created:now(),status:'חדשה'});S.tickets.push(t)}
+ else if(op.length){const t=pick(op);t.status=pick(STAT);if(!t.tech)t.tech=pick(TECH)}
+ if(rnd()<.25)S.pending.push(newReq())}
+setInterval(mutate,20000);
+const api={async page(p){await sleep(60);return S.tickets.slice((p-1)*20,p*20).map(x=>({...x}))},
+ async all(){let p=1,a=[],r;do{r=await this.page(p++);a.push(...r)}while(r.length===20);return{tickets:a,pending:S.pending.map(x=>({...x}))}}};
+
+/* ===== state ===== */
+const tg=(x,c)=>`<span class="tg" style="color:${c};border-color:color-mix(in srgb,${c} 55%,transparent);background:color-mix(in srgb,${c} 11%,transparent)">${x}</span>`;
+const DW=14;let seenAll=null,D=null,lastOk=0,offline=false,busy=false,delay=15000,sel='r1',cur=null,visited=new Set(),seen=null,jump=null,el=0,paused=false,pi=0,si=0;
+const roomIds=()=>sel==='overview'?ROOMS.map(r=>r.id):[sel];
+const rn=id=>ROOMS.find(r=>r.id===id).name;
+function conn(){const a=(now()-lastOk)/1000;if(!D)return offline?['down','הנתונים אינם זמינים']:['retry','מתחבר…'];if(!offline&&a<60)return['ok','מחובר'];if(a<60)return['retry','מתחבר מחדש'];if(a<300)return['stale','הנתונים אינם עדכניים'];return['down','הנתונים אינם זמינים']}
+let pt;async function poll(){if(busy)return;clearTimeout(pt);busy=true;try{if(offline)throw 0;const s=await api.all();D=s;lastOk=now();delay=15000;const ids=new Set(s.tickets.map(t=>t.id));if(seenAll)s.tickets.filter(t=>!seenAll.has(t.id)&&!t.closed&&roomIds().includes(t.room)).sort((a,b)=>a.created-b.created).forEach(notify);seenAll=ids;
+  const cs=s.tickets.filter(t=>!t.closed&&t.urgency==='CRITICAL').map(t=>t.id);if(seen){const nw=cs.find(i=>!seen.has(i));if(nw)jump=nw}seen=new Set(cs);render()}catch(e){delay=Math.min(delay*2,60000)}busy=false;pt=setTimeout(poll,delay)}
+function calc(){const ids=roomIds(),T=D.tickets.filter(t=>ids.includes(t.room)),mid=now()-jm()*M;
+ const op=T.filter(t=>!t.closed).sort((a,b)=>RK[b.urgency]-RK[a.urgency]||a.created-b.created||(a.id<b.id?-1:1));
+ return{op,P:D.pending.filter(p=>ids.includes(p.room)),opened:T.filter(t=>t.created>=mid).length,closed:T.filter(t=>t.closed>=mid).length,multi:ids.length>1}}
+
+/* ===== render ===== */
+function render(){if(!D)return;const V=calc(),R=ROOMS.find(r=>r.id===sel);
+ $('#ttl').textContent='לוח פניות | '+(R?R.name:'תצוגה מרכזית');$('#path').textContent=R?R.path:'כל החדרים המורשים';
+ const K=[['פניות פתוחות','כל הפניות הפעילות בחדר',V.op.length,'var(--ac)'],['ממתינות לאישור','בקשות שטרם הפכו לפניות',V.P.length,'var(--warn)'],['נפתחו היום','מאז חצות (שעון ישראל)',V.opened,'var(--ac)'],['נסגרו היום','טופלו והושלמו',V.closed,'var(--ok)']];
+ $('#kpi').innerHTML=K.map(k=>`<div class="c k"><div><b><span style="color:${k[3]}">●</span> ${k[0]}</b><small>${k[1]}</small></div><strong class="n">${k[2]}</strong></div>`).join('');
+ const Q=V.op;if(jump&&Q.some(t=>t.id===jump)){show(jump,Q);}else if(!Q.some(t=>t.id===cur))show(nextId(Q),Q);else focus(Q);jump=null;
+ side(Q,V);$('#up').textContent='עודכן לאחרונה: '+hms(lastOk)+' · כל הפניות והטיפולים בהדמיה הם נתוני הדגמה בלבד'}
+function nextId(Q){if(!Q.length)return null;let c=Q.filter(t=>!visited.has(t.id)&&t.id!==cur);if(!c.length){visited.clear();c=Q.filter(t=>t.id!==cur);if(!c.length)c=Q}return c[0].id}
+function show(id,Q){cur=id;if(id)visited.add(id);el=0;const b=$('#fb'),multi=Q&&Q.length>1;if(multi)b.classList.add('sw');setTimeout(()=>{b.classList.remove('sw');focus(calc().op)},multi?300:0)}
+function focus(Q){const b=$('#fb'),t=Q.find(x=>x.id===cur),multi=roomIds().length>1;$('#pg').style.display=Q.length>1?'':'none';
+ if(!t){$('#fi').textContent='';b.innerHTML='<div class="em" style="margin:auto;font-size:3rem;font-weight:800;color:var(--tx)">אין כרגע פניות פתוחות בחדר</div>';strip(Q,multi);return}
+ const L=t.subject.length,fs=L<=26?'5.2rem':L<=50?'3.9rem':'3.2rem',a=age(t);
+ $('#fi').textContent='פנייה '+(Q.indexOf(t)+1)+' מתוך '+Q.length;
+ b.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline"><div class="num n">${t.id}</div>${multi?tg(rn(t.room),'var(--tx2)'):''}</div>
+ <div class="sub" style="font-size:${fs}">${t.subject}</div><div class="ds">${t.desc}</div>
+ <div class="ib"><div><small>שם הפונה</small><strong>${t.reporter||'לא צוין'}</strong></div><div><small>מספר טלפון</small><strong class="n" dir="ltr" style="text-align:right">${t.phone||'לא צוין'}</strong></div><div><small>טכנאי מטפל</small><strong>${t.tech||'טרם שובץ'}</strong></div></div>
+ <div class="tgs">${tg(t.status,SC[t.status])}${tg((t.urgency==='CRITICAL'?'⚠ ':'')+'דחיפות '+LB[t.urgency],UC[t.urgency])}${tg('נפתחה לפני '+fm(a),'var(--tx2)')}${brch(t)?tg('⏱ חריגת SLA','var(--err)'):''}${t.tech?'':tg('ללא מטפל','var(--warn)')}</div>`;strip(Q,multi)}
+/* כרטיס אחד: בקשות IT-Zi ממתינות + פניות קריטיות/חורגות/ללא מטפל */
+function side(Q,V){const L=[];
+ Q.forEach(t=>{const r=[];let p=0;if(t.urgency==='CRITICAL'){r.push(['קריטית','var(--err)']);p=5}if(brch(t)){r.push(['חריגה של '+fm(age(t)-LIM[t.urgency]),'var(--err)']);p=Math.max(p,4)}if(!t.tech){r.push(['ללא מטפל','var(--warn)']);p=Math.max(p,2)}if(r.length)L.push({id:t.id,s:t.subject,r,p,t0:t.created})});
+ V.P.forEach(q=>{const w=(now()-q.since)/M,r=[['ממתינה לאישור','var(--warn)']];if(w>60)r.push(['המתנה '+fm(w),'var(--warn)']);L.push({id:q.id,s:q.type+' · '+q.subject,r,p:w>60?3:1,t0:q.since})});
+ L.sort((a,b)=>b.p-a.p||a.t0-b.t0);
+ const k=Math.max(1,Math.floor($('#ad').clientHeight/(parseFloat(getComputedStyle(document.documentElement).fontSize)*5.2))),pgs=Math.max(1,Math.ceil(L.length/k));if(pi>=pgs)pi=0;
+ $('#uc').textContent=L.length?(pgs>1?(pi*k+1)+'–'+Math.min(L.length,pi*k+k)+' מתוך ':'')+L.length:'0';
+ $('#ad').innerHTML=L.length?L.slice(pi*k,pi*k+k).map(x=>`<div class="ar"><div><span class="id n">${x.id}</span><span class="rs">${x.r.slice(0,2).map(r=>tg(r[0],r[1])).join('')}</span></div><span class="t">${x.s}</span></div>`).join(''):'<div class="em">אין כרגע פריטים שדורשים תשומת לב</div>'}
+function strip(Q,multi){const s=$('#st'),sl=s.scrollLeft;
+ s.innerHTML=Q.length?Q.map(t=>`<div class="sc ${t.id===cur?'on':''}" style="border-inline-start-color:${UC[t.urgency]}"><div><span class="id n">${t.id}</span>${t.urgency==='CRITICAL'?'<span style="color:var(--err);font-weight:800;font-size:1.15rem">⚠ קריטית</span>':''}</div><div class="s">${t.subject}</div><div class="m"><span style="color:${SC[t.status]}">●</span> ${t.status} · ${t.tech||'טרם שובץ'}${multi?' · '+rn(t.room):''}</div></div>`).join(''):'<div class="em">אין פניות פתוחות</div>';s.scrollLeft=sl}
+function stripTick(){const s=$('#st'),c=[...s.children].filter(x=>x.classList.contains('sc'));if(c.length<2)return;const g=c[1].offsetLeft-c[0].offsetLeft,w=Math.abs(g),vis=Math.max(1,Math.floor((s.clientWidth+10)/w));if(c.length<=vis){s.scrollTo({left:0});return}si=si+1>c.length-vis?0:si+1;s.scrollTo({left:(g<0?-1:1)*si*w,behavior:'smooth'})}
+
+/* ===== shell ===== */
+$('#vw').innerHTML=ROOMS.map(r=>`<option value="${r.id}">${r.name}</option>`).join('')+'<option value="overview">תצוגה מרכזית</option>';
+$('#vw').onchange=e=>{sel=e.target.value;cur=null;visited.clear();render()};
+$('#bp').onclick=()=>{paused=!paused;$('#bp').textContent=paused?'המשך סבב':'השהיית סבב'};
+$('#bn').onclick=demoNew;
+$('#bo').onclick=()=>{offline=!offline;$('#bo').textContent=offline?'חיבור מחדש':'יצירת ניתוק'};
+$('#bf').onclick=()=>document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();
+let ht;const wake=()=>{$('#ctl').classList.remove('hide');clearTimeout(ht);ht=setTimeout(()=>$('#ctl').classList.add('hide'),6000)};['mousemove','keydown','click'].forEach(e=>addEventListener(e,wake));wake();
+function clock(){const d=new Date();$('#ck').textContent=d.toLocaleTimeString('he-IL',{timeZone:TZ,hour12:false});$('#dt').textContent=d.toLocaleDateString('he-IL',{timeZone:TZ,weekday:'long',day:'numeric',month:'long',year:'numeric'});
+ const c=conn(),p=$('#cn');p.className='pill '+c[0];p.textContent={ok:'● ',retry:'◐ ',stale:'⚠ ',down:'✕ '}[c[0]]+c[1]+(c[0]==='ok'?' · נתוני הדגמה':'');document.body.className=c[0]}
+setInterval(clock,1000);clock();
+setInterval(()=>{if(!D)return;if(!paused){el+=.25;const Q=calc().op;if(Q.length>1&&el>=DW){show(nextId(Q),Q)}}$('#pg i').style.width=Math.min(100,el/DW*100)+'%'},250);
+setInterval(()=>{if(D){pi++;const V=calc();side(V.op,V);stripTick()}},8000);
+setInterval(()=>{if(D)focus(calc().op)},10000);
+/* ===== התראת פנייה חדשה: תור, מוצגת אחת בכל פעם ===== */
+const TQ=[];let tBusy=false,tt=null,cl=false;
+const BELL='<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>';
+function notify(t){TQ.push(t);if(!tBusy)nextToast()}
+function nextToast(){const t=TQ.shift(),e=$('#toast');if(!t){tBusy=false;return}tBusy=true;const crit=t.urgency==='CRITICAL',multi=roomIds().length>1;
+ e.className=crit?'crit':'';
+ e.innerHTML=`<div class="th"><span class="ti">${BELL}</span><b>פנייה חדשה התקבלה</b><button class="tx" aria-label="סגירה">×</button></div><div class="tb"><div class="tn n">${t.id}</div><div class="ts">${t.subject}</div><div class="tm"><span>מאת: <b>${t.reporter||'לא צוין'}</b></span>${tg((crit?'⚠ ':'')+'דחיפות '+LB[t.urgency],UC[t.urgency])}${multi?tg(rn(t.room),'var(--tx2)'):''}</div></div><i class="tp"></i>`;
+ e.querySelector('.tx').onclick=closeToast;void e.offsetWidth;e.classList.add('on');tt=setTimeout(closeToast,5000)}
+function closeToast(){if(cl)return;cl=true;clearTimeout(tt);$('#toast').classList.remove('on');setTimeout(()=>{cl=false;nextToast()},550)}
+function demoNew(){mutate(true);S.tickets[S.tickets.length-1].room=roomIds()[0];poll()}
+setTimeout(demoNew,6000);
+poll();
+</script></body></html>

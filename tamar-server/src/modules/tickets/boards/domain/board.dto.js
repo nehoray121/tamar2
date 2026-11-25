@@ -1,4 +1,5 @@
 const { toSlaDto } = require('../../../sla/slaCore.js');
+const { transferActionSummary } = require('../../transfers/domain/transfer.dto.js');
 const id = (value) => value ? String(value) : null;
 
 const toCategorySummary = (category) => category ? ({
@@ -43,6 +44,9 @@ const toTicketSummary = (ticket, capabilities = {}, now = new Date()) => ({
     version: ticket.version,
     createdAt: ticket.createdAt,
     updatedAt: ticket.updatedAt,
+    creator: ticket.creator,
+    closure: ticket.status === 'CLOSED' ? { closedAt: ticket.closedAt, actor: ticket.closureActor, summary: ticket.closureSummary } : null,
+    reopenedBy: ticket.reopenedBy,
     closedAt: ticket.closedAt || null,
     reopenedAt: ticket.status === 'OPEN' ? (ticket.reopenedAt || null) : null,
     capabilities: capabilities || {}
@@ -83,15 +87,8 @@ const toTransferBoardItem = (
     roomId: id(roomId),
     ticket: toTicketSummary(ticket, ticketCapabilities, now),
     transfer: {
-        id: id(transfer._id),
-        sequence: transfer.sequence,
-        status: transfer.status,
+        ...transferActionSummary(transfer),
         externalState,
-        sourceRoomId: id(transfer.sourceRoomId),
-        destinationRoomId: id(transfer.destinationRoomId),
-        initiatedAt: transfer.initiatedAt,
-        acceptedAt: transfer.acceptedAt || null,
-        cancelledAt: transfer.cancelledAt || null,
         version: transfer.version ?? null
     },
     boardState: toStateDto(state, { category, capabilities })

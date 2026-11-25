@@ -8,8 +8,8 @@ const labels = Object.freeze({
     SKIPPED: 'לא נשלחה'
 });
 const skipped = Object.freeze({
-    NO_RECIPIENT: 'לא נשלחה — לא הוזנה כתובת דוא״ל ללקוח',
-    MISSING_RECIPIENT: 'לא נשלחה — לא הוזנה כתובת דוא״ל ללקוח',
+    NO_RECIPIENT: 'לא נשלחה — אין נמען זמין',
+    MISSING_RECIPIENT: 'לא נשלחה — פרטי הנמען חסרים או אינם תקינים',
     DELIVERY_DISABLED: 'לא נשלחה — משלוח הדוא״ל מושבת',
     DISABLED: 'לא נשלחה — משלוח הדוא״ל מושבת'
 });

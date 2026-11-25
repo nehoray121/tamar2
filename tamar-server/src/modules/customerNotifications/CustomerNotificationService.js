@@ -3,7 +3,7 @@ const { createHash } = require('node:crypto');
 const AppError = require('../../shared/errors/AppError.js');
 const { modelForEnvironment } = require('../../infrastructure/database/modelFactory.js');
 const { RECORD_KIND, EVENT_TYPES } = require('./CustomerNotification.js');
-const { readCustomerEmailConfig } = require('./config.js');
+const { ACTIVE_DELIVERY_MODE, DEFAULTS, notificationRecipient, readEnvironmentMailSettings } = require('./config.js');
 const { TEMPLATE_VERSION } = require('./customerEmailTemplates.js');
 const { normalizeCustomerEmail, maskEmail } = require('./emailAddress.js');
 
@@ -12,11 +12,11 @@ const shortText = value => String(value ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').
 const notificationIdentity = ({ ticketId, eventType, eventSequence }) => {
     const dedupKey = `${ticketId}:${eventType}:${eventSequence}`;
     const hash = createHash('sha256').update(dedupKey).digest('hex');
-    return { dedupKey, id: `customer-email:${hash}`, messageId: `<tamar-${hash}@customer-notifications.invalid>` };
+    return { dedupKey, id: `customer-email:${hash}`, messageId: `<tamar-personal-${hash}@customer-notifications.invalid>` };
 };
 class CustomerNotificationService {
-    constructor({ config = readCustomerEmailConfig({}), logger, clock = () => new Date() } = {}) {
-        Object.assign(this, { config, logger, clock });
+    constructor({ config = DEFAULTS, logger, clock = () => new Date(), loadSettings = readEnvironmentMailSettings } = {}) {
+        Object.assign(this, { config, logger, clock, loadSettings });
     }
     async model(ticket, session) {
         if (!ticket?._id || !ticket.storageEnvironmentId) throw failure('CUSTOMER_EMAIL_CANONICAL_TICKET_REQUIRED', 'Canonical inquiry storage is required', 500);
@@ -27,31 +27,35 @@ class CustomerNotificationService {
         if (!EVENT_TYPES.includes(eventType) || !eventId || !Number.isInteger(eventSequence) || eventSequence < 1 || !Number.isFinite(new Date(eventAt).getTime())) {
             throw failure('CUSTOMER_EMAIL_EVENT_INVALID', 'Invalid customer notification event', 500);
         }
-        const recipient = normalizeCustomerEmail(ticket.fieldValues?.customerEmail);
-        if (recipient === null) throw failure('CUSTOMER_EMAIL_RECIPIENT_INVALID', 'Invalid customer email', 422);
         const Model = await this.model(ticket, session);
         const identity = notificationIdentity({ ticketId: ticket._id, eventType, eventSequence });
         const now = this.clock();
-        const skipReason = !recipient ? 'MISSING_RECIPIENT' : this.config.mode === 'disabled' ? 'DELIVERY_DISABLED' : null;
-        const state = skipReason ? 'SKIPPED' : this.config.configurationError ? 'FAILED' : 'QUEUED';
+        const settings = this.config.mode === 'disabled' ? null : await this.loadSettings(ticket.environmentId, session);
+        const recipient = notificationRecipient(ticket.fieldValues?.customerId, settings?.defaultEmailDomain);
+        const from = normalizeCustomerEmail(settings?.fromAddress) || null;
+        const replyTo = normalizeCustomerEmail(settings?.replyTo) || null;
+        const skipReason = this.config.mode === 'disabled' ? 'DELIVERY_DISABLED' : !recipient ? 'MISSING_RECIPIENT' : null;
+        const state = skipReason ? 'SKIPPED' : !from ? 'FAILED' : 'QUEUED';
         const document = {
             _id: identity.id, recordKind: RECORD_KIND, schemaVersion: 1, dedupKey: identity.dedupKey,
             ticketId: ticket._id, storageEnvironmentId: ticket.storageEnvironmentId, systemId: ticket.systemId,
             handlingEnvironmentId: ticket.environmentId, handlingRoomId: ticket.currentRoomId,
             eventId: String(eventId), eventType, eventSequence, eventAt: new Date(eventAt),
-            recipient: recipient || null, from: this.config.from || null, replyTo: this.config.replyTo || null,
-            deliveryMode: this.config.mode,
+            recipient, from, replyTo,
+            deliveryMode: this.config.mode === 'disabled' ? 'disabled' : ACTIVE_DELIVERY_MODE,
             snapshot: { customerName: shortText(customerName ?? ticket.fieldValues?.customerName), ticketNumber: shortText(ticket.ticketNumber),
                 eventAt: new Date(eventAt), status: eventType === 'OPENED' ? 'OPEN' : 'CLOSED', handlingRoomName: shortText(handlingRoomName) },
             templateVersion: TEMPLATE_VERSION, messageId: identity.messageId, state, skipReason,
             attemptCount: 0, manualRetryCount: 0, maxAttempts: this.config.maxAttempts,
             nextAttemptAt: state === 'QUEUED' ? now : null, leaseOwner: null, leaseUntil: null,
             attemptStartedAt: null, acceptedAt: null, completedAt: state === 'QUEUED' ? null : now,
-            lastErrorCode: state === 'FAILED' ? this.config.configurationError : null, lastResponseCode: null,
+            lastErrorCode: state === 'FAILED' ? 'CUSTOMER_EMAIL_SENDER_MISSING' : null, lastResponseCode: null,
             createdAt: now, updatedAt: now
         };
         // $setOnInsert preserves the original recipient/content if an event is replayed.
         await Model.updateOne({ _id: identity.id, recordKind: RECORD_KIND }, { $setOnInsert: document }, { upsert: true, session, runValidators: true, timestamps: false });
+        if (skipReason === 'MISSING_RECIPIENT') this.logger?.warn('customer_email.missing_recipient', { ticketId: ticket._id, eventType });
+        if (state === 'FAILED') this.logger?.warn('customer_email.enqueue.failed', { ticketId: ticket._id, code: document.lastErrorCode });
         return { id: identity.id, state, skipReason };
     }
     toDto(row, { includeRecipient = false } = {}) {
@@ -60,7 +64,7 @@ class CustomerNotificationService {
             skipReason: row.skipReason || null, attemptCount: row.attemptCount, acceptedAt: row.acceptedAt || null,
             nextAttemptAt: row.nextAttemptAt || null, lastErrorCode: row.lastErrorCode || null,
             recipientMasked: maskEmail(row.recipient), ...(includeRecipient ? { recipient: row.recipient } : {}),
-            retryable: row.state === 'FAILED' && row.manualRetryCount < 3 && row.deliveryMode === this.config.mode && this.config.mode !== 'disabled' && !this.config.configurationError
+            retryable: row.state === 'FAILED' && row.manualRetryCount < 3 && row.deliveryMode === ACTIVE_DELIVERY_MODE && this.config.mode !== 'disabled'
         };
     }
     async listForTicket({ ticket, includeRecipient = false, session } = {}) {
@@ -72,16 +76,20 @@ class CustomerNotificationService {
         return [opening, ...closures].filter(Boolean).map(row => this.toDto(row, { includeRecipient }));
     }
     async retry({ ticket, notificationId, session }) {
-        if (this.config.mode === 'disabled' || this.config.configurationError) throw failure('CUSTOMER_EMAIL_DISABLED_OR_UNCONFIGURED', 'Customer email is not configured for delivery');
+        if (this.config.mode === 'disabled') throw failure('CUSTOMER_EMAIL_DISABLED_OR_UNCONFIGURED', 'Customer email is not configured for delivery');
         const Model = await this.model(ticket, session);
         const original = await Model.findOne({ _id: notificationId, recordKind: RECORD_KIND, ticketId: ticket._id,
             storageEnvironmentId: ticket.storageEnvironmentId }).session(session || null).lean();
         if (!original) throw failure('CUSTOMER_EMAIL_RETRY_NOT_ALLOWED', 'Customer notification is unavailable');
-        if (original.deliveryMode !== this.config.mode) throw failure('CUSTOMER_EMAIL_RETRY_NOT_ALLOWED', 'Notification transport mode cannot be changed by retry');
+        if (original.deliveryMode !== ACTIVE_DELIVERY_MODE) throw failure('CUSTOMER_EMAIL_RETRY_NOT_ALLOWED', 'Notification transport mode cannot be changed by retry');
+        const settings = original.from ? null : await this.loadSettings(original.handlingEnvironmentId, session);
+        const from = normalizeCustomerEmail(original.from || settings?.fromAddress);
+        if (!from) throw failure('CUSTOMER_EMAIL_DISABLED_OR_UNCONFIGURED', 'Customer email sender is missing');
         const row = await Model.findOneAndUpdate({ _id: notificationId, recordKind: RECORD_KIND, ticketId: ticket._id,
             storageEnvironmentId: ticket.storageEnvironmentId, state: 'FAILED', manualRetryCount: { $lt: 3 } }, {
             $set: { state: 'QUEUED', nextAttemptAt: this.clock(), completedAt: null, lastErrorCode: null, lastResponseCode: null,
-                leaseOwner: null, leaseUntil: null, ...(!original.from ? { from: this.config.from } : {}) }, $inc: { manualRetryCount: 1, maxAttempts: 1 }
+                leaseOwner: null, leaseUntil: null, from, replyTo: original.replyTo || normalizeCustomerEmail(settings?.replyTo) || null },
+            $inc: { manualRetryCount: 1, maxAttempts: 1 }
         }, { session, returnDocument: 'after', runValidators: true }).lean();
         if (!row) throw failure('CUSTOMER_EMAIL_RETRY_NOT_ALLOWED', 'Only failed customer notifications with remaining retries may be retried');
         return this.toDto(row);

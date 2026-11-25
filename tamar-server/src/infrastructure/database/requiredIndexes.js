@@ -1,9 +1,11 @@
 // Explicit registry of existing application index contracts. createIndexes
 // adds/verifies declarations; unlike syncIndexes it never drops other indexes.
 const requiredModels = [
+    require('../../modules/learning/LearningProgress.js'),
     require('../../modules/settings/models/OrganizationSetting.js'),
     require('../../modules/users/models/User.js'),
     require('../../modules/users/models/DeletedUserIdentity.js'),
+    require('../../modules/users/models/RevokedAccessSession.js'),
     require('../../modules/users/models/UserLifecycleLock.js'),
     require('../../modules/users/models/UserDeletionReceipt.js'),
     require('../../modules/memberships/models/OrganizationMembership.js'),

@@ -63,6 +63,25 @@
         }
       }
     },
+    "/tickets/{id}/transfer-targets/{destinationRoomId}/settings": {
+      "parameters": [
+        { "$ref": "#/components/parameters/TicketId" },
+        { "name": "destinationRoomId", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/ObjectId" } }
+      ],
+      "get": {
+        "operationId": "getTicketTransferTargetForm",
+        "summary": "Get the destination form for a currently transferable Ticket",
+        "description": "Returns the same form-only settings projection as the new-inquiry destination endpoint.",
+        "responses": {
+          "200": { "description": "Destination form", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TransferTargetFormResponse" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
     "/ticket-transfers": {
       "get": {
         "operationId": "listTicketTransfers",
@@ -160,12 +179,36 @@
     "schemas": {
       "ObjectId": { "type": "string", "pattern": "^[a-fA-F0-9]{24}$" },
       "TransferStatus": { "type": "string", "enum": ["PENDING_ACCEPTANCE", "ACCEPTED", "CANCELLED"] },
+      "TransferTargetFormResponse": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": { "const": true },
+          "data": {
+            "type": "object",
+            "required": ["value", "version"],
+            "properties": {
+              "version": { "type": "integer", "minimum": 0 },
+              "value": {
+                "type": "object",
+                "required": ["roomId", "fields", "general"],
+                "properties": {
+                  "roomId": { "$ref": "#/components/schemas/ObjectId" },
+                  "fields": { "type": "array", "items": { "type": "object" } },
+                  "general": { "type": "object" }
+                }
+              }
+            }
+          }
+        }
+      },
       "InitiateTransferRequest": {
         "type": "object", "additionalProperties": false,
         "required": ["destinationRoomId", "reason"],
         "properties": {
           "destinationRoomId": { "$ref": "#/components/schemas/ObjectId" },
-          "reason": { "type": "string", "minLength": 3, "maxLength": 5000 }
+          "reason": { "type": "string", "minLength": 3, "maxLength": 5000 },
+          "fieldValues": { "type": "object", "description": "Destination form answers only. When present, the answers are validated against the current destination form and written atomically with the transfer." }
         }
       },
       "CancelTransferRequest": {

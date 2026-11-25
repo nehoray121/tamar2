@@ -180,5 +180,6 @@ test('SuperAdmin passes creation OU unchanged and exposes the shared editor for 
     elements(h.output).find(el => el.type === 'CreatePanel').props.onBusyChange(false); await h.settle();
     const input = { name: 'Synthetic', description: 'Description unchanged', ou: '000123', emailSettings: { defaultEmailDomain: 'army.idf.il' } };
     await elements(h.output).find(el => el.type === 'CreatePanel').props.onCreateEnvironment(input); await h.settle();
-    assert.deepEqual(calls, [{ systemId: 'S', input }]); h.unmount();
+    const { emailSettings: retiredEmailSettings, ...currentInput } = input;
+    assert.deepEqual(calls, [{ systemId: 'S', input: currentInput }]); h.unmount();
 });

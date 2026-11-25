@@ -19,16 +19,16 @@ export function pointerInsertion(tiles, x, y) {
         : { index: row.tiles.at(-1).index + 1, key: row.tiles.at(-1).key, before: false };
 }
 
-export default function FieldOptionTiles({ field, onOperation, onPendingChange }) {
+export default function FieldOptionTiles({ field, onOperation, onPendingChange, draftState, onDraftStateChange }) {
     const options = field.options || [];
     const keys = useRef(new Map());
     const counter = useRef(0);
     for (const value of options) if (!keys.current.has(value)) keys.current.set(value, `option-${++counter.current}`);
     const [manager, setManager] = useState(false);
     const [query, setQuery] = useState('');
-    const [added, setAdded] = useState('');
-    const [editing, setEditing] = useState(null);
-    const [error, setError] = useState('');
+    const [added, setAdded] = useState(draftState?.added || '');
+    const [editing, setEditing] = useState(() => draftState?.editing ? { ...draftState.editing, key: keys.current.get(draftState.editing.value) } : null);
+    const [error, setError] = useState(draftState?.editing?.invalid ? 'יש לתקן את שם האפשרות לפני שמירה.' : '');
     const [announcement, setAnnouncement] = useState('');
     const [limit, setLimit] = useState(Infinity);
     const [motion, setMotion] = useState(null);
@@ -68,7 +68,10 @@ export default function FieldOptionTiles({ field, onOperation, onPendingChange }
         return () => observer.disconnect();
     }, [manager, options]);
 
-    const reportPending = (nextEdit, nextAdded) => onPendingChange?.(Boolean(nextEdit?.invalid || nextAdded.trim()));
+    const reportPending = (nextEdit, nextAdded) => {
+        onPendingChange?.(Boolean(nextEdit?.invalid || nextAdded.trim()));
+        onDraftStateChange?.({ added: nextAdded, editing: nextEdit ? { original: nextEdit.original, value: nextEdit.value, text: nextEdit.text, invalid: nextEdit.invalid } : null });
+    };
     const cancelMotion = () => { drag.current = null; keyboard.current = null; setMotion(null); };
     const move = (value, target) => {
         onOperation({ kind: 'move', value, target });

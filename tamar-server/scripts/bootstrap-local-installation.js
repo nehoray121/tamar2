@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { readReplicaStatus } = require('../src/infrastructure/database/readReplicaStatus.js');
 const { loadEnvironment } = require('../src/config/env.js');
 const LocalInstallationBootstrapService = require('../src/infrastructure/bootstrap/LocalInstallationBootstrapService.js');
 
@@ -14,7 +15,7 @@ const LocalInstallationBootstrapService = require('../src/infrastructure/bootstr
     const expectedReplica = process.env.TAMAR_LOCAL_REPLICA_SET;
     if (!expectedReplica || uri.searchParams.get('replicaSet') !== expectedReplica) throw new Error('Explicit local replica set required');
     await mongoose.connect(config.mongodbUri, { dbName: 'tamar_management', autoIndex: false, autoCreate: false, serverSelectionTimeoutMS: 5000 });
-    const hello = await mongoose.connection.db.admin().command({ hello: 1 });
+    const hello = await readReplicaStatus(mongoose.connection.db.admin());
     if (hello.setName !== expectedReplica || !hello.hosts?.every(host => /^(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(host))) {
         throw new Error('Connected replica set is not the configured local installation');
     }

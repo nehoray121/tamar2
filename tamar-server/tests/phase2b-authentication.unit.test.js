@@ -52,9 +52,9 @@ test('missing display-name claim is rejected', async () => {
     const { claims } = await verifier.verify(await signToken({ omitDisplayName: true }));
     assert.throws(() => mapper.mapVerifiedClaims(claims), (error) => error.code === 'IDENTITY_CLAIMS_INVALID');
 });
-test('invalid personal-number format is rejected', async () => {
+test('verified personal-number claims preserve punctuation instead of imposing an account format', async () => {
     const { claims } = await verifier.verify(await signToken({ personalNumber: 'ABC-123' }));
-    assert.throws(() => mapper.mapVerifiedClaims(claims), (error) => error.code === 'IDENTITY_CLAIMS_INVALID');
+    assert.equal(mapper.mapVerifiedClaims(claims).personalNumber, 'ABC-123');
 });
 test('valid signed Access Token maps to server-only canonical string context', async () => {
     const token = await signToken();
@@ -71,9 +71,21 @@ test('token role claim grants no Tamar role in auth context', async () => {
     assert.equal('role' in auth, false);
     assert.equal('groups' in auth, false);
 });
-test('authoritative normalization preserves leading zeros', () => {
+test('authoritative identity preserves leading zeros and surrounding spaces exactly', () => {
     const service = createPersonalNumberService();
-    assert.equal(service.normalize(' 0010001 '), '0010001');
+    assert.equal(service.normalize('0010001'), '0010001');
+    assert.equal(service.normalize(' 0010001 '), ' 0010001 ');
+});
+test('account identifiers are exact nonempty strings independent of legacy patterns', () => {
+    const service = new PersonalNumberService({ signingKey: 'synthetic-contract', pattern: /^[A-Za-z0-9]{1,10}$/ });
+    for (const value of ['A', '1', '1234567', '0012345', 'A1b2', 'AB12CD34', 'A1b2C3d4E5', 'a1b2']) {
+        assert.equal(service.normalize(value), value);
+    }
+    for (const value of ['', '   ', 12345, null, {}, ['0012345']]) {
+        assert.throws(() => service.normalize(value), { code: 'IDENTITY_CLAIMS_INVALID' });
+    }
+    const permissive = new PersonalNumberService({ signingKey: 'synthetic-contract', pattern: /.*/ });
+    for (const value of ['12345678901', 'a b', 'a-b', ' A1b2', 'A1b2 ', 'A1b2\n', 'Ａ1b2', 'משתמש/א']) assert.equal(permissive.normalize(value), value);
 });
 test('presentation masking derives from full canonical string', () => {
     const service = createPersonalNumberService();
@@ -87,7 +99,7 @@ test('unrelated socket room HMAC remains isolated from canonical number', () => 
 });
 test('numeric personal-number claims are rejected instead of losing leading zeros', () => assert.throws(() => createPersonalNumberService().normalize(123456), { code: 'IDENTITY_CLAIMS_INVALID' }));
 test('unsafe numeric personal-number claim is rejected', () => assert.throws(() => createPersonalNumberService().normalize(Number.MAX_VALUE)));
-test('control characters in personal number are rejected', () => assert.throws(() => createPersonalNumberService().normalize('123\n456')));
+test('account identity normalization does not silently rewrite embedded characters', () => assert.equal(createPersonalNumberService().normalize('123\n456'), '123\n456'));
 test('User schema stores canonical personal number as String and has no password', () => {
     assert.equal(User.schema.path('personalNumber').instance, 'String');
     for (const field of ['identityNumber', 'password', 'passwordHash', 'personalNumberLookupHash', 'personalNumberLast4', 'personalNumberMigrationState']) assert.equal(User.schema.path(field), undefined);

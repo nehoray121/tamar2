@@ -4,6 +4,12 @@ const OrganizationSetting = require('../models/OrganizationSetting.js');
 const { createDefaultRoomSettings } = require('./defaultRoomSettings.js');
 const { removeRetiredSystemFields } = require('./retiredSystemFields.js');
 const { ensureInquiryDetailLayout } = require('./inquiryDetailLayout.js');
+const { validateInquiryDetailSections, assertInquiryDetailUpdate } = require('./inquiryDetailPresentation.js');
+const { ensureInquiryTableLayout } = require('./inquiryTableLayout.js');
+
+const creationFieldKeys = ['id', 'type', 'name', 'key', 'role', 'required', 'width', 'options', 'parentId', 'dependencyMap',
+    'defaultValue', 'minLength', 'maxLength', 'minDate', 'maxDate', 'placeholder', 'helpText'];
+const pick = (value, keys) => Object.fromEntries(keys.filter(key => value?.[key] !== undefined).map(key => [key, value[key]]));
 
 const MAX_SETTINGS_BYTES = 256 * 1024;
 const blockedKeys = new Set(['__proto__', 'prototype', 'constructor']);
@@ -108,7 +114,7 @@ class SettingsService {
         return setting
             ? {
                 capabilities: lineage.settingsCapabilities,
-                value: ensureInquiryDetailLayout(removeRetiredSystemFields(setting.value)),
+                value: ensureInquiryTableLayout(ensureInquiryDetailLayout(removeRetiredSystemFields(setting.value))),
                 version: setting.version,
                 updatedAt: setting.updatedAt
             }
@@ -120,7 +126,32 @@ class SettingsService {
             };
     }
 
+    // The caller authorizes the source and resolves the operational target before reading its form.
+    async getCreationForm(roomId, { session } = {}) {
+        const setting = await OrganizationSetting.findOne({ scopeType: 'ROOM', scopeId: roomId, namespace: 'room-settings' })
+            .session(session || null).lean().exec();
+        const value = removeRetiredSystemFields(setting?.value || createDefaultRoomSettings(roomId));
+        const general = pick(value.general, ['defaultPriority']);
+        if (value.general?.incidentDescription) {
+            general.incidentDescription = pick(value.general.incidentDescription, ['label', 'placeholder', 'helpText', 'required']);
+        }
+        if (Array.isArray(value.general?.incidentDescriptionTemplates)) {
+            general.incidentDescriptionTemplates = value.general.incidentDescriptionTemplates
+                .filter(template => template?.enabled !== false)
+                .map(template => typeof template === 'string' ? template : pick(template, ['id', 'title', 'content']));
+        }
+        const fields = (value.fields || [])
+            .filter(field => field.active !== false && field.visible !== false && field.showInNewInquiry !== false)
+            .map(field => ({
+                ...pick(field, creationFieldKeys),
+                ...(field.type === 'link' && { linkConfig: pick(field.linkConfig,
+                    ['label', 'url', 'description', 'targetType', 'displayStyle', 'openInNewTab']) })
+            }));
+        return { value: { roomId: String(roomId), fields, general }, version: setting?.version || 0 };
+    }
+
     async save(userId, roomId, expectedVersion, value) {
+        require('../../tickets/domain/fieldDefinitionContract.js').validateFieldSettingsValue(value);
         const serialized = JSON.stringify(value);
         if (Buffer.byteLength(serialized, 'utf8') > MAX_SETTINGS_BYTES) {
             throw new AppError({
@@ -132,7 +163,10 @@ class SettingsService {
 
         validateSafeValue(value);
         const lineage = await this.authorize(userId, roomId, { write: true });
-        const normalizedValue = ensureInquiryDetailLayout(removeRetiredSystemFields(value));
+        const detailOnly = Object.hasOwn(value, 'inquiryDetailSections') && Object.keys(value).length === 1;
+        const normalizedValue = detailOnly ? value
+            : ensureInquiryTableLayout(ensureInquiryDetailLayout(removeRetiredSystemFields(value)));
+        if (!detailOnly) validateInquiryDetailSections(value);
         if (normalizedValue.dashboardKpiIds !== undefined) {
             const ids = normalizedValue.dashboardKpiIds;
             const available = new Set(['open', 'overdue', 'urgent', 'unassigned', 'averageTime', 'recentlyHandled', 'total', 'closed', 'openedToday', 'closureRate', 'unassignedRate', 'overdueRate', 'urgentRate', 'assignedOpen']);
@@ -140,7 +174,7 @@ class SettingsService {
                 throw new AppError({ statusCode: 400, code: 'INVALID_DASHBOARD_LAYOUT', message: 'Choose up to six distinct dashboard metrics' });
             }
         }
-        require('../../tickets/domain/typedFieldValidation.js').validateTypedDefinitions(normalizedValue.fields);
+        if (!detailOnly) require('../../tickets/domain/typedFieldValidation.js').validateTypedDefinitions(normalizedValue.fields);
         const persist = async (session) => {
         let setting;
         const currentLineage = await this.authorize(userId, roomId, { write: true, session });
@@ -150,8 +184,23 @@ class SettingsService {
         }
         const { assertManagedFieldUpdate } = require('../../itzi/managedFields.js');
         const protection = { isSuperAdmin: currentLineage.settingsCapabilities.canEditManagedFields };
-        assertManagedFieldUpdate(previous?.value, value, protection);
-        assertManagedFieldUpdate(previous?.value, normalizedValue, protection);
+        if (!detailOnly) {
+            assertManagedFieldUpdate(previous?.value, value, protection);
+            assertManagedFieldUpdate(previous?.value, normalizedValue, protection);
+        }
+        const preserved = normalizedValue.inquiryDetailSections === undefined && previous?.value?.inquiryDetailSections !== undefined
+            ? { ...normalizedValue, inquiryDetailSections: previous.value.inquiryDetailSections }
+            : normalizedValue;
+        const valueToSave = detailOnly
+            ? { ...(previous?.value || ensureInquiryDetailLayout(createDefaultRoomSettings(roomId))), ...value }
+            : preserved;
+        if (detailOnly) {
+            validateInquiryDetailSections(valueToSave);
+            if (Buffer.byteLength(JSON.stringify(valueToSave), 'utf8') > MAX_SETTINGS_BYTES) {
+                throw new AppError({ statusCode: 413, code: 'SETTINGS_VALUE_TOO_LARGE', message: 'Settings payload is too large' });
+            }
+        }
+        assertInquiryDetailUpdate(previous?.value, valueToSave, protection);
 
         if (expectedVersion === 0) {
             try {
@@ -163,7 +212,7 @@ class SettingsService {
                     environmentId: lineage.environment._id,
                     subEnvironmentId: lineage.subEnvironment._id,
                     roomId: lineage.room._id,
-                    value: normalizedValue,
+                    value: valueToSave,
                     version: 1,
                     updatedBy: userId
                 }], { session });
@@ -188,7 +237,7 @@ class SettingsService {
                     version: expectedVersion
                 },
                 {
-                    $set: { value: normalizedValue, updatedBy: userId },
+                    $set: { value: valueToSave, updatedBy: userId },
                     $inc: { version: 1 }
                 },
                 {
@@ -209,7 +258,7 @@ class SettingsService {
 
         return setting;
         };
-        const setting = this.slaService
+        const setting = this.slaService && !detailOnly
             ? await this.slaService.withSettingsGuard(roomId, normalizedValue, persist)
             : await persist(undefined);
         this.realtimePublisher?.settingsUpdated(setting);

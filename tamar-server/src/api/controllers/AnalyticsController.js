@@ -1,7 +1,7 @@
 const AppError = require('../../shared/errors/AppError.js');
 const { assertExactKeys, optionalObjectId, requireString, parsePositiveInteger } = require('../../shared/validation/strictValidation.js');
 
-const { parseSlaFilter } = require('../../modules/sla/slaCore.js');
+const { parseSlaFilter, startOfLocalDay } = require('../../modules/sla/slaCore.js');
 
 // tamar-dashboard-group-field-query:v1
 const parseGroupField = (value) => {
@@ -13,17 +13,17 @@ const parseGroupField = (value) => {
     return field;
 };
 
-const parseDate = (value, field, endOfDay = false) => {
+const parseDate = (value, field, endOfDay = false, localCalendar = false) => {
     if (!value) return undefined;
     if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) {
         throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: `${field} must use YYYY-MM-DD` });
     }
-    const date = new Date(`${value}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`);
-    if (Number.isNaN(date.getTime())) throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: `${field} is invalid` });
-    return date;
+    const date = localCalendar ? startOfLocalDay(value, endOfDay) : new Date(`${value}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`);
+    if (!date || Number.isNaN(date.getTime())) throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: `${field} is invalid` });
+    return localCalendar && endOfDay ? new Date(date.getTime() - 1) : date;
 };
 
-const parseQuery = (query) => {
+const parseQuery = (query, { localCalendar = false } = {}) => {
     assertExactKeys(query, ['systemId', 'environmentId', 'subEnvironmentId', 'roomId', 'assigneeId', 'groupField', 'dateFrom', 'dateTo', 'grouping', 'slaStatus', 'source', 'includeExportDetails'], 'query');
     if (query.source !== undefined && !['all', 'TAMAR', 'ITZI'].includes(query.source)) {
         throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'source is invalid' });
@@ -42,8 +42,8 @@ const parseQuery = (query) => {
         roomId: optionalObjectId(query.roomId, 'roomId'),
         assigneeId: optionalObjectId(query.assigneeId, 'assigneeId'),
         groupField: parseGroupField(query.groupField),
-        dateFrom: parseDate(query.dateFrom, 'dateFrom'),
-        dateTo: parseDate(query.dateTo, 'dateTo', true),
+        dateFrom: parseDate(query.dateFrom, 'dateFrom', false, localCalendar),
+        dateTo: parseDate(query.dateTo, 'dateTo', true, localCalendar),
         grouping,
         source: query.source || 'all',
         includeExportDetails: query.includeExportDetails === 'true',
@@ -55,7 +55,7 @@ const parseQuery = (query) => {
     return parsed;
 };
 
-function createAnalyticsController({ analyticsService }) {
+function createAnalyticsController({ analyticsService, liveDashboardMode = 'OPEN_ONLY' }) {
     return {
         dashboard: async (request, response) => {
             const accept = String(request.get?.('Accept') || request.headers?.accept || '');
@@ -65,7 +65,7 @@ function createAnalyticsController({ analyticsService }) {
                 ...(exportDetails ? { includeExportDetails: 'true' } : {})
             }));
             response.setHeader('Cache-Control', 'no-store');
-            response.json({ success: true, data });
+            response.json({ success: true, data: { ...data, liveDashboardMode } });
         },
 
         kpiItems: async (request, response) => {
@@ -91,7 +91,7 @@ function createAnalyticsController({ analyticsService }) {
         },
 
         controlCenter: async (request, response) => {
-            const data = await analyticsService.controlCenter(request.user._id, parseQuery(request.query));
+            const data = await analyticsService.controlCenter(request.user._id, parseQuery(request.query, { localCalendar: true }));
             response.setHeader('Cache-Control', 'no-store');
             response.json({ success: true, data });
         }

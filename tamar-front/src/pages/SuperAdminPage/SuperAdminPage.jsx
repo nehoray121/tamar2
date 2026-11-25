@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import './controlCenterResponsive.css';
 import { superAdminService } from '../../features/superAdmin/services/superAdminService.js';
+import { formatCalendarDate, israelToday } from '../../features/superAdmin/services/metricPresentation.js';
 import { useSuperAdminScope } from '../../features/superAdmin/hooks/useSuperAdminScope.js';
 import SuperAdminHeader from '../../features/superAdmin/components/SuperAdminHeader.jsx';
 import SuperAdminTabs from '../../features/superAdmin/components/SuperAdminTabs.jsx';
@@ -26,6 +27,10 @@ const validateCustomRange = (customRange, maxDate) => {
     const { from, to } = customRange;
     if (!from || !to) {
         return 'יש לבחור תאריך התחלה ותאריך סיום.';
+    }
+
+    if (!formatCalendarDate(from) || !formatCalendarDate(to)) {
+        return 'יש לבחור תאריכים תקינים.';
     }
 
     if (to < from) {
@@ -57,8 +62,8 @@ const renderActiveTab = (activeTab, data, setActiveTab, overviewProps, onRefresh
     }
 };
 
-const SuperAdminPage = () => {
-    const { activeTab, setActiveTab, scope, setScope, resetScope } = useSuperAdminScope();
+const SuperAdminPage = ({ guidedScope, guidedTab } = {}) => {
+    const { activeTab, setActiveTab, scope, setScope } = useSuperAdminScope(guidedScope, guidedTab);
     const [trendFilter, setTrendFilter] = useState(DEFAULT_TREND_FILTER);
     const [runtime, setRuntime] = useState({ status: 'loading', data: null, error: '' });
     const [refreshRevision, setRefreshRevision] = useState(0);
@@ -75,13 +80,18 @@ const SuperAdminPage = () => {
         superAdminService.getAnalytics(scope, appliedTrendFilter, { signal: controller.signal })
             .then((data) => { if (current) setRuntime({ status: 'ready', data, scopeKey, error: '' }); })
             .catch((error) => {
-                if (current && error?.name !== 'AbortError') setRuntime((previous) => ({ ...previous, status: 'error', error: error?.message || 'לא ניתן לטעון את מרכז השליטה.' }));
+                if (!current || error?.name === 'AbortError') return;
+                const accessLost = error?.status === 401 || error?.status === 403;
+                setRuntime((previous) => ({
+                    ...previous, ...(accessLost ? { data: null, scopeKey: null } : {}),
+                    status: 'error', error: error?.message || 'לא ניתן לטעון את מרכז השליטה.'
+                }));
             });
         return () => { current = false; controller.abort(); };
     }, [scope.environmentId, scope.subEnvironmentId, scope.roomId, appliedTrendFilter, refreshRevision]);
     useEffect(() => subscribeSystemRealtime({
-    onInvalidate: () => setRefreshRevision((value) => value + 1)
-}), []);
+        onInvalidate: () => setRefreshRevision((value) => value + 1)
+    }), []);
 
 const data = runtime.data;
     const dataMatchesScope = runtime.scopeKey === scopeKey;
@@ -118,7 +128,7 @@ const data = runtime.data;
     };
 
     const handleTrendApply = () => {
-        const validation = validateCustomRange(trendFilter.customRange, data?.overview?.trendBounds?.maxDate);
+        const validation = validateCustomRange(trendFilter.customRange, israelToday());
         if (validation) {
             setTrendFilter((current) => ({
                 ...current,
@@ -142,30 +152,35 @@ const data = runtime.data;
 
     const overviewProps = {
         trendFilter,
-        trendBounds: data?.overview?.trendBounds,
+        trendMaxDate: israelToday(),
         onTrendPresetChange: handleTrendPresetChange,
         onTrendCustomRangeChange: handleTrendCustomRangeChange,
         onTrendApply: handleTrendApply,
         onTrendReset: handleTrendReset
     };
     const changeTab = (tab) => runSettingsGuardedTransition(() => setActiveTab(tab));
+    const refresh = () => setRefreshRevision((value) => value + 1);
+    const retry = <button type="button" onClick={refresh} className="inquiry-control mt-2 rounded-lg px-3 py-1.5 text-sm font-bold">ניסיון נוסף</button>;
 
     if (!data && runtime.status === 'loading') {
         return <div dir="rtl" className="inquiry-page-surface flex h-full items-center justify-center text-sm font-black text-[var(--color-text-secondary)]">טוען נתוני מרכז שליטה...</div>;
     }
     if (!data && runtime.status === 'error') {
-        return <div dir="rtl" className="inquiry-page-surface flex h-full items-center justify-center p-6"><div className="rounded-2xl border border-red-300/40 bg-red-500/10 p-6 text-center"><h2 className="font-black text-[var(--color-text-primary)]">לא ניתן לטעון את מרכז השליטה</h2><p className="mt-2 text-sm text-[var(--color-text-secondary)]">{runtime.error}</p></div></div>;
+        return <div dir="rtl" className="inquiry-page-surface flex h-full items-center justify-center p-6"><div role="alert" className="rounded-2xl border border-red-300/40 bg-red-500/10 p-6 text-center"><h2 className="font-black text-[var(--color-text-primary)]">לא ניתן לטעון את מרכז השליטה</h2><p className="mt-2 text-sm text-[var(--color-text-secondary)]">{runtime.error}</p>{retry}</div></div>;
     }
     return (
         <div className="tamar-control-center-page inquiry-page-surface flex h-full min-h-0 flex-col overflow-hidden" dir="rtl">
             <SuperAdminHeader scopeLabel={dataMatchesScope ? data.scopeLabel : 'טוען את הטווח שנבחר…'} />
             <SuperAdminTabs activeTab={activeTab} onTabChange={changeTab} />
             <OrganizationalScopeSelector scope={scope} setScope={(updates) => runSettingsGuardedTransition(() => setScope(updates))}
-                resetScope={() => runSettingsGuardedTransition(resetScope)} options={options} />
+                options={options} />
             <main className="min-h-0 flex-1 overflow-hidden p-2.5">
-                {dataMatchesScope ? renderActiveTab(activeTab, data, changeTab, overviewProps, () => setRefreshRevision((value) => value + 1), scope) : (
-                    <div role="status" className="flex h-full items-center justify-center text-sm font-bold text-[var(--color-text-secondary)]">
-                        {runtime.status === 'error' ? runtime.error : 'טוען נתונים לטווח שנבחר…'}
+                {dataMatchesScope && runtime.status === 'error' && (
+                    <div role="alert" className="mb-2 rounded-xl border border-red-300/40 bg-red-500/10 p-3 text-sm font-bold text-[var(--color-danger-text)] [overflow-wrap:anywhere]">{runtime.error}{retry}</div>
+                )}
+                {dataMatchesScope ? renderActiveTab(activeTab, data, changeTab, overviewProps, refresh, scope) : (
+                    <div role={runtime.status === 'error' ? 'alert' : 'status'} className="flex h-full flex-col items-center justify-center text-sm font-bold text-[var(--color-text-secondary)]">
+                        {runtime.status === 'error' ? <>{runtime.error}{retry}</> : 'טוען נתונים לטווח שנבחר…'}
                     </div>
                 )}
             </main>

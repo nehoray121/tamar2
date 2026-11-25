@@ -21,11 +21,11 @@ export const useItziAvailability = () => {
             const signal = controller.signal;
             try {
                 const response = await itziApi.getAvailability({ roomId, signal });
-                if (!disposed && !signal.aborted) setState({ roomId, ...response.data, status: 'ready', error: null });
+                if (!disposed && !signal.aborted) setState({ roomId, ...response.data, status: 'ready', lastVerified: true, error: null });
             } catch (error) {
                 if (disposed || signal.aborted) return;
                 setState(previous => ({ ...previous, roomId, status: 'error', pendingCount: null, error,
-                    ...([401, 403, 404].includes(error.status) ? { enabled: false } : {}) }));
+                    ...([401, 403, 404].includes(error.status) || error.code === 'AUTH_TOKEN_UNAVAILABLE' ? { enabled: false, lastVerified: false } : {}) }));
             }
         };
         refresh();

@@ -5,11 +5,13 @@ const User = require('../models/User.js');
 const OrganizationMembership = require('../../memberships/models/OrganizationMembership.js');
 const System = require('../../organization/models/System.js');
 const Environment = require('../../organization/models/Environment.js');
-const { EMAIL_DOMAINS, environmentEmailSettingsDto, canManageEnvironmentEmailSettings } = require('../../organization/domain/environmentEmailSettings.js');
+const { environmentEmailSettingsDto, canManageEnvironmentEmailSettings } = require('../../organization/domain/environmentEmailSettings.js');
 const SubEnvironment = require('../../organization/models/SubEnvironment.js');
 const Room = require('../../organization/models/Room.js');
 const { withUserLifecycleTransaction } = require('./UserLifecycleService.js');
 const UserDeletionService = require('./UserDeletionService.js');
+const { canEditUserProfile } = require('./userProfileAuthorization.js');
+const { isUserIdentifier } = require('../../../shared/auth/userIdentifier.js');
 const { normalizePersonalNumberSearch } = require('./personalNumberSearch.js');
 const { sessionReads } = require('../../../infrastructure/database/sessionReads.js');
 const {
@@ -283,6 +285,7 @@ class UserManagementService {
             environmentId, subEnvironmentId, roomId, includeSummary = false } = {}
     ) {
         const access = await this.actorAccess(actorUserId);
+        const canonicalSearch = normalizePersonalNumberSearch(search);
         const selectedScope = Object.fromEntries(Object.entries({ environmentId, subEnvironmentId, roomId }).filter(([, value]) => value));
         const scoped = Object.keys(selectedScope).length > 0;
         let scopeMatch;
@@ -352,11 +355,10 @@ class UserManagementService {
             const regex = new RegExp(escapedRegex(search), 'iu');
             userQuery.$or = [
                 { displayName: regex },
-                { email: regex },
-                // Search normalization is independent from creation/auth format.
-                // Matching never rewrites the stored canonical identifier.
-                { personalNumber: normalizePersonalNumberSearch(search) }
+                { email: regex }
             ];
+            userQuery.$or.push({ personalNumber: search });
+            userQuery.$or.push({ personalNumber: new RegExp('^' + escapedRegex(canonicalSearch) + '$', 'iu') });
         }
 
         const [users, totalItems] = await Promise.all([
@@ -443,45 +445,25 @@ class UserManagementService {
                 message: 'User was not found'
             });
         }
-        return result;
-    }
-
-    async creationEmail(personalNumber, inputEmail, canonicalScope, { session } = {}) {
-        // An explicit empty or manual address is intentional. Defaults apply only
-        // to a new account with an omitted address and a validated environment.
-        if (inputEmail !== undefined) return inputEmail || undefined;
-        if (!canonicalScope?.environmentId || !canonicalScope.systemId) return undefined;
-        const environment = await Environment.findOne({
-            _id: canonicalScope.environmentId,
-            systemId: canonicalScope.systemId,
-            isActive: true,
-            archivedAt: null,
-            provisioningState: 'READY'
-        }).select('emailSettings').session(session || null).lean().exec();
-        const domain = environment?.emailSettings?.defaultEmailDomain;
-        return EMAIL_DOMAINS.includes(domain) ? `${personalNumber}@${domain}` : undefined;
+        const [account, allMemberships] = await sessionReads([
+            () => User.findById(targetUserId).select('globalAdminGrant').session(session || null).lean().exec(),
+            () => OrganizationMembership.find({ userId: targetUserId }).session(session || null).lean().exec()
+        ], { session });
+        const mayEditProfile = canEditUserProfile(access, account, allMemberships);
+        return { ...result, permissions: {
+            canEditUserProfile: mayEditProfile,
+            canSetUserActive: mayEditProfile && !account?.globalAdminGrant
+                && !allMemberships.some(m => m.isActive && m.role === ROLES.SUPER_ADMIN)
+        } };
     }
 
     async create(actorUserId, input) {
         await this.actorAccess(actorUserId);
-        let personalNumber;
         const invalidTargetNumber = () => new AppError({ statusCode: 422, code: 'USER_PERSONAL_NUMBER_INVALID',
-            message: 'המספר האישי אינו תואם לפורמט המותר.',
-            fieldErrors: { personalNumber: 'יש להזין מספר אישי בפורמט המותר, ללא שינוי במספר הספרות.' } });
-        if (typeof input.personalNumber !== 'string') throw invalidTargetNumber();
-        this.personalNumberService.pattern.lastIndex = 0;
-        if (!this.personalNumberService.pattern.test(input.personalNumber)
-            || input.personalNumber !== input.personalNumber.normalize('NFKC').trim()) {
-            throw invalidTargetNumber();
-        }
-        try {
-            // This is target input, not a verified claim from the actor's session.
-            // Preserve the authoritative format separately from search normalization.
-            personalNumber = this.personalNumberService.normalize(input.personalNumber);
-        } catch (error) {
-            if (error?.code !== 'IDENTITY_CLAIMS_INVALID') throw error;
-            throw invalidTargetNumber();
-        }
+            message: 'יש להזין מזהה משתמש.',
+            fieldErrors: { personalNumber: 'יש להזין מזהה משתמש שאינו ריק.' } });
+        if (!isUserIdentifier(input.personalNumber)) throw invalidTargetNumber();
+        const personalNumber = input.personalNumber;
         let result;
         try {
             result = await withUserLifecycleTransaction(async (session) => {
@@ -498,7 +480,6 @@ class UserManagementService {
                 const user = await this.userRepository.create({
                     personalNumber,
                     displayName: input.displayName,
-                    email: await this.creationEmail(personalNumber, input.email, canonicalScope, { session }),
                     isActive: true
                 }, { session });
                 if (input.role === ROLES.SUPER_ADMIN) {
@@ -531,7 +512,7 @@ class UserManagementService {
     }
 
     async update(actorUserId, targetUserId, expectedVersion, updates) {
-        const allowedUpdates = new Set(['displayName', 'email', 'isActive']);
+        const allowedUpdates = new Set(['displayName', 'isActive']);
         if (Object.keys(updates).some(key => !allowedUpdates.has(key))) {
             throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'Unsupported user update' });
         }
@@ -550,9 +531,8 @@ class UserManagementService {
 
         const targetAccount = await User.findById(targetUserId).session(session).lean().exec();
         const targetMemberships = await OrganizationMembership.find({ userId: targetUserId }).session(session).lean().exec();
-        if (!access.global && (targetAccount?.globalAdminGrant
-            || !targetMemberships.every(m => UserDeletionService.canManage(access, m)))) {
-            throw new AppError({ statusCode: 403, code: 'USER_PROFILE_UPDATE_FORBIDDEN', message: 'Global account changes require authority over every membership' });
+        if (!canEditUserProfile(access, targetAccount, targetMemberships)) {
+            throw new AppError({ statusCode: 403, code: 'USER_PROFILE_UPDATE_FORBIDDEN', message: 'Profile authority must cover every target membership' });
         }
         if (updates.isActive === false) {
             const protectedMembership = await OrganizationMembership.exists({
@@ -743,11 +723,9 @@ class UserManagementService {
 
         return {
             identity: {
-                personalNumberPattern: this.personalNumberService.pattern.source,
-                personalNumberFlags: this.personalNumberService.pattern.flags,
-                personalNumberHint: this.personalNumberService.pattern.source === '^(?:\\d{7}|\\d{9})$'
-                    ? 'יש להזין מספר אישי בן 7 או 9 ספרות. אפסים מובילים נשמרים.'
-                    : 'יש להזין מספר אישי בפורמט המוגדר במערכת.'
+                personalNumberPattern: '^[\\s\\S]*\\S[\\s\\S]*$',
+                personalNumberFlags: 'u',
+                personalNumberHint: 'יש להזין מזהה משתמש. הערך נשמר כפי שהוזן, ללא הגבלת אורך או סוג תווים.'
             },
             roles: assignable.map((role) => ({
                 key: role,

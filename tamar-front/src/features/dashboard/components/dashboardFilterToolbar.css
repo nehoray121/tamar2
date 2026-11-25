@@ -12,7 +12,7 @@
   gap: 6px;
   margin-bottom: 8px;
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: var(--type-meta);
   font-weight: 700;
 }
 .tamar-period-toolbar-v1__row {
@@ -45,14 +45,14 @@
   border-radius: 10px;
   background: var(--color-surface);
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--type-label);
   line-height: 1.2;
 }
 .tamar-period-toolbar-v1__control > span,
 .tamar-period-toolbar-v1 .tamar-sla-filter > span {
   flex: 0 0 auto;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--type-meta);
   font-weight: 600;
   color: var(--color-text-muted);
 }
@@ -82,7 +82,7 @@
 }
 .tamar-period-toolbar-v1 .tamar-period-toolbar-v1__date input {
   direction: ltr;
-  font-size: 11px;
+  font-size: var(--type-meta);
 }
 .tamar-period-toolbar-v1__control option,
 .tamar-period-toolbar-v1 .tamar-sla-filter option {
@@ -122,7 +122,7 @@
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
-.tamar-period-toolbar-v1__context { font-size: 11px !important; }
+.tamar-period-toolbar-v1__context { font-size: var(--type-meta) !important; }
 
 /* Respond to the card's available width, not the monitor width or sidebar state. */
 @container tamar-period-toolbar (max-width: 940px) {
