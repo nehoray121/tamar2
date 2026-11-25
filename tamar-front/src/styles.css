@@ -599,8 +599,17 @@ body {
   box-shadow: 0 6px 18px rgba(37, 99, 235, 0.10);
 }
 
-.inquiry-row-surface:hover {
+/* Switch borders immediately so the previous row cannot fade out alongside the hovered row. */
+:where(.inquiry-page-surface:not(.itzi-inbox)) .tamar-ticket-rows > .inquiry-row-surface {
+  transition-property: background-color, box-shadow;
+}
+
+.inquiry-row-surface:hover,
+:where(.tamar-ticket-rows:not(:has(> .inquiry-row-surface:hover))) > .inquiry-row-surface[data-last-viewed] {
   border-color: color-mix(in srgb, var(--color-primary) 30%, var(--color-border-strong));
+}
+
+.inquiry-row-surface:hover {
   background: color-mix(in srgb, var(--color-primary-soft) 42%, var(--color-surface-raised));
 }
 

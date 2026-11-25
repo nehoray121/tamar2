@@ -126,6 +126,15 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
         };
     }, [currentPage, deferredSearchQuery, externalBoard, pageSize, pinMode, showPinFilter, priorityFilter, slaStatus, sortBy, intakeStatus, intakeView]);
     const organization = useInquiryOrganization({ viewType, toggleState, query: serverQuery });
+    const listScope = `${organization.roomId}:${viewType}:${boardType}`;
+    const [lastViewedRow, setLastViewedRow] = useState(null);
+    if (lastViewedRow && lastViewedRow.scope !== listScope) setLastViewedRow(null);
+
+    const viewInquiry = (ticket) => {
+        if (!intakeView && !observingTour) setLastViewedRow({ scope: listScope, key: ticket.rowKey });
+        setSelectedTicket(ticket);
+    };
+
     const transferResolution = useTransferResolution(`${organization.roomId}:${boardType}`);
     useSlaRefresh(() => organization.refresh(), !intakeView && organization.loaded && !organization.selectionMode);
     const intakeColumns = intakeRowFields(settings.tableFields, inquiryTableFields(settings));
@@ -149,6 +158,8 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
     const guidePanel = guidedStep?.view === 'open_complaints' && viewType === 'open'
         || guidedStep?.view === 'intake_requests' && intakeView ? guidedStep?.panel : null;
     const selectedTicket = observingTour ? (guidePanel && !organization.viewState.blocking ? visibleItems[0] : null) : (visibleItems.find(item => (intakeView ? item.intakeRequestId : ticketIdOf(item)) === selectedId) || userTicket);
+    const lastViewedRowKey = !selectedTicket && lastViewedRow?.scope === listScope ? lastViewedRow.key : null;
+    const clearLastViewedRow = () => setLastViewedRow(null);
     const currentPageIds = useMemo(() => visibleItems.map((item) => item.boardItemId), [visibleItems]);
     const allPageSelected = currentPageIds.length > 0 && currentPageIds.every((id) => organization.selectedIds.includes(id));
     const totalPages = Math.max(1, organization.pagination.totalPages || 1);
@@ -436,9 +447,11 @@ const TicketListPage = ({ title, description, showToggle = false, viewType = 'de
                         loading={organization.loadingIds.includes(task.boardItemId)}
                         selectionMode={organization.selectionMode}
                         selected={organization.selectedIds.includes(task.boardItemId)}
+                        lastViewed={task.rowKey === lastViewedRowKey}
+                        onMouseHover={lastViewedRowKey && task.rowKey !== lastViewedRowKey ? clearLastViewedRow : undefined}
                         onToggleSelection={() => organization.toggleSelection(task.boardItemId)}
                         onEnterSelectionMode={() => organization.startSelectionWith(task.boardItemId)}
-                            onView={setSelectedTicket}
+                        onView={viewInquiry}
     tableFields={intakeView ? intakeColumns.tableFields : settings.tableFields || []}
     tableColumnSettings={settings.tableColumnSettings}
     general={settings.general}
