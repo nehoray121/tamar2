@@ -1,3 +1,4 @@
+import { formatCheckboxNotes, hasCheckboxNotesValue } from '../../features/inquiries/domain/checkboxNotes.js';
 import { priorityLabels } from '../../features/tickets/domain/ticketListAdapter.js';
 import { applyDetailLabels, inquiryDetailReadLayout } from '../../features/inquiries/layout/inquiryDetailReadLayout.js';
 import { ticketDetailLayout } from '../../features/inquiries/domain/historicalFields.js';
@@ -76,6 +77,7 @@ export function inquiryReadPresentation(settings, ticket, { values, transfer, hi
 }
 
 export const detailDisplayValue = (field, value) => {
+    if (hasCheckboxNotesValue(value)) return formatCheckboxNotes(value).join(', ') || '—';
     if (Array.isArray(value)) return value.map((item) => String(item)).join(', ') || '—';
     if (value === null || value === undefined || value === '') {
         return field.type === 'link' && field.linkConfig?.label ? field.linkConfig.label : '—';

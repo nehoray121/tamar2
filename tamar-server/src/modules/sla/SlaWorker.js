@@ -38,7 +38,11 @@ class SlaWorker {
                 modelForEnvironment('Ticket', this.environmentId),
                 modelForEnvironment('TamarSlaRuntime', this.environmentId),
                 modelForEnvironment('TamarSlaEvent', this.environmentId)
-            ]).then(([Ticket, SlaRuntime, SlaEvent]) => ({ Ticket, SlaRuntime, SlaEvent }));
+            ]).then(([Ticket, SlaRuntime, SlaEvent]) => ({ Ticket, SlaRuntime, SlaEvent })).catch(error => {
+                // A transient database error must not poison every later cycle.
+                this.modelPromise = null;
+                throw error;
+            });
         }
         return this.modelPromise;
     }
@@ -114,10 +118,12 @@ class SlaWorker {
     async runOnce({ startup = false } = {}) {
         if (!this.environmentId) return this.runAllEnvironments({ startup });
         if (this.busy) return { skipped: 'in_process' };
-        const { Ticket, SlaRuntime } = await this.models();
         this.busy = true;
-        const began = Date.now(); const now = this.clock(); let claimed = false; let processed = 0; let inspected = 0;
+        let runtimeModel; let claimed = false; let processed = 0; let inspected = 0;
         try {
+            const { Ticket, SlaRuntime } = await this.models();
+            runtimeModel = SlaRuntime;
+            const began = Date.now(); const now = this.clock();
             const runtime = await this.claim(now, startup);
             if (!runtime) return { skipped: 'lease_or_schedule' };
             claimed = true;
@@ -149,7 +155,7 @@ class SlaWorker {
         } catch (error) {
             this.logger?.error('sla.cycle.failed', { error });
             const nextRunAt = new Date(this.clock().getTime() + INTERVAL_MS);
-            if (claimed) await SlaRuntime.updateOne({ _id: RUNTIME_ID, owner: this.owner }, { $set: {
+            if (claimed) await runtimeModel.updateOne({ _id: RUNTIME_ID, owner: this.owner }, { $set: {
                 owner: null, leaseUntil: new Date(0), nextRunAt,
                 lastFailureAt: this.clock(), errorCode: String(error.code || error.name || 'SLA_WORKER_FAILED').slice(0, 100)
             } }).exec().catch(() => {});

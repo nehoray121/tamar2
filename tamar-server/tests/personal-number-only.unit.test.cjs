@@ -13,18 +13,52 @@ const env = overrides => ({ NODE_ENV: 'production', TAMAR_EMAIL_DOMAIN: '@exampl
 
 test('authentication mode must be explicit; personal-number mode needs no token claims or issuer', () => {
     assert.throws(() => loadEnvironment({ source: env({}), loadDotenv: false }), /Missing required environment variable: AUTH_MODE/);
-    assert.throws(() => loadEnvironment({ source: env({ AUTH_MODE: 'personal_number' }), loadDotenv: false }), /not permitted when NODE_ENV=production/);
+    assert.throws(() => loadEnvironment({ source: env({ AUTH_MODE: 'personal_number' }), loadDotenv: false }), /requires AUTH_MODE=windows/);
     const config = loadEnvironment({ source: env({ NODE_ENV: 'development', AUTH_MODE: 'personal_number' }), loadDotenv: false });
     assert.equal(config.auth.mode, 'personal_number');
     assert.equal(config.auth.identityAssurance, 'client-asserted');
     for (const key of ['issuer', 'jwksUri', 'audience', 'subjectClaim', 'personalNumberClaim']) assert.equal(config.auth[key], undefined);
-    const sharePoint = loadEnvironment({ source: env({ AUTH_MODE: 'sharepoint' }), loadDotenv: false });
+    const sharePoint = loadEnvironment({ source: env({ NODE_ENV: 'test', AUTH_MODE: 'sharepoint' }), loadDotenv: false });
     assert.equal(sharePoint.auth.mode, 'sharepoint');
     assert.equal(sharePoint.auth.issuer, undefined);
 });
 test('explicit token mode still requires its own configuration and never falls back to a number', () => {
-    assert.throws(() => loadEnvironment({ source: env({ AUTH_MODE: 'access_token' }), loadDotenv: false }), /SSO_ISSUER/);
+    assert.throws(() => loadEnvironment({ source: env({ NODE_ENV: 'test', AUTH_MODE: 'access_token' }), loadDotenv: false }), /SSO_ISSUER/);
     assert.throws(() => loadEnvironment({ source: env({ NODE_ENV: 'development', TAMAR_AUTH_MODE: 'local-personal-number', AUTH_MODE: 'personal_number' }), loadDotenv: false }), /Remove obsolete TAMAR_AUTH_MODE/);
+});
+test('explicit SharePoint compatibility reuses client assertions without a signed identity source', () => {
+    const source = env({
+        NODE_ENV: 'test', AUTH_MODE: 'sharepoint_personal_number', CLIENT_ORIGINS: 'http://127.0.0.1:5173',
+        MONGODB_URI: 'mongodb://127.0.0.1:27017/?replicaSet=not-used&directConnection=true'
+    });
+    for (const override of [
+        { CLIENT_ORIGINS: 'https://tamar.example.test' },
+        { MONGODB_URI: 'mongodb://127.0.0.1:27017/' }, { MONGODB_URI: 'mongodb://db.example.test:27017/?directConnection=true' }
+    ]) assert.throws(() => loadEnvironment({ source: { ...source, ...override }, loadDotenv: false }), /SharePoint compatibility requires/);
+    assert.throws(() => loadEnvironment({ source: { ...source, NODE_ENV: 'production' }, loadDotenv: false }), /requires AUTH_MODE=windows/);
+    const { auth } = loadEnvironment({ source, loadDotenv: false });
+    assert.equal(auth.mode, 'personal_number');
+    assert.equal(auth.sharePointCompatibility, true);
+    assert.equal(auth.identityAssurance, 'client-asserted');
+    assert.equal(auth.issuer, undefined);
+});
+test('SharePoint gateway explicitly opts into the existing signed identity contract', () => {
+    const load = overrides => loadEnvironment({
+        source: env({ NODE_ENV: 'test', AUTH_MODE: 'sharepoint', ...overrides }),
+        loadDotenv: false
+    });
+    assert.equal(load({ SSO_ISSUER: 'https://sso.example.test/' }).auth.issuer, undefined);
+    assert.throws(() => load({ SHAREPOINT_IDENTITY_SOURCE: 'personal_number' }), /SHAREPOINT_IDENTITY_SOURCE/);
+    assert.throws(() => load({ SHAREPOINT_IDENTITY_SOURCE: 'gateway' }), /SSO_ISSUER/);
+    const config = load({
+        SHAREPOINT_IDENTITY_SOURCE: 'gateway',
+        SSO_ISSUER: 'https://sso.example.test/', SSO_JWKS_URI: 'https://sso.example.test/jwks',
+        SSO_PROVIDER_KEY: 'org-sso', SSO_AUDIENCE: 'api://tamar',
+        SSO_ALLOWED_ALGORITHMS: 'RS256', SSO_PERSONAL_NUMBER_CLAIM: 'personal_number'
+    }).auth;
+    assert.equal(config.sharePointIdentitySource, 'gateway');
+    assert.equal(config.personalNumberClaim, 'personal_number');
+    assert.equal(config.identityAssurance, undefined);
 });
 test('number assertions preserve exact case/zeros and contain no signed-token or session claims', () => {
     for (const number of ['A', '1', '0012345', 'A1b2', 'AB12CD3456']) {

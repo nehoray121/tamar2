@@ -3,6 +3,7 @@ import { ticketBoardsApi } from '../api/ticketBoardsApi.js';
 import { BoardApiError } from '../api/boardApiErrors.js';
 import { adaptBoardItem, adaptCategory, replaceBoardItemState } from '../domain/boardItemAdapter.js';
 import { subscribeBoardRealtime, subscribeItziRealtime } from '../realtime/boardSocket.js';
+import { invalidateTicketPages, ticketPageCache, ticketPageKey } from '../api/ticketPageCache.js';
 
 const emptyPagination = { page: 1, limit: 25, totalItems: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false };
 const conflictCodes = new Set(['BOARD_STATE_VERSION_CONFLICT', 'BOARD_CATEGORY_VERSION_CONFLICT', 'PRECONDITION_REQUIRED', 'ITZI_VERSION_CONFLICT', 'ITZI_VERSION_REQUIRED']);
@@ -35,12 +36,13 @@ export const toBoardRuntimeError = (error, fallback = 'לא ניתן לטעון 
     retryable: Boolean(error?.retryable)
 });
 
-export const useTicketBoard = ({ roomId, boardType, query, enabled }) => {
+export const useTicketBoard = ({ roomId, boardType, query, enabled, cacheScope }) => {
     const [items, setItems] = useState([]);
     const [categories, setCategories] = useState([]);
     const [pagination, setPagination] = useState(emptyPagination);
     const [counts, setCounts] = useState({});
-    const [capabilities, setCapabilities] = useState({ canChangeCategory: false, canChangePin: false });
+    const noCapabilities = { canChangeCategory: false, canChangePin: false };
+    const [capabilities, setCapabilities] = useState(noCapabilities);
     const [loaded, setLoaded] = useState(false);
     const [loading, setLoading] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
@@ -61,27 +63,36 @@ export const useTicketBoard = ({ roomId, boardType, query, enabled }) => {
     const refreshRef = useRef(null);
     const retryRef = useRef(null);
     const queryKey = useMemo(() => JSON.stringify(query || {}), [query]);
+    const datasetKey = ticketPageKey(cacheScope, roomId, boardType, { ...query, page: undefined });
+    const requestKey = ticketPageKey(cacheScope, roomId, boardType, query);
+    const [committed, setCommitted] = useState(null);
+    const committedDataset = useRef(null);
+    const caching = Boolean(cacheScope && boardType !== 'INTAKE');
+    const pageKey = enabled && caching ? requestKey : null;
+    const categoryKey = enabled && caching ? ticketPageKey(cacheScope, roomId, `${boardType}:categories`, {}) : null;
+    const savedPage = pageKey && committed !== requestKey ? ticketPageCache.peek(pageKey) : null;
+    const activeDataset = useRef(datasetKey);
+    activeDataset.current = datasetKey;
 
     useEffect(() => { itemsRef.current = items; }, [items]);
     useEffect(() => { categoriesRef.current = categories; }, [categories]);
     useEffect(() => { loadedRef.current = loaded; }, [loaded]);
 
     const loadCategories = async ({ includeArchived = false, signal, commit = true } = {}) => {
-        const response = await ticketBoardsApi.getBoardCategories({
+        const response = await ticketPageCache.load(includeArchived ? null : categoryKey, requestSignal => ticketBoardsApi.getBoardCategories({
             roomId,
             boardType,
             query: { page: 1, limit: 100, includeArchived, sortBy: 'name', sortDirection: 'asc' },
-            signal
-        });
+            signal: requestSignal
+        }), { signal, fresh: commit });
         const next = (response.data?.items || []).map((category) => adaptCategory(category));
         if (commit) setCategories(next);
         return next;
     };
 
-    const loadBoard = ({ background = false, invalidate = false } = {}) => {
+    const loadBoard = ({ background = false, invalidate = false, fresh = false } = {}) => {
         if (!enabled) return Promise.resolve();
-        const requestKey = `${roomId}:${boardType}:${queryKey}`;
-        if (activeLoadRef.current?.key === requestKey) {
+        if (!fresh && activeLoadRef.current?.key === requestKey) {
             // Do not lose a workflow event received while an older snapshot is loading.
             if (invalidate) activeLoadRef.current.invalidated = true;
             return activeLoadRef.current.promise;
@@ -94,7 +105,20 @@ export const useTicketBoard = ({ roomId, boardType, query, enabled }) => {
         const categoryController = new AbortController();
         itemRequestRef.current = itemController;
         categoryRequestRef.current = categoryController;
-        const retainData = background && loadedRef.current;
+        const hit = pageKey ? ticketPageCache.peek(pageKey) : null;
+        const installPage = response => {
+            const data = response.data;
+            setItems((data?.items || []).map(adaptBoardItem));
+            setPagination(data?.pagination || emptyPagination);
+            setCounts(data?.counts || {});
+            setCapabilities(data?.capabilities || noCapabilities);
+            committedDataset.current = datasetKey;
+            setCommitted(requestKey);
+            loadedRef.current = true;
+            setLoaded(true);
+        };
+        if (hit && !fresh && !invalidate) installPage(hit);
+        const retainData = loadedRef.current && committedDataset.current === datasetKey && (background || caching);
         if (retainData) {
             setRefreshing(true);
         } else {
@@ -109,24 +133,28 @@ export const useTicketBoard = ({ roomId, boardType, query, enabled }) => {
         const promise = (async () => {
             try {
                 const [itemResponse, nextCategories] = await Promise.all([
-                    ticketBoardsApi.getBoardItems({ roomId, boardType, query, signal: itemController.signal }),
+                    ticketPageCache.load(pageKey, requestSignal => ticketBoardsApi.getBoardItems({ roomId, boardType, query, signal: requestSignal }),
+                        { signal: itemController.signal, fresh: fresh || invalidate || background }),
                     loadCategories({ signal: categoryController.signal, commit: false })
                 ]);
                 if (sequence !== requestSequenceRef.current) return;
-                const nextItems = (itemResponse.data?.items || []).map(adaptBoardItem);
-                setItems(nextItems);
+                installPage(itemResponse);
                 setCategories(nextCategories);
-                setPagination(itemResponse.data?.pagination || emptyPagination);
-                setCounts(itemResponse.data?.counts || {});
-                setCapabilities(itemResponse.data?.capabilities || { canChangeCategory: false, canChangePin: false });
                 categoriesRef.current = nextCategories;
-                loadedRef.current = true;
-                setLoaded(true);
                 setError(null);
+                const pagination = itemResponse.data?.pagination;
+                if (pageKey && !background && pagination?.hasNextPage) {
+                    const nextQuery = { ...query, page: pagination.page + 1 };
+                    const nextKey = ticketPageKey(cacheScope, roomId, boardType, nextQuery);
+                    void ticketPageCache.load(nextKey, signal => ticketBoardsApi.getBoardItems({ roomId, boardType, query: nextQuery, signal }),
+                        { signal: itemController.signal }).catch(() => {});
+                }
             } catch (nextError) {
                 if (nextError?.name === 'AbortError' || sequence !== requestSequenceRef.current) return;
                 setError(toBoardRuntimeError(nextError));
-                if (boardType === 'INTAKE' && [401, 403, 404].includes(nextError.status)) {
+                if (nextError.authorization || [401, 403, 404].includes(nextError.status)) {
+                    invalidateTicketPages([roomId], boardType);
+                    committedDataset.current = null;
                     setItems([]); setCategories([]); setPagination(emptyPagination);
                     setCounts({}); loadedRef.current = false; setLoaded(false);
                     setCapabilities({ canChangeCategory: false, canChangePin: false });
@@ -164,7 +192,8 @@ export const useTicketBoard = ({ roomId, boardType, query, enabled }) => {
         setError(null);
         setConflict(null);
         retryRef.current = null;
-    }, [roomId, boardType]);
+        committedDataset.current = null;
+    }, [roomId, boardType, cacheScope]);
 
     useEffect(() => {
         if (!enabled) {
@@ -173,6 +202,7 @@ export const useTicketBoard = ({ roomId, boardType, query, enabled }) => {
             categoryRequestRef.current?.abort();
             activeLoadRef.current = null;
             loadedRef.current = false;
+            committedDataset.current = null;
             setLoaded(false);
             setLoading(false);
             setRefreshing(false);
@@ -189,7 +219,7 @@ export const useTicketBoard = ({ roomId, boardType, query, enabled }) => {
             categoryRequestRef.current?.abort();
             activeLoadRef.current = null;
         };
-    }, [roomId, boardType, queryKey, enabled]);
+    }, [roomId, boardType, queryKey, enabled, cacheScope]);
 
     useEffect(() => {
         if (!enabled) return undefined;
@@ -204,10 +234,10 @@ export const useTicketBoard = ({ roomId, boardType, query, enabled }) => {
             },
             onConnectionChange: setRealtimeConnected
         });
-    }, [roomId, boardType, enabled]);
+    }, [roomId, boardType, enabled, cacheScope]);
     const refetchState = async (itemId) => {
         const response = await ticketBoardsApi.getBoardItemState({ roomId, boardType, itemId });
-        setItems((current) => current.map((row) => row.boardItemId === itemId
+        if (activeDataset.current === datasetKey) setItems((current) => current.map((row) => row.boardItemId === itemId
             ? replaceBoardItemState(row, response.data, response.etag)
             : row));
         return response;
@@ -226,7 +256,7 @@ export const useTicketBoard = ({ roomId, boardType, query, enabled }) => {
                 input,
                 ifMatch: row.boardStateEtag || String(row.boardStateVersion)
             });
-            setItems((current) => current.map((item) => item.boardItemId === itemId
+            if (activeDataset.current === datasetKey) setItems((current) => current.map((item) => item.boardItemId === itemId
                 ? replaceBoardItemState(item, response.data, response.etag)
                 : item));
             setConflict(null);
@@ -328,15 +358,16 @@ export const useTicketBoard = ({ roomId, boardType, query, enabled }) => {
         return { results, failedIds: failures.map((result) => result.value) };
     };
 
+    const inScope = enabled && committedDataset.current === datasetKey;
     return {
-        items,
+        items: savedPage ? (savedPage.data?.items || []).map(adaptBoardItem) : inScope ? items : [],
         invalidationEpoch,
-        categories,
-        pagination,
-        counts,
-        capabilities,
-        loaded,
-        loading,
+        categories: inScope ? categories : [],
+        pagination: savedPage?.data?.pagination || (inScope ? pagination : emptyPagination),
+        counts: savedPage?.data?.counts || (inScope ? counts : {}),
+        capabilities: savedPage?.data?.capabilities || (inScope ? capabilities : noCapabilities),
+        loaded: Boolean(savedPage || (inScope && loaded)),
+        loading: !savedPage && loading,
         refreshing,
         error,
         conflict,
@@ -344,7 +375,7 @@ export const useTicketBoard = ({ roomId, boardType, query, enabled }) => {
         pendingCategoryIds,
         bulkProgress,
         realtimeConnected,
-        refresh: () => loadBoard({ background: loadedRef.current }),
+        refresh: ({ fresh = false } = {}) => loadBoard({ background: loadedRef.current, fresh }),
         retryConflict: () => retryRef.current?.(),
         createCategory,
         updateCategory,

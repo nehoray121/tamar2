@@ -103,13 +103,29 @@ test('client cannot join an arbitrary Socket.IO room', async () => {
     assert.equal(io.sockets.sockets.get(socket.id).rooms.has('admin:anywhere'), false);
     socket.disconnect();
 });
+test('Socket.IO rejects an Access Token that expired before the handshake', async () => {
+    const token = await signToken({ subject: 'socket-expired', personalNumber: '6000007', expiresIn: Math.floor(Date.now() / 1000) - 1 });
+    const { socket, error } = await connect({ accessToken: token });
+    assert.ok(error);
+    assert.equal(socket.connected, false);
+    socket.close();
+});
 test('Socket disconnects when its Access Token expires', async () => {
-    const token = await signToken({ subject: 'socket-expiry', personalNumber: '6000007', expiresIn: Math.floor(Date.now() / 1000) + 1 });
-    const { socket } = await connect({ accessToken: token });
+    // JWT NumericDate has second precision. Leave one full second for the
+    // handshake even if issuance happens just before the second rolls over.
+    const expiresIn = Math.floor(Date.now() / 1000) + 2;
+    const token = await signToken({ subject: 'socket-expiry', personalNumber: '6000007', expiresIn });
+    const { socket, error } = await connect({ accessToken: token });
+    assert.ifError(error);
+    assert.equal(socket.connected, true);
+    let expiryNotice;
+    socket.once('auth:token-expired', notice => { expiryNotice = notice; });
     await new Promise((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error('Socket did not disconnect at token expiration')), 2500);
         socket.once('disconnect', () => { clearTimeout(timeout); resolve(); });
     });
+    assert.equal(expiryNotice?.expiresAt, new Date(expiresIn * 1000).toISOString());
+    assert.ok(Date.now() >= expiresIn * 1000);
     assert.equal(socket.connected, false);
 });
 test('Socket data never stores the raw Access Token', async () => {

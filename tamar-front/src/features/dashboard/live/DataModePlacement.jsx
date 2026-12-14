@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useSessionStore } from '../../../store/session.store.js';
 import LiveBoardHeader from './LiveBoardHeader.jsx';
@@ -9,7 +9,19 @@ import { liveBoardCss } from './liveBoardStyles.js';
 // Text shares the user's root size; geometry uses the live viewport's budget.
 const referenceCss = liveBoardCss.replaceAll(':root', ':host') + '#app{width:100%;height:100%}';
 
-export default function DataModePlacement({ children, initialPosition }) {
+const mobileQuery = () => window.matchMedia('(max-width: 900px)');
+const subscribeMobile = listener => {
+    const media = mobileQuery();
+    media.addEventListener('change', listener);
+    return () => media.removeEventListener('change', listener);
+};
+
+export default function DataModePlacement(props) {
+    const mobile = useSyncExternalStore(subscribeMobile, () => mobileQuery().matches);
+    return mobile ? props.children : <AnchoredModePlacement {...props} />;
+}
+
+function AnchoredModePlacement({ children, initialPosition }) {
     const host = useRef(null), control = useRef(null);
     const [root, setRoot] = useState(null);
     const [now] = useState(Date.now);
@@ -32,7 +44,8 @@ export default function DataModePlacement({ children, initialPosition }) {
             const main = host.current.closest('.tamar-v22-app-main');
             const top = bounds.top + page.getBoundingClientRect().top - main.getBoundingClientRect().top;
             const height = bounds.bottom - top;
-            const reflow = window.matchMedia('(max-height: 42rem), (max-width: 60rem)').matches;
+            const rootFont = parseFloat(getComputedStyle(document.documentElement).fontSize);
+            const reflow = height <= 40 * rootFont || bounds.width <= 60 * rootFont;
             const boardWidth = reflow ? bounds.width : Math.min(bounds.width, height * 16 / 9);
             const boardHeight = reflow ? height : Math.min(height, bounds.width * 9 / 16);
             Object.assign(host.current.style, { left: `${bounds.left + (bounds.width - boardWidth) / 2}px`, top: `${top + (height - boardHeight) / 2}px`, width: `${boardWidth}px`, height: `${boardHeight}px` });

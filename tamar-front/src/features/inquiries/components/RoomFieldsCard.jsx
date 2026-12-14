@@ -3,9 +3,11 @@ import { Link } from 'react-router-dom';
 import { internalRouteTarget } from '../../../app/routing/tamarNavigation.js';
 import { availableFieldOptions } from '../domain/fieldDependencies.js';
 import { isDependencyUnavailable } from '../domain/dependentRequiredness.js';
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useId, useMemo } from 'react';
+import { resolveCreationRoomFields } from '../layout/inquiryCreationLayout.js';
 import Icon from '../../../components/common/Icon.jsx';
 import RoomFieldSelect from './RoomFieldSelect.jsx';
+import TimePicker from './TimePicker.jsx';
 
 const fieldBase = 'inquiry-input-surface h-[34px] w-full rounded-lg px-3 text-[12px] font-semibold shadow-[0_2px_8px_rgba(37,99,235,0.04)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:border-blue-500';
 const LABEL_ROOM_FIELDS = 'שדות חדר';
@@ -28,14 +30,7 @@ const FieldLabel = ({ children, required, htmlFor }) => (
     <label htmlFor={htmlFor} className="inquiry-room-field__label mb-1 block text-right text-[12px] font-black inquiry-primary-text">{children} {required && <span className="text-[var(--color-danger-text)]">*</span>}</label>
 );
 
-const TextInput = ({ label, required, ...props }) => (
-    <div className="inquiry-room-field min-w-0">
-        <FieldLabel htmlFor={props.id} required={required}>{label}</FieldLabel>
-        <input {...props} className={`${fieldBase} text-right`} />
-    </div>
-);
-
-export const DynamicField = ({ field, value, onChange, values, fieldsById, enhancedSelect = false }) => {
+export const DynamicField = ({ field, value, onChange, values, fieldsById, enhancedSelect = false, preview = false, showErrors = false }) => {
     const controlId = useId();
     const parentField = field.parentId ? fieldsById.get(field.parentId) : null;
     const parentValue = field.parentId ? values[field.parentId] : '';
@@ -56,8 +51,11 @@ export const DynamicField = ({ field, value, onChange, values, fieldsById, enhan
         disabled: disabledByDependency
     };
 
-    if (field.type === 'checkboxes') return <CheckboxGroup field={field} value={value} onChange={next=>onChange(field.id,next)} />;
-    if (field.type === 'time') return <TextInput id={controlId} label={field.name} aria-label={field.name} type="time" step="60" dir="ltr" required={field.required} value={value ?? ''} onChange={event=>onChange(field.id,event.target.value)} />;
+    if (field.type === 'checkboxes') return <CheckboxGroup field={field} value={value} preview={preview} showErrors={showErrors} onChange={next => onChange(field.id, next)} />;
+    if (field.type === 'time') return <div className="inquiry-room-field min-w-0">
+        <FieldLabel htmlFor={controlId} required={required}>{field.name}</FieldLabel>
+        <TimePicker id={controlId} label={field.name} value={value} required={required} preview={preview} onChange={next => onChange(field.id, next)} />
+    </div>;
     if (field.type === 'link') {
         const config = field.linkConfig || {};
         const href = config.url || '';
@@ -152,84 +150,45 @@ const RoomFieldsCard = ({
     onReturnToCurrentRoom,
     publishing,
     requiredDone,
-    requiredTotal
+    requiredTotal,
+    placement,
+    decorateField,
+    preview = false,
+    showErrors = false
 }) => {
     const cardId = useId();
-    const cardRef = useRef(null);
-    const [columnCount, setColumnCount] = useState(1);
     const dynamicFieldById = useMemo(() => new Map(dynamicFields.map((field) => [field.id, field])), [dynamicFields]);
 
-    useEffect(() => {
-        const card = cardRef.current;
-        const flow = card.querySelector('.inquiry-room-fields');
-        // Container queries remain the single source of responsive breakpoints.
-        const syncColumns = () => setColumnCount(Number(getComputedStyle(flow).getPropertyValue('--inquiry-room-column-count')) || 1);
-        syncColumns();
-        const observer = new ResizeObserver(syncColumns);
-        observer.observe(card);
-        return () => observer.disconnect();
-    }, []);
-
-    const fieldNodes = useMemo(() => {
-        const nodes = [
-            {
-                id: 'treatmentMode',
-                type: 'text',
-                element: (
-                    <div key="treatmentMode" className="inquiry-room-field min-w-0">
-                        <FieldLabel htmlFor={`${cardId}-treatment`}>{LABEL_TREATMENT_MODE}</FieldLabel>
-                        <div className="relative">
-                            <input id={`${cardId}-treatment`} value={fields.treatmentMode} onChange={(event) => setField('treatmentMode', event.target.value)} className={`${fieldBase} pl-9 text-right`} placeholder={PLACEHOLDER_ENTER_TREATMENT} />
-                            <Icon name="calendar" className="absolute left-3 top-2.5 h-4 w-4 inquiry-muted-text" />
-                        </div>
-                    </div>
-                )
-            }
-        ];
-
-        dynamicFields.forEach((field) => {
-            nodes.push({
-                id: field.id,
-                type: field.type,
-                width: field.width,
-                element: <DynamicField key={field.id} field={field} value={fields[field.id]} onChange={setField} values={fields} fieldsById={dynamicFieldById} enhancedSelect />
-            });
-        });
-
-        return nodes;
-    }, [cardId, dynamicFieldById, dynamicFields, fields, setField]);
-
-    // Contiguous, evenly sized groups preserve DOM/Tab order from top-right
-    // downward, then left. Placement never depends on live field heights or
-    // answers, so resizing, validation and dependency updates stay local.
-    const columns = useMemo(() => {
-        const size = Math.floor(fieldNodes.length / columnCount);
-        const remainder = fieldNodes.length % columnCount;
-        return Array.from({ length: columnCount }, (_, index) => {
-            const start = index * size + Math.min(index, remainder);
-            return fieldNodes.slice(start, start + size + (index < remainder ? 1 : 0));
-        });
-    }, [fieldNodes, columnCount]);
+    const roomFields = useMemo(() => resolveCreationRoomFields(dynamicFields, placement, { includeHidden: preview }),
+        [dynamicFields, placement, preview]);
 
     const showReturnButton = Boolean(onOpenDestination && sending && !returningToCurrent);
     const destinationPath = [destination?.environment?.name, destination?.subEnvironment?.name, destination?.room?.name]
         .filter(Boolean).join(' / ');
-    const customWidths = fieldNodes.some(item => ['רוחב מלא', 'שליש רוחב'].includes(item.width));
-    const renderField = item => (
-        <div key={item.id} className="inquiry-room-fields__item" data-field-id={item.id} data-field-type={item.type}
-            data-field-width={item.width} data-learning-anchor={'room-field-'+item.id}>
-            {item.element}
-        </div>
-    );
+    const renderField = field => {
+        const control = field.id === 'treatment' ? (
+            <div className="inquiry-room-field min-w-0">
+                <FieldLabel htmlFor={`${cardId}-treatment`}>{LABEL_TREATMENT_MODE}</FieldLabel>
+                <textarea id={`${cardId}-treatment`} value={fields.treatmentMode} onChange={event => setField('treatmentMode', event.target.value)}
+                    maxLength={20000} rows={4} className="inquiry-input-surface min-h-[96px] w-full resize-y rounded-lg px-3 py-2 text-start text-[12px] font-semibold" placeholder={PLACEHOLDER_ENTER_TREATMENT} />
+            </div>
+        ) : <DynamicField field={field} value={fields[field.id]} onChange={setField} values={fields} fieldsById={dynamicFieldById} enhancedSelect preview={preview} showErrors={showErrors} />;
+        return (
+            <div key={field.id} className="inquiry-room-fields__item" data-field-id={field.id} data-field-type={field.type}
+                data-creation-field={field.id} data-field-width={field.width} data-learning-anchor={'room-field-' + field.id}>
+                {decorateField ? decorateField(field, control) : control}
+            </div>
+        );
+    };
 
     return (
-        <section ref={cardRef} className="inquiry-panel inquiry-room-card flex h-full min-h-0 min-w-0 basis-[64%] flex-col overflow-hidden rounded-2xl p-4" dir="rtl">
-            <div className="inquiry-room-card__header" data-external={sending} data-has-return={showReturnButton}>
+        <section className="inquiry-panel inquiry-room-card flex h-full min-h-0 min-w-0 basis-[64%] flex-col overflow-hidden rounded-2xl p-4" dir="rtl">
+            <div className="inquiry-room-card__header" data-external={sending} data-has-return={showReturnButton} data-creation-preview={preview || undefined}>
                 <div className="inquiry-room-card__heading">
-                    <span className="inquiry-room-card__accent" aria-hidden="true" />
+                    {preview ? <Icon name="home" /> : <span className="inquiry-room-card__accent" aria-hidden="true" />}
                     <h2 className="inquiry-room-card__title">{LABEL_ROOM_FIELDS}</h2>
                 </div>
-                <div className="inquiry-room-destination__summary" data-learning-anchor="form-room"
+                {!preview && <div className="inquiry-room-destination__summary" data-learning-anchor="form-room"
                     title={sending ? destinationPath : undefined} aria-live="polite">
                     <Icon name={sending ? 'sendPaperPlane' : 'home'} className="h-4 w-4 shrink-0" />
                     <div className="inquiry-room-destination__text">
@@ -246,8 +205,8 @@ const RoomFieldsCard = ({
                             </div>
                         )}
                     </div>
-                </div>
-                {onOpenDestination && (
+                </div>}
+                {onOpenDestination && !preview && (
                     <>
                         <button type="button" className="inquiry-control inquiry-room-destination__open" aria-haspopup="dialog"
                             aria-expanded={destinationOpen} disabled={publishing} onClick={onOpenDestination}>
@@ -273,10 +232,8 @@ const RoomFieldsCard = ({
                     <span className="inquiry-room-destination__spinner" aria-hidden="true" />
                     טוען את הגדרות החדר <bdi>{pendingTarget.name}</bdi>
                 </p>}
-                <div className={`inquiry-room-fields${customWidths ? ' inquiry-room-fields--configured-widths' : ''}`} aria-busy={Boolean(pendingTarget)}>
-                    {!targetBlocked && (customWidths ? fieldNodes.map(renderField) : columns.map((column, index) => (
-                        <div key={index} className="inquiry-room-fields__column">{column.map(renderField)}</div>
-                    )))}
+                <div className="inquiry-room-fields" aria-busy={Boolean(pendingTarget)}>
+                    {!targetBlocked && roomFields.map(renderField)}
                 </div>
             </div>
         </section>

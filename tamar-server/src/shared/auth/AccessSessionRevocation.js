@@ -21,7 +21,18 @@ const revokeAccessSession = async auth => {
         revokedAt: new Date(),
         // Keep local refresh-session revocations; no expiry guarantee is part
         // of that issuer's refresh contract. Token records outlive JWT skew.
-        ...(!auth.sessionStartedAt ? { expiresAt: new Date(new Date(auth.tokenExpiresAt).getTime() + 86400000) } : {})
+        ...(!auth.sessionStartedAt ? { expiresAt: new Date(new Date(auth.sessionExpiresAt ?? auth.tokenExpiresAt).getTime() + 86400000) } : {})
     } }, { upsert: true });
 };
-module.exports = { accessSessionKey, assertAccessSessionCurrent, revokeAccessSession };
+// SharePoint assertions are one-time credentials. A separate digest domain
+// shares the existing unique index and TTL without storing the assertion.
+const consumeSharePointProof = async ({ issuer, id, expiresAt }) => {
+    const _id = accessSessionKey({}, ['sharepoint-proof', issuer, id]);
+    try {
+        await RevokedAccessSession.create({ _id, revokedAt: new Date(), expiresAt });
+    } catch (error) {
+        if (error?.code === 11000) throw authenticationError('SHAREPOINT_PROOF_REPLAYED', undefined, 'sharepoint_proof_replayed');
+        throw error;
+    }
+};
+module.exports = { accessSessionKey, assertAccessSessionCurrent, revokeAccessSession, consumeSharePointProof };

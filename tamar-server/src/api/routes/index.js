@@ -21,15 +21,20 @@ const createSlaRoutes = require('./sla.routes.js');
  * /tickets/bulk/assignees can never be interpreted as a Ticket identifier.
  */
 function createApiRouter({
-    services, authenticateAccessToken, authenticateAccessTokenReadOnly, requireProvisionedUser, requireActiveUser, requireEffectiveMembership
+    services, authenticateAccessToken, authenticateAccessTokenReadOnly, requireProvisionedUser, requireActiveUser, requireEffectiveMembership, clientOrigins
 }) {
     const router = express.Router();
 
     router.use('/health', healthRoutes);
     // External ITZ is Windows intake only. Professional, reports and /me need
     // their own approved protocol; no legacy Bearer fallback is mounted.
-    if (services?.itziService) router.use('/integrations/itzi/v2', require('../../modules/itzi/http/itzi.routes.js').externalRoutes(services.itziService));
+    if (services?.itziService) router.use('/integrations/itzi/v2', require('../../modules/itzi/http/itzi.routes.js').externalRoutes(services.itziService, services.itziOperations));
     if (!services?.auth) return router;
+    if (services.auth.windowsIdentityService) {
+        require('./windowsIdentity.routes.js')(router, {
+            authenticateAccessToken, requireProvisionedUser, requireActiveUser, auth: services.auth
+        });
+    }
     if (services.learningService) router.use('/learning', require('./learning.routes.js')({
         authenticateAccessToken, requireActiveUser, requireEffectiveMembership, learningService: services.learningService
     }));
@@ -43,7 +48,11 @@ function createApiRouter({
 
     router.use('/auth', createAuthRoutes({
         authenticateAccessToken,
-        authenticatedIdentityService: services.auth.authenticatedIdentityService
+        authenticatedIdentityService: services.auth.authenticatedIdentityService,
+        windowsSessionService: services.auth.windowsSessionService,
+        personalNumberSessionService: services.auth.personalNumberSessionService,
+        clientOrigins,
+        sharePointSessionService: services.auth.sharePointSessionService
     }));
     router.use('/access-request-options', createAccessRequestOptionsRoutes({
         authenticateAccessToken,

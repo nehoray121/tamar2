@@ -22,21 +22,29 @@ const expectedBrowserStorageCounts = new Map([
     ['tamar-front/src/features/auth/runtimeAuthentication.js', 7],
     ['tamar-front/src/features/auth/local/localDevelopmentAuth.js', 3],
     // Tab-scoped logout marker only; no token, user profile or authorization.
-    ['tamar-front/src/features/auth/organizationalAuthentication.js', 1],
+    ['tamar-front/src/features/auth/organizationalAuthentication.js', 2],
     ['tamar-front/src/features/dashboard/utils/dashboard.utils.js', 2],
     ['tamar-front/src/features/dashboard/utils/dashboardDrilldown.js', 7],
     ['tamar-front/src/features/inquiries/services/inquiryDraftRepository.js', 5],
     ['tamar-front/src/features/theme/ThemeContext.jsx', 2],
     // Per-user acknowledgement of the learning invitation.
     ['tamar-front/src/features/learning/welcomeChoice.js', 2],
+    // A room preference per personal number, validated against server access.
+    ['tamar-front/src/features/rooms/services/lastRoomStorage.js', 3],
     ['tamar-front/src/store/session.store.js', 3]
 ]);
 const expectedDateNowCounts = new Map([
     // Validate signed token issue time; never synthesize business identifiers.
     ['tamar-server/src/shared/auth/AccessTokenVerifier.js', 1],
+    // Issuer and session expiry calculations for the supported authentication modes.
+    ['tamar-server/src/shared/auth/SharePointProofService.js', 1],
+    ['tamar-server/src/shared/auth/SharePointSessionService.js', 2],
     // Signed external person's issued-at and expiry bounds, including presence
     // reconciliation; never requester/ticket identity or fabricated activity.
     ['tamar-server/src/modules/itzi/ExternalUserIdentityVerifier.js', 2],
+    // IIS approval and profile expiry use the clock of the server.
+    ['tamar-server/src/modules/itzi/http/iisNativeConnection.js', 1],
+    ['tamar-server/src/modules/itzi/iisNativeDirectory.js', 1],
     // Schedule an authorized server-count refresh at its lease expiry; the
     // browser does not manufacture counts or business timestamps.
     ['tamar-front/src/features/itzi/operations/OperationsActivity.jsx', 1],

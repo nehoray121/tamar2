@@ -124,7 +124,9 @@ const createServiceContainer = ({ config, logger } = {}) => {
             signingKey: config.auth.identitySigningKey,
             pattern: config.auth.personalNumberPattern
         });
-        const accessTokenVerifier = config.auth.mode === 'access_token' ? new AccessTokenVerifier({
+        const hasSignedIdentity = config.auth.mode === 'access_token'
+            || (config.auth.mode === 'sharepoint' && config.auth.sharePointIdentitySource === 'gateway');
+        const accessTokenVerifier = hasSignedIdentity ? new AccessTokenVerifier({
             authConfig: config.auth
         }) : null;
         const claimsMapper = accessTokenVerifier ? new IdentityClaimsMapper({
@@ -136,20 +138,43 @@ const createServiceContainer = ({ config, logger } = {}) => {
                 userRepository,
                 accessRequestRepository,
                 scopeResolver,
-                personalNumberService
+                personalNumberService,
+                sharePointCompatibility: config.auth.sharePointCompatibility
             });
+        const sharePointSessionService = config.auth.sharePointProof
+            ? require('../../shared/auth/SharePointSessionService.js')({
+                config: config.auth.sharePointProof,
+                signingKey: config.auth.identitySigningKey,
+                proofService: require('../../shared/auth/SharePointProofService.js')({
+                    config: config.auth.sharePointProof, personalNumberService, tokenMaxLength: config.auth.tokenMaxLength
+                }),
+                authenticatedIdentityService
+            }) : null;
         const accessRequestOptionsService =
             new AccessRequestOptionsService({ organization });
         const requestThrottle = new IdentityRequestThrottle();
         realtimePublisher = new AccessFlowRealtimePublisher({
             personalNumberService
         });
+        const windowsIdentityService = config.auth.windows
+            ? new (require('../../shared/auth/WindowsIdentityService.js').WindowsIdentityService)({
+                config: config.auth.windows, personalNumberService, logger
+            }) : null;
         auth = {
             personalNumberService,
+            windowsIdentityService,
+            windowsSessionService: windowsIdentityService && require('../../shared/auth/WindowsSessionService.js')({
+                config: config.auth.windows, signingKey: config.auth.identitySigningKey, identityService: windowsIdentityService
+            }),
+            personalNumberSessionService: config.auth.personalNumberSession
+                ? require('../../shared/auth/PersonalNumberSessionService.js').createPersonalNumberSessionService({
+                    config: config.auth, userRepository, authenticatedIdentityService, personalNumberService
+                }) : null,
             personalNumberIdentityService: config.auth.mode === 'personal_number'
                 ? new (require('../../shared/auth/PersonalNumberIdentityService.js'))({ personalNumberService }) : null,
             accessTokenVerifier,
             claimsMapper,
+            sharePointSessionService,
             authenticatedIdentityService,
             accessRequestOptionsService,
             requestThrottle,

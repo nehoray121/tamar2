@@ -1,6 +1,7 @@
 import { availableInquiryTableColumns, inquiryTableFields, inquiryNumberColumn, normalizeTableFieldIds, normalizeTableColumnSettings, tableWidthOptions } from '../../inquiries/layout/inquiryTableLayout.js';
 import LiveDisplayPreview from './LiveDisplayPreview.jsx';
 import TableColumnMenu from './TableColumnMenu.jsx';
+import SettingHelp from './SettingHelp.jsx';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../../components/common/Icon.jsx';
 import InquiryFormCanvas from '../../inquiries/layout/InquiryFormCanvas.jsx';
@@ -232,7 +233,10 @@ const TableLayoutEditor = ({ catalog, tableFields, tableColumnSettings, setSetti
         <section className="tamar-table-layout-panel" data-inquiry-table-version="3">
             <header className="tamar-table-layout-header">
                 <div>
-                    <h3 className="text-[16px] font-black text-[var(--color-text-primary)]">שדות בשורת פנייה</h3>
+                    <div className="tamar-setting-heading">
+                        <h3 className="text-[16px] font-black text-[var(--color-text-primary)]">שדות בשורת פנייה</h3>
+                        <SettingHelp label="שדות בשורת פנייה">בחרו אילו עמודות יופיעו בטבלה וסדרו אותן.</SettingHelp>
+                    </div>
                     <p className="mt-0.5 text-[11px] font-semibold leading-4 text-[var(--color-text-muted)]">שנו את סדר העמודות באמצעות כפתורי ההזזה או גרירת הכרטיסים.</p>
                 </div>
                 <div className="tamar-table-layout-toolbar">
@@ -427,7 +431,10 @@ const InquiryLayoutBuilder = ({
             <section className="inquiry-panel mx-auto w-full max-w-[1240px] rounded-xl px-3 py-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h2 className="text-[17px] font-black leading-5 text-[var(--color-text-primary)]">עריכת תצורת פנייה</h2>
+                        <div className="tamar-setting-heading">
+                            <h2 className="text-[17px] font-black leading-5 text-[var(--color-text-primary)]">עריכת תצורת פנייה</h2>
+                            <SettingHelp label="עריכת תצורת פנייה">קבעו איך יוצגו שדות החדר בפרטי הפנייה ובטבלת הפניות.</SettingHelp>
+                        </div>
                         <p className="mt-1 text-[12px] font-semibold text-[var(--color-text-muted)]">ניהול מבנה השדות, הסדר והרוחב בקנה מידה זהה לחלון הפנייה.</p>
                     </div>
                     <div className="flex items-center gap-2">

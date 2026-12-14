@@ -65,7 +65,7 @@ export function inquiryDetailReadLayout(settings = {}) {
     const definitions = new Map(inquiryDetailFields(settings)
         .filter(field => !isRetiredSystemField(field)).map(field => [field.id, field]));
     definitions.set(treatment.id, {
-        ...treatment, ...definitions.get(treatment.id), isDefault: true, active: true, visible: true, showInDetails: true
+        ...treatment, ...definitions.get(treatment.id), type: 'longtext', isDefault: true, active: true, visible: true, showInDetails: true
     });
     for (const field of metadata) {
         const existing = definitions.get(field.id);

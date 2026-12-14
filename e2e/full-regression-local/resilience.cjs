@@ -7,8 +7,8 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { setTimeout: sleep } = require('node:timers/promises');
-const { startAcceptanceBrowser, expect, id, navigate } = require('../itzi/acceptance-browser-runtime.cjs');
-const { login, createThroughUi, showTicket, ownedTickets, screenshots, log } = require('./browser.cjs');
+const { startAcceptanceBrowser, expect, id, navigateThroughSidebar } = require('../itzi/acceptance-browser-runtime.cjs');
+const { login, api, successful, createThroughUi, showTicket, ownedTickets, responseFor, screenshots, log } = require('./browser.cjs');
 
 const owner = JSON.parse(fs.readFileSync(process.env.TAMAR_TEST_OWNERSHIP, 'utf8'));
 const ownedUri = new URL(process.env.TEST_MONGODB_URI);
@@ -122,9 +122,30 @@ async function run() {
 
         const first = start(root, os.tmpdir());
         await waitForStatus(ready, 200, first);
-        const { page } = await login(env, 'manager', id(env.fixture.rooms[0]));
+        const room = id(env.fixture.rooms[0]);
+        const { page } = await login(env, 'manager', room);
+        await navigateThroughSidebar(page, 'settings');
+        await page.getByRole('button', { name: 'הגדרות כלליות', exact: true }).click();
+        const sla = page.getByTestId('sla-settings-card');
+        await sla.getByTestId('sla-field-choice').selectOption('priority');
+        const durations = sla.getByRole('spinbutton');
+        await expect(durations).toHaveCount(4);
+        for (const [index, hours] of [8, 4, 2, 1].entries()) {
+            await durations.nth(index).fill(String(hours));
+            await sla.getByRole('combobox', { name: /יחידת זמן/ }).nth(index).selectOption('hours');
+        }
+        await sla.getByRole('button', { name: 'תצוגה מקדימה', exact: true }).click();
+        await expect(sla.getByTestId('sla-policy-preview')).toBeVisible();
+        await sla.getByRole('checkbox').check();
+        const activation = responseFor(page, '/api/sla/rooms/' + room, 'PUT');
+        await sla.getByRole('button', { name: 'הפעלת מדיניות', exact: true }).click();
+        assert.equal((await activation).status(), 200);
         const record = await createThroughUi(page, 'בדיקת אתחול שרת');
-        await navigate(page, 'dashboard');
+        const route = '/api/tickets/' + record.id;
+        const before = successful(await api(page, route));
+        assert.equal(new Date(before.sla.dueAt) - new Date(before.createdAt), 8 * 3600000);
+        assert.ok(Number.isInteger(before.sla.policyVersion) && before.sla.policyVersion > 0);
+        await navigateThroughSidebar(page, 'dashboard');
         await stop(first);
         await waitForStatus(ready, 0);
         const second = start(root, root);
@@ -133,8 +154,12 @@ async function run() {
         await expect(page.locator('.dashboard-page-v4b')).toBeVisible();
         await expect(await showTicket(page, record, 'open')).toContainText('בדיקת אתחול שרת');
         assert.ok(await ownedTickets(env.fixture).find(record));
+        const after = successful(await api(page, route));
+        assert.equal(after.sla.dueAt, before.sla.dueAt);
+        assert.equal(after.sla.policyVersion, before.sla.policyVersion);
         await screenshots(page, 'restart-ticket-persisted');
-        log('resilience.server-restart.passed', { oldPid: first.processHandle.pid, newPid: second.processHandle.pid });
+        log('resilience.server-restart.passed', { oldPid: first.processHandle.pid, newPid: second.processHandle.pid,
+            slaDueAt: after.sla.dueAt, slaPolicyVersion: after.sla.policyVersion });
 
         await disconnect();
         disconnect = undefined;
@@ -142,7 +167,9 @@ async function run() {
         disconnect = await link(proxyPort);
         await waitForStatus(ready, 200, second);
         await page.reload();
-        const modal = await showTicket(page, record, 'open');
+        await expect.poll(() => new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('ticketId')).toBe(record.id);
+        const modal = page.getByTestId('ticket-details-modal');
+        await expect(modal).toBeVisible();
         await expect(modal).toContainText('בדיקת אתחול שרת');
         log('resilience.mongo-connectivity-restored.passed', { samePid: second.processHandle.pid });
         await stop(second);

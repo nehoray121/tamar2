@@ -125,12 +125,12 @@ test('opening and closure templates use event-time Israel timezone, Hebrew UTF8 
 
 test('publish-and-close confirmation describes actual closed status and keeps internal summary out of customer content', async () => {
     const { default: PublishActions } = await component('../../../inquiries/components/PublishActions.jsx');
-    const html = renderToStaticMarkup(React.createElement(PublishActions, { isPublishConfirmOpen: true, closureSummary: 'טיוטת סיכום פנימי', treatmentRequired: true, treatmentField: { type: 'select', options: ['טופל במקום'] }, treatmentMode: 'טופל במקום' }));
+    const html = renderToStaticMarkup(React.createElement(PublishActions, { isPublishConfirmOpen: true, closureSummary: 'טיוטת סיכום פנימי', treatmentRequired: true, treatmentField: { type: 'longtext' }, treatmentMode: 'טופל במקום\nבדיקת תקשורת' }));
     assert.match(html, /הפנייה תפורסם במצב סגור/);
     assert.match(html, /aria-label="סיכום טיפול פנימי"/);
     assert.match(html, /טיוטת סיכום פנימי/);
     assert.match(html, /הסיכום מיועד לצוות/);
     assert.doesNotMatch(html, /דוא[״"]ל|אימייל|customerEmail/);
-    assert.match(html, /<select aria-label="אופן טיפול לסגירה"/);
-    assert.match(html, /<option value="טופל במקום" selected="">/);
+    assert.match(html, /<textarea aria-label="אופן טיפול לסגירה"/);
+    assert.match(html, /טופל במקום\nבדיקת תקשורת/);
 });

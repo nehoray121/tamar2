@@ -15,6 +15,7 @@ export const createUsersApi = (transport = authenticatedHttpClient) => {
     options(options = {}) { return request('/api/users/options', { signal: options.signal }); },
     get(id, options = {}) { return request(`/api/users/${encode(id)}`, { signal: options.signal }); },
     create(input, options = {}) { return request('/api/users', { method: 'POST', body: input, signal: options.signal }); },
+    addRoomMembershipByPersonalNumber(input) { return request('/api/users/room-memberships', { method: 'POST', body: input }); },
     update(id, input, version, options = {}) { return request(`/api/users/${encode(id)}`, { method: 'PATCH', body: input, headers: { 'If-Match': `"${version}"` }, signal: options.signal }); },
     deletionPreview(id, options = {}) { return request(`/api/users/${encode(id)}/deletion-preview`, { signal: options.signal }); },
     delete(id, confirmationToken, options = {}) { return request(`/api/users/${encode(id)}`, { method: 'DELETE', body: { confirmationToken }, signal: options.signal }); },

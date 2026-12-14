@@ -1,3 +1,5 @@
+const inheritedPort = process.env.PORT;
+const inheritedIisnodeVersion = process.env.IISNODE_VERSION;
 require('./config/loadActiveEnv.js');
 
 const { createServer } = require('node:http');
@@ -12,6 +14,7 @@ const { ensureSlaStorage } = require('./modules/sla/slaSchemas.js');
 const SlaWorker = require('./modules/sla/SlaWorker.js');
 const CustomerNotificationWorker = require('./modules/customerNotifications/CustomerNotificationWorker.js');
 let slaWorker;
+let stopManagementReports;
 let customerNotificationWorker;
 let itziOperations;
 let config;
@@ -43,9 +46,9 @@ const trackHttpConnections = (server) => {
     });
 };
 
-const listen = (server, port) => new Promise((resolve, reject) => {
+const listen = (server, port, host) => new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(port, () => {
+    server.listen(port, host, () => {
         server.off('error', reject);
         resolve();
     });
@@ -84,6 +87,7 @@ const shutdown = async (reason, exitCode = 0) => {
         // Socket.IO closes its attached HTTP server as part of close().
         if (io) await closeSocket(io);
         else await stopHttpServer(httpServer);
+        await stopManagementReports?.();
         await customerNotificationWorker?.stop();
         await itziOperations?.activity.stop();
         itziOperations?.realtimePublisher.stop();
@@ -102,9 +106,31 @@ const shutdown = async (reason, exitCode = 0) => {
 const start = async () => {
     try {
         config = loadEnvironment({ loadDotenv: false });
+        const iisNativeRuntime = config.auth.personalNumberSession ? Object.freeze({
+            platform: process.platform,
+            nodeEnv: config.nodeEnv,
+            authMode: config.auth.mode,
+            pipe: inheritedPort,
+            iisnodeVersion: inheritedIisnodeVersion,
+            domain: process.env.TAMAR_WINDOWS_AUTH_DOMAIN,
+            key: process.env.TAMAR_IIS_IDENTITY_KEY,
+            programData: process.env.ProgramData
+        }) : undefined;
+        const iisIdentity = iisNativeRuntime
+            ? require('./shared/auth/iisWindowsLogin.js').createIisLoginListener({
+                ...iisNativeRuntime,
+                loginDomain: process.env.TAMAR_LOGIN_WINDOWS_AUTH_DOMAIN
+            })
+            : null;
+        const listenTarget = config.auth.windows
+            ? require('./shared/auth/windowsTransport.js').requireIisPipe(inheritedPort)
+            : iisIdentity?.pipe ?? config.port;
         const slaWorkerMode = process.env.TAMAR_SLA_WORKER_MODE || 'embedded';
         if (!['embedded', 'external'].includes(slaWorkerMode)) throw new Error('TAMAR_SLA_WORKER_MODE must be embedded or external');
         logger = createLogger(config.logLevel, { includeStack: config.nodeEnv !== 'production' });
+        if (config.itzi.configurationError) {
+            logger.error('itzi.configuration_disabled', { reason: config.itzi.configurationError });
+        }
 
         logger.info('server.starting', {
             environment: config.nodeEnv,
@@ -116,8 +142,9 @@ const start = async () => {
         await ensureSlaStorage();
         const services = createServiceContainer({ config, logger });
         itziOperations = services.itziOperations;
-        const app = createApp({ config, logger, services });
+        const app = createApp({ config, logger, services, iisNativeRuntime });
         httpServer = createServer(app);
+        iisIdentity?.attachTo(httpServer);
         io = initializeSocket({ httpServer, config, logger, services });
         trackHttpConnections(httpServer);
         services.realtimePublisher?.setIo(io);
@@ -129,10 +156,11 @@ services.organizationRealtimePublisher?.setIo(io);
         services.tickets?.boardRealtimePublisher?.setIo(io);
         itziOperations?.realtimePublisher.setIo(io);
 
-        await listen(httpServer, config.port);
+        await listen(httpServer, listenTarget, config.auth.sharePointCompatibility ? '127.0.0.1' : undefined);
         if (config.itzi?.enabled) itziOperations?.activity.start();
         customerNotificationWorker = new CustomerNotificationWorker({ logger });
         customerNotificationWorker.start();
+        stopManagementReports = require('./modules/analytics/managementCenter.js').schedule(services.analyticsService, logger);
         logger.info('customer_email.runtime.ready', { mode: customerNotificationWorker.config.mode, intervalMs: customerNotificationWorker.config.pollMs });
         if (slaWorkerMode === 'embedded') {
             slaWorker = new SlaWorker({ logger });
@@ -141,12 +169,13 @@ services.organizationRealtimePublisher?.setIo(io);
         logger.info('sla.runtime.ready', { intervalMs: 300000, mode: slaWorkerMode });
         logger.info('server.listening', {
             pid: process.pid,
-            port: config.port,
+            ...(config.auth.windows || iisIdentity ? { transport: 'iisnode-pipe' } : { port: config.port }),
             environment: config.nodeEnv
         });
     } catch (error) {
         const activeLogger = logger || createLogger('info');
         activeLogger.error('server.startup_failed', { error });
+        await stopManagementReports?.();
         await customerNotificationWorker?.stop().catch(() => undefined);
         await itziOperations?.activity.stop();
         itziOperations?.realtimePublisher.stop();

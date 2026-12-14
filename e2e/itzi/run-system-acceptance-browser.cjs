@@ -2,7 +2,7 @@
 const { selectTransferDestination } = require('../inquiry-ui/transfer-destination.cjs');
 // Current multi-database application, real HTTP and browser. No normal-runtime writes.
 const fs = require('node:fs'), path = require('node:path');
-const {startAcceptanceBrowser, navigate, ok, expect, request, id} = require('./acceptance-browser-runtime.cjs');
+const {startAcceptanceBrowser, navigateThroughSidebar: navigate, ok, expect, request, id} = require('./acceptance-browser-runtime.cjs');
 const customerFields = require('../../tamar-server/tests/helpers/ticketCustomerFields.js');
 const Ticket = require('../../tamar-server/src/modules/tickets/models/Ticket.js');
 const report = {kind:'Actual Tamar LOCAL UI with synthetic users and owned Mongo', scenarios:[], pageErrors:[], screenshots:[], createdTickets:[]};
@@ -16,17 +16,24 @@ async function scenario(name, fn) {
   save();
 }
 async function openTicket(ticket) {
+  const modal=page.getByTestId('ticket-details-modal');
+  if (new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('ticketId') === ticket.id) {
+    await expect(modal).toBeVisible();
+    return modal;
+  }
   await navigate(page,'open'); const search=page.getByPlaceholder('חיפוש לפי מספר פנייה, נושא או תיאור...'); await search.fill(ticket.ticketNumber);
   const row=page.getByTestId('board-item-row').filter({hasText:ticket.ticketNumber}); await expect(row).toHaveCount(1); await row.getByRole('button',{name:'צפה בפנייה',exact:true}).click();
-  const modal=page.getByTestId('ticket-details-modal'); await expect(modal).toBeVisible(); return modal;
+  await expect(modal).toBeVisible(); return modal;
 }
 async function reloadPreservingRoute(target) {
-  const hash = await target.evaluate(() => location.hash);
+  const route = url => {
+    const [pathname, query] = new URL(url).hash.split('?');
+    return { pathname, query: [...new URLSearchParams(query)].sort() };
+  };
+  const expected = route(target.url());
   await target.reload({waitUntil:'domcontentloaded',timeout:60000});
-  await target.waitForFunction(async expected => {
-    const state=(await import('/src/store/session.store.js')).useSessionStore.getState();
-    return location.hash === expected && state.authStatus === 'authenticated' && state.authorizationStatus === 'AUTHORIZED';
-  },hash,{timeout:50000});
+  await expect(target.locator('aside nav')).toBeVisible();
+  await expect.poll(() => route(target.url()), { timeout: 50000 }).toEqual(expected);
 }
 (async()=>{
   env=await startAcceptanceBrowser({report,loginMode:'LOCAL',fixtureOptions:{foreign:true}}); const {runtime,fixture}=env, token=fixture.users.manager.token;
@@ -57,7 +64,7 @@ async function reloadPreservingRoute(target) {
     await page.getByRole('button',{name:'עריכת הודעה',exact:true}).click();
     const editing=page.getByRole('textbox',{name:'עריכת תוכן ההודעה',exact:true}); await expect(editing).toBeVisible(); await editing.fill(text+' נערכה');
     await page.locator('[data-testid^="chat-message-edit-save-"]').click(); await expect(page.getByText(text+' נערכה',{exact:true})).toBeVisible();
-    await reloadPreservingRoute(page); modal=await openTicket(report.createdTickets[0]); await modal.getByRole('button',{name:'צ׳אט הפנייה',exact:true}).click(); await expect(page.getByText(text+' נערכה',{exact:true})).toBeVisible();
+    await reloadPreservingRoute(page); modal=page.getByTestId('ticket-details-modal'); await expect(modal).toBeVisible(); await modal.getByRole('button',{name:'צ׳אט הפנייה',exact:true}).click(); await expect(page.getByText(text+' נערכה',{exact:true})).toBeVisible();
     await page.getByTestId('ticket-chat-close').click(); await page.getByTestId('ticket-details-close').click(); return {persisted:true};
   });
   await scenario('SYS04-dashboard-export-real-workbook',async()=>{
@@ -103,12 +110,17 @@ async function reloadPreservingRoute(target) {
     await selectTransferDestination(modal, id(fixture.rooms[1]));
     await modal.getByPlaceholder('הסיבה להעברת הפנייה').fill('העברת בדיקה סינתטית לחדר המורשה');
     const sent=page.waitForResponse(res=>new URL(res.url()).pathname==='/api/tickets/'+target.id+'/transfers'&&res.request().method()==='POST');
-    await modal.getByRole('button',{name:'שליחת הפנייה',exact:true}).click(); expect((await sent).status()).toBe(201);
+    await modal.getByRole('button',{name:'שליחת הפנייה',exact:true}).click();
+    const sentResponse = await sent;
+    expect(sentResponse.status()).toBe(201);
+    const { transfer } = (await sentResponse.json()).data;
+    expect(transfer.status).toBe('PENDING_ACCEPTANCE');
+    await page.getByTestId('ticket-details-close').click();
+    await expect(modal).not.toBeVisible();
     const destination=await env.createPage({actor:'destinationManager',roomId:id(fixture.rooms[1])}); await navigate(destination.page,'external');
     const row=destination.page.getByTestId('board-item-row').filter({hasText:target.ticketNumber}); await expect(row).toBeVisible();
-    await row.getByRole('button',{name:'צפה בפנייה',exact:true}).click(); const received=destination.page.getByTestId('ticket-details-modal');
-    const accepted=destination.page.waitForResponse(res=>new URL(res.url()).pathname.endsWith('/accept')&&res.request().method()==='POST');
-    await received.getByRole('button',{name:'קבלת פנייה',exact:true}).click(); expect((await accepted).status()).toBe(200);
+    const accepted=destination.page.waitForResponse(res=>new URL(res.url()).pathname===`/api/ticket-transfers/${transfer.id}/accept`&&res.request().method()==='POST');
+    await row.getByRole('button',{name:'קבלת פנייה',exact:true}).click(); expect((await accepted).status()).toBe(200);
     await reloadPreservingRoute(destination.page); await navigate(destination.page,'open');
     await expect(destination.page.getByTestId('board-item-row').filter({hasText:target.ticketNumber})).toBeVisible();
     const stored=await Ticket.findById(target.id).lean(); expect(String(stored.currentRoomId)).toBe(id(fixture.rooms[1])); expect(stored.activeTransferId).toBeNull();
@@ -131,7 +143,7 @@ async function reloadPreservingRoute(target) {
     const priority=modal.getByRole('combobox').first(); await expect(priority).toHaveValue('LOW'); await priority.selectOption('CRITICAL');
     const edited=page.waitForResponse(res=>new URL(res.url()).pathname==='/api/tickets/'+target.id&&res.request().method()==='PATCH');
     await modal.getByRole('button',{name:'שמור שינויים',exact:true}).click(); expect((await edited).status()).toBe(200);
-    await reloadPreservingRoute(page); await openTicket(target);
+    await reloadPreservingRoute(page); await expect(page.getByTestId('ticket-details-modal')).toBeVisible();
     const after=ok(await request(runtime,'/api/tickets/'+target.id,{token})); expect(after.priority).toBe('CRITICAL'); expect(after.createdAt).toBe(before.createdAt); expect(new Date(after.sla.dueAt)-new Date(after.createdAt)).toBe(3600000);
     const stored=await Ticket.findById(target.id).lean(); expect(stored.priority).toBe('CRITICAL'); expect(stored.sla.dueAt.toISOString()).toBe(after.sla.dueAt);
     await page.screenshot({path:path.join(output,'priority-sla-after-reload.png')}); await page.getByTestId('ticket-details-close').click();

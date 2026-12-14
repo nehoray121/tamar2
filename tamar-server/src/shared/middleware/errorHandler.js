@@ -26,7 +26,7 @@ const normalizeError = (error) => {
     });
 };
 
-const createErrorHandler = ({ logger, nodeEnv }) => (error, request, response, next) => {
+const createErrorHandler = ({ logger, windowsAuthentication = false }) => (error, request, response, next) => {
     const safeError = normalizeError(error);
 
     logger.error('http.request_failed', {
@@ -45,7 +45,7 @@ const createErrorHandler = ({ logger, nodeEnv }) => (error, request, response, n
         return;
     }
 
-    if (safeError.statusCode === 401) response.setHeader('WWW-Authenticate', 'Bearer');
+    if (safeError.statusCode === 401 && !windowsAuthentication) response.setHeader('WWW-Authenticate', 'Bearer');
     const requestPath = request.originalUrl || request.path;
     if (requestPath.startsWith('/api/auth') || requestPath.startsWith('/api/access-request') || requestPath.startsWith('/api/tickets') || requestPath.startsWith('/api/rooms/') || requestPath.startsWith('/api/itzi') || requestPath.startsWith('/api/integrations/itzi/')) response.setHeader('Cache-Control', 'no-store');
 

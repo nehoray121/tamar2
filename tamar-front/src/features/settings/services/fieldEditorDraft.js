@@ -63,7 +63,15 @@ export function editOption(fields, fieldId, operation) {
                 ? Object.fromEntries(Object.entries(item.dependencyMap || {}).map(([key, values]) => [key,
                     kind === 'delete' ? values.filter((entry) => entry !== value) : values.map((entry) => entry === value ? next : entry)]))
                 : item.dependencyMap;
-            return { ...item, options: result, ...(dependencyMap ? { dependencyMap } : {}) };
+            let checkboxNotes = item.checkboxNotes;
+            if (checkboxNotes && kind !== 'move') {
+                const definitions = checkboxNotes.options;
+                checkboxNotes = { ...checkboxNotes, options: kind === 'add'
+                    ? [...definitions, { id: globalThis.crypto.randomUUID(), label: next }]
+                    : kind === 'delete' ? definitions.filter(option => option.label !== value)
+                        : definitions.map(option => option.label === value ? { ...option, label: next } : option) };
+            }
+            return { ...item, options: result, ...(dependencyMap ? { dependencyMap } : {}), ...(checkboxNotes ? { checkboxNotes } : {}) };
         }
         if (item.parentId === fieldId && ['rename', 'delete'].includes(kind)) {
             const map = { ...(item.dependencyMap || {}) };
@@ -90,6 +98,9 @@ export function validateFieldDraft(base, draft, fieldId) {
             throw new Error('אפשרויות הבחירה חייבות להיות ייחודיות ולא ריקות.');
         }
         if (field.type === 'checkboxes' && options.some((option) => option.length > 200)) throw new Error('שם האפשרות מוגבל ל־200 תווים.');
+        if (field.checkboxNotes?.enabled && !field.checkboxNotes.values.length && field.checkboxNotes.required) {
+            throw new Error('הוסיפו ערך הערה או בטלו את חובת בחירת ההערה לפני השמירה.');
+        }
     }
     if (field.parentId) {
         if (!canDepend(field) || !eligibleParents(draft.fields, field).some((parent) => parent.id === field.parentId)) {

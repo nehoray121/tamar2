@@ -33,6 +33,13 @@ class PersonalNumberService {
             .digest('base64url');
         return `identity:${digest}`;
     }
+
+    sessionAccountKey(personalNumber) {
+        return createHmac('sha256', this.signingKey)
+            .update('tamar-verified-personal-number\0')
+            .update(personalNumber, 'utf8')
+            .digest('base64url');
+    }
 }
 
 module.exports = PersonalNumberService;

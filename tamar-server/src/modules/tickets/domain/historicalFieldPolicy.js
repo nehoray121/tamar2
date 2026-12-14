@@ -1,8 +1,9 @@
 // Tamar historical field compatibility v1
 const AppError = require('../../../shared/errors/AppError.js');
+const { hasChoices, hasSelection, validateCheckboxChoices } = require('./checkboxNotes.js');
 
 const empty = value => value == null || (typeof value === 'string' && !value.trim())
-    || (Array.isArray(value) && value.length === 0);
+    || (Array.isArray(value) && value.length === 0) || (hasChoices(value) && !hasSelection(value));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const priorityValue = value => ({ CRITICAL: 'גבוהה-1', HIGH: 'גבוהה-1', MEDIUM: 'בינונית-2', LOW: 'נמוכה-3' }[value] || value);
 const invalid = (field, message) => { throw new AppError({ statusCode: 400, code: 'INVALID_TYPED_FIELD_VALUE',
@@ -61,6 +62,10 @@ function validateHistoricalUpdate(fields, incoming, previous, context, validateC
                 : typeof value === 'string' && options.includes(value);
             if (!valid) invalid(field, 'יש לעדכן במפורש את השדה התלוי בהתאם לבחירה הנוכחית. הערך הקודם נשמר.');
         } else if (changed.has(field.id)) {
+            if (field.type === 'checkboxes' && (hasChoices(value) || hasChoices(previous[field.id]))) {
+                result[field.id] = validateCheckboxChoices(field, value, previous[field.id], invalid);
+                continue;
+            }
             // Existing checkbox selections may be retained while adding a current
             // option; a retired selection cannot be introduced after removal.
             const options = ['checkboxes', 'multiselect'].includes(field.type) && Array.isArray(previous[field.id])

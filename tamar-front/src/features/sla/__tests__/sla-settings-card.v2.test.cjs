@@ -52,7 +52,9 @@ async function card(overrides = {}, props = {}) {
         useEffect(effect, next) { const i = index++; if (!deps[i] || next.some((value, j) => !Object.is(value, deps[i][j]))) {
             deps[i] = next; effects.push(() => { cleanups[i]?.(); cleanups[i] = effect(); }); } }
     };
-    const Component = load('src/features/sla/SlaSettingsCard.jsx', { react: hooks, './slaApi.js': { slaApi: api }, './slaPresentation.js': presentation }).default;
+    let refreshHealth;
+    const Component = load('src/features/sla/SlaSettingsCard.jsx', { react: hooks, './slaApi.js': { slaApi: api }, './slaPresentation.js': presentation,
+        './useSlaRefresh.js': { useSlaRefresh: (callback, enabled) => { refreshHealth = enabled ? callback : null; } } }).default;
     const render = () => { let count = 0; do { dirty = false; index = 0; effects = []; tree = Component(currentProps); effects.forEach(effect => effect());
         if (++count > 20) throw Error('Render loop'); } while (dirty); return tree; };
     const settle = async () => { await new Promise(resolve => setImmediate(resolve)); render(); };
@@ -61,6 +63,7 @@ async function card(overrides = {}, props = {}) {
     render(); await settle();
     return { api, calls, render, settle, find, button,
         html: () => renderToStaticMarkup(render()),
+        refreshHealth: async () => { await refreshHealth?.(); await settle(); },
         update: async next => { currentProps = { ...currentProps, ...next }; render(); await settle(); },
         choose: value => { find(node => node.props['data-testid'] === 'sla-field-choice').props.onChange({ target: { value } }); render(); },
         confirm: () => { find(node => node.type === 'input' && node.props.type === 'checkbox').props.onChange({ target: { checked: true } }); render(); },
@@ -69,6 +72,22 @@ async function card(overrides = {}, props = {}) {
     };
 }
 const PREVIEW = 'תצוגה מקדימה', ACTIVATE = 'הפעלת מדיניות', RELOAD = 'טעינת ההגדרות השמורות';
+
+test('background health enters and leaves the 15-minute warning without discarding the policy preview', async () => {
+    let worker = { stale: false };
+    const ui = await card({ get: async () => ({ data: { ...metadata(), worker } }) });
+    ui.choose('received'); await ui.click(PREVIEW); ui.confirm();
+    worker = { stale: true };
+    await ui.refreshHealth();
+    assert.match(ui.html(), /בודק הרקע לא דיווח על הצלחה/);
+    assert.equal(ui.button(ACTIVATE).props.disabled, false);
+    worker = { stale: false };
+    await ui.refreshHealth();
+    assert.doesNotMatch(ui.html(), /בודק הרקע לא דיווח על הצלחה/);
+    assert.equal(ui.find(node => node.props['data-testid'] === 'sla-field-choice').props.value, 'received');
+    await ui.click(ACTIVATE);
+    assert.equal(ui.calls.filter(row => row[0] === 'activate').length, 1);
+});
 
 test('system priority in an empty room uses server enums and Hebrew labels through preview, confirmation and reload', async () => {
     const core = require(path.resolve(root, '../tamar-server/src/modules/sla/slaCore.js'));

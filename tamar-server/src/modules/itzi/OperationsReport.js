@@ -27,7 +27,7 @@ schema.index({ integrationClientId: 1, externalReportId: 1 }, { name: 'uniq_oper
 const OperationsReport = registerModel('OperationsReport', schema, { database: 'management', collection: 'operationsReports' });
 
 const receiptSchema = new mongoose.Schema({
-    writeActorKey: fixed(String, { match: /^(integration|user):[a-f0-9]{24}$/ }), operationId: fixed(String, { maxlength: 36 }),
+    writeActorKey: fixed(String, { match: /^(?:(?:integration|user):[a-f0-9]{24}|windows:[a-f0-9]{64})$/ }), operationId: fixed(String, { maxlength: 36 }),
     resourceId: fixed(String), reportId: fixed(O), kind: fixed(String, { enum: REPORT_KINDS }),
     expectedVersion: fixed(Number, { min: 0 }), version: fixed(Number, { min: 1 }),
     sha256: fixed(String, { match: /^[a-f0-9]{64}$/ }), originalBytes: fixed(Number, { min: 1, max: HARD_MAX_REPORT_BYTES }), storedBytes: fixed(Number, { min: 1, max: HARD_MAX_REPORT_BYTES + 65536 }),

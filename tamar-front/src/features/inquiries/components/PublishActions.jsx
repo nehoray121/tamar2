@@ -76,13 +76,8 @@ const PublishActions = ({
                     <p className="mt-1 text-xs font-semibold inquiry-secondary-text">הפנייה תפורסם במצב סגור.</p>
                     {treatmentField && <label className="mt-2 block text-xs font-bold inquiry-primary-text">
                         אופן טיפול בפנייה {treatmentRequired ? '*' : '(אופציונלי)'}
-                        {treatmentField.type === 'select' && treatmentField.options?.length ? (
-                            <select aria-label="אופן טיפול לסגירה" value={treatmentMode} onChange={(event) => setTreatmentMode?.(event.target.value)} className="inquiry-input-surface mt-1 h-8 w-full rounded-lg px-2 text-right text-xs font-semibold">
-                                <option value="">בחירת אופן טיפול</option>
-                                {treatmentMode && !treatmentField.options.includes(treatmentMode) && <option value={treatmentMode} disabled>{treatmentMode} (יש לבחור ערך מהרשימה)</option>}
-                                {treatmentField.options.map(option => <option key={option} value={option}>{option}</option>)}
-                            </select>
-                        ) : <input aria-label="אופן טיפול לסגירה" value={treatmentMode} onChange={(event) => setTreatmentMode?.(event.target.value)} className="inquiry-input-surface mt-1 h-8 w-full rounded-lg px-2 text-right text-xs font-semibold" />}
+                        <textarea aria-label="אופן טיפול לסגירה" value={treatmentMode} onChange={(event) => setTreatmentMode?.(event.target.value)}
+                            maxLength={20000} rows={4} className="inquiry-input-surface mt-1 min-h-[96px] w-full resize-y rounded-lg px-3 py-2 text-start text-xs font-semibold" />
                     </label>}
                     <label className="mt-2 block text-xs font-bold inquiry-primary-text">
                         סיכום טיפול פנימי *

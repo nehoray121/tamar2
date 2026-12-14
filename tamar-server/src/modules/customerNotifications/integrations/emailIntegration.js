@@ -1,12 +1,5 @@
-export async function sendEmail({
-    from,
-    to,
-    subject,
-    html,
-    cc,
-    bcc,
-    replyTo,
-    attachments
-}) {
-    // TODO: My implementation
+import smtp from './smtpTransport.cjs';
+
+export async function sendEmail(message, delivery) {
+    return smtp.sendSmtpEmail(message, delivery);
 }

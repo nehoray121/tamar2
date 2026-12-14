@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { validatePayload, fingerprint, query } = require('../src/modules/itzi/validation.js');
 const { sourceValues, remapDraft } = require('../src/modules/itzi/ItziService.js');
 const { validateTicketCreateContract, validateTypedValues } = require('../src/modules/tickets/domain/typedFieldValidation.js');
-const example = require('../../docs/itzi-example-request.json');
+const example = require('../docs/itzi-example-request.json');
 const clone = () => structuredClone(example);
 
 test('v2 Field set 2 preserves exact source strings, HIGH and leading zeros', () => {
@@ -107,7 +107,7 @@ test('unrelated historical updates keep old answers without requiring newly adde
     assert.deepEqual(validateTypedValues(fields, { other: 'changed' }, { old: 'historic' }), { old: 'historic', other: 'changed' });
 });
 test('checked-in OpenAPI describes Windows v2.1 and gated connection-owned v2.2', () => {
-    const contract = require('../../docs/itzi-openapi.json');
+    const contract = require('../docs/itzi-openapi.json');
     const base = '/api/integrations/itzi/v2';
     for (const [path, method] of [['/intake-requests', 'post'], ['/intake-requests/{intakeRequestId}', 'get'], ['/catalog', 'get'], ['/inquiries', 'get'], ['/inquiries/{inquiryId}', 'get'], ['/inquiries/{inquiryId}/close', 'post']]) assert.ok(contract.paths[base + path]?.[method]);
     assert.deepEqual(contract.paths[base + '/inquiries'].get.security, [{ WindowsConnection: [] }]);

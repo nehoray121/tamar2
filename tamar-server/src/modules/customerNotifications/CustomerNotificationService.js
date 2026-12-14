@@ -3,7 +3,7 @@ const { createHash } = require('node:crypto');
 const AppError = require('../../shared/errors/AppError.js');
 const { modelForEnvironment } = require('../../infrastructure/database/modelFactory.js');
 const { RECORD_KIND, EVENT_TYPES } = require('./CustomerNotification.js');
-const { ACTIVE_DELIVERY_MODE, DEFAULTS, notificationRecipient, readEnvironmentMailSettings } = require('./config.js');
+const { ACTIVE_DELIVERY_MODE, deliveryPolicy, notificationRecipient, readEnvironmentMailSettings } = require('./config.js');
 const { TEMPLATE_VERSION } = require('./customerEmailTemplates.js');
 const { normalizeCustomerEmail, maskEmail } = require('./emailAddress.js');
 
@@ -15,12 +15,26 @@ const notificationIdentity = ({ ticketId, eventType, eventSequence }) => {
     return { dedupKey, id: `customer-email:${hash}`, messageId: `<tamar-personal-${hash}@customer-notifications.invalid>` };
 };
 class CustomerNotificationService {
-    constructor({ config = DEFAULTS, logger, clock = () => new Date(), loadSettings = readEnvironmentMailSettings } = {}) {
+    constructor({ config = deliveryPolicy(), logger, clock = () => new Date(), loadSettings = readEnvironmentMailSettings } = {}) {
         Object.assign(this, { config, logger, clock, loadSettings });
     }
     async model(ticket, session) {
         if (!ticket?._id || !ticket.storageEnvironmentId) throw failure('CUSTOMER_EMAIL_CANONICAL_TICKET_REQUIRED', 'Canonical inquiry storage is required', 500);
         return modelForEnvironment('CustomerNotification', ticket.storageEnvironmentId, { session });
+    }
+    async enqueueUpdate({ ticket, history, session }) {
+        if (!this.config.notifyOnUpdate || this.config.mode === 'disabled') return;
+        const Model = await this.model(ticket, session);
+        const { options } = await Model.db.db.listCollections({ name: Model.collection.name }).next() || {};
+        const variants = options?.validator?.$jsonSchema?.oneOf;
+        const enabled = variants?.some(row => row.properties?.recordKind?.enum?.includes(RECORD_KIND)
+            && row.properties?.eventType?.enum?.includes('UPDATED'));
+        if (!enabled) {
+            this.logger?.warn('customer_email.update.unavailable', { ticketId: String(ticket._id), code: 'CUSTOMER_EMAIL_STORAGE_UPGRADE_REQUIRED' });
+            return;
+        }
+        return this.enqueue({ ticket, eventType: 'UPDATED', eventId: history._id, eventSequence: ticket.version,
+            eventAt: history.createdAt || this.clock(), session });
     }
     async enqueue({ ticket, eventType, eventId, eventAt, eventSequence, customerName, handlingRoomName, session }) {
         if (!session?.inTransaction?.()) throw failure('CUSTOMER_EMAIL_TRANSACTION_REQUIRED', 'Notification intent must share the inquiry transaction', 500);
@@ -73,7 +87,9 @@ class CustomerNotificationService {
         const opening = await Model.findOne({ ...filter, eventType: 'OPENED' }).session(session || null).lean();
         const closures = await Model.find({ ...filter, eventType: 'CLOSED' })
             .sort({ eventSequence: -1 }).limit(20).session(session || null).lean();
-        return [opening, ...closures].filter(Boolean).map(row => this.toDto(row, { includeRecipient }));
+        const updates = await Model.find({ ...filter, eventType: 'UPDATED' }).sort({ eventSequence: -1 }).limit(20).session(session || null).lean();
+        return [opening, ...[...closures, ...updates].sort((left, right) => right.eventSequence - left.eventSequence)]
+            .filter(Boolean).map(row => this.toDto(row, { includeRecipient }));
     }
     async retry({ ticket, notificationId, session }) {
         if (this.config.mode === 'disabled') throw failure('CUSTOMER_EMAIL_DISABLED_OR_UNCONFIGURED', 'Customer email is not configured for delivery');

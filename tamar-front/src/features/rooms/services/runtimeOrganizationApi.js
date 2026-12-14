@@ -1,4 +1,11 @@
-import { authenticatedHttpClient } from '../../tickets/boards/api/authenticatedHttpClient.js';
+import { authenticatedHttpClient, acceptWindowsSession, getWindowsSessionToken } from '../../tickets/boards/api/authenticatedHttpClient.js';
+import { getApiBaseUrl } from '../../../config/runtimeConfiguration.js';
+
+const isLoopback = hostname => ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+
+const allowsSharePointCompatibility = state => state.authenticationMode === 'sharepoint_personal_number'
+    && typeof window !== 'undefined' && isLoopback(window.location.hostname)
+    && isLoopback(new URL(getApiBaseUrl()).hostname);
 
 export const emptyOrganizationHierarchy = () => ({
     systems: [],
@@ -33,19 +40,45 @@ export const createRuntimeOrganizationApi = (request = authenticatedHttpClient, 
         return response.data || {};
     };
 
-    const loadContext = async ({ signal, personalNumber, requireVerifiedIdentity, onAccessDecision } = {}) => {
-        const authentication = await request('/api/auth/me', {
+    const loadContext = async ({ signal, personalNumber, sharePointProof, requireVerifiedIdentity, windowsAuthentication, onAccessDecision } = {}) => {
+        const authOptions = {
             signal,
             notifyOnError: false,
-            ...(personalNumber === undefined ? {} : { method: 'POST', body: { personalNumber } })
-        });
-        const authState = authentication.data || {};
-        if (requireVerifiedIdentity && authState.identityAssurance === 'client-asserted') {
+            ...(windowsAuthentication ? { method: 'POST' }
+                : personalNumber === undefined ? {} : { method: 'POST', body: { personalNumber } })
+        };
+        let authentication;
+        const previousToken = windowsAuthentication && getWindowsSessionToken();
+        try {
+            const authenticate = () => previousToken
+                ? request('/api/auth/renew', { ...authOptions, rawBody: previousToken, headers: { 'Content-Type': 'text/plain' } })
+                : request('/api/auth/me', authOptions);
+            const locks = windowsAuthentication && globalThis.navigator?.locks;
+            authentication = locks
+                ? await locks.request('tamar:windows-session', signal ? { signal } : {}, authenticate)
+                : await authenticate();
+        } catch (error) {
+            if (windowsAuthentication || sharePointProof == null || !requireVerifiedIdentity
+                || !['SHAREPOINT_SESSION_REQUIRED', 'ACCOUNT_SESSION_REVOKED', 'IDENTITY_PERSONAL_NUMBER_MISMATCH'].includes(error.code)
+                || typeof window === 'undefined' || window.location.origin !== getApiBaseUrl()) throw error;
+            authentication = await request('/api/auth/sharepoint/exchange', {
+                ...authOptions, body: { personalNumber, proof: sharePointProof }
+            });
+        }
+        const { accessToken, ...authState } = authentication.data || {};
+        const verifiedSession = windowsAuthentication && authState.authenticationMode === 'verified_personal_number';
+        if (windowsAuthentication && !verifiedSession && (authState.authenticationMode !== 'windows' || previousToken || accessToken)) {
+            throw Object.assign(new Error('Windows identity was not verified'), { code: 'WINDOWS_AUTHENTICATION_REQUIRED', status: 401 });
+        }
+        if (requireVerifiedIdentity && authState.identityAssurance === 'client-asserted'
+            && !allowsSharePointCompatibility(authState)) {
             throw Object.assign(new Error('Organizational identity was not verified'), { code: 'AUTHENTICATION_REQUIRED', status: 401 });
         }
         if (!['AUTHORIZED', 'ACCESS_REQUIRED', 'ACCESS_REQUEST_PENDING'].includes(authState.status)) {
             throw Object.assign(new Error('Invalid access decision'), { code: 'API_INVALID_RESPONSE' });
         }
+        signal?.throwIfAborted();
+        if (verifiedSession) acceptWindowsSession({ ...authState, accessToken }, previousToken);
         onAccessDecision?.(authState);
 
         if (authState.status !== 'AUTHORIZED') {
@@ -111,7 +144,7 @@ export const createRuntimeOrganizationApi = (request = authenticatedHttpClient, 
         };
     };
 
-    return async ({ signal, personalNumber, requireVerifiedIdentity, onAccessDecision } = {}) => {
+    return async ({ signal, personalNumber, sharePointProof, requireVerifiedIdentity, windowsAuthentication, onAccessDecision } = {}) => {
         const controller = new AbortController();
         let timer, cancel;
         const aborted = () => signal?.reason || Object.assign(new Error('Authentication request aborted'), { name: 'AbortError' });
@@ -127,7 +160,7 @@ export const createRuntimeOrganizationApi = (request = authenticatedHttpClient, 
         try {
             // This includes token acquisition, response body and hierarchy.
             // A host provider that never settles cannot leave the gate loading.
-            return await Promise.race([boundary, loadContext({ signal: controller.signal, personalNumber, requireVerifiedIdentity, onAccessDecision: decision => {
+            return await Promise.race([boundary, loadContext({ signal: controller.signal, personalNumber, sharePointProof, requireVerifiedIdentity, windowsAuthentication, onAccessDecision: decision => {
                 if (!controller.signal.aborted) onAccessDecision?.(decision);
             } })]);
         } catch (error) {

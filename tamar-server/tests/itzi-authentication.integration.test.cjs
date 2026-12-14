@@ -90,7 +90,7 @@ test('Normal Tamar login and approval remain protected; external /me/professiona
     ok(await api.request(runtime,'/api/auth/me',{token:f.users.super.token}));
     assert.equal((await api.request(runtime,'/api/auth/me',{headers:api.proof(runtime,'/api/auth/me')})).status,401);
     for(const route of ['/me/inquiries','/professional/rooms']) {
-        assert.equal((await api.request(runtime,prefix+route)).status,503);
+        assert.equal((await api.request(runtime,prefix+route)).status,404);
         assert.equal((await api.request(runtime,prefix+route,{headers:{Authorization:'Bearer itzi_'+'x'.repeat(43)}})).status,401);
     }
     const receipt=ok(await api.ingest(runtime,f),201), review=ok(await api.detail(runtime,f,receipt));

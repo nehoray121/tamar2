@@ -23,7 +23,17 @@ const parseInteger = (value, name, min, max) => {
     if (!Number.isInteger(parsed) || parsed < min || parsed > max) throw new Error(`${name} must be an integer between ${min} and ${max}`);
     return parsed;
 };
-const parsePort = (value) => parseInteger(value, 'PORT', 1, 65535);
+const parsePort = (value, mode) => {
+    if (['windows', 'verified_personal_number'].includes(mode) && value.startsWith('\\')) {
+        return require('../shared/auth/windowsTransport.js').requireIisPipe(value);
+    }
+    return parseInteger(value, 'PORT', 1, 65535);
+};
+const absolutePath = (source, name) => {
+    const value = requireValue(source, name);
+    if (!require('node:path').isAbsolute(value)) throw new Error(`${name} must be an absolute path`);
+    return value;
+};
 const parseOrigins = (value) => {
     const rawOrigins = value.split(',');
     if (rawOrigins.some((origin) => !origin.trim())) throw new Error('CLIENT_ORIGINS must not contain empty entries');
@@ -133,29 +143,74 @@ const parseRuntimeMode = (source, nodeEnv) => {
 const loadEnvironment = ({ source = process.env, loadDotenv = true } = {}) => {
     if (loadDotenv) require('./loadActiveEnv.js');
     const nodeEnv = validateNodeEnvironment(requireValue(source, 'NODE_ENV'));
-    const authMode = requireValue(source, 'AUTH_MODE');
-    if (nodeEnv === 'production' && authMode === 'personal_number') {
-        throw new Error('AUTH_MODE=personal_number is not permitted when NODE_ENV=production');
+    const configuredAuthMode = requireValue(source, 'AUTH_MODE');
+    const sharePointCompatibility = configuredAuthMode === 'sharepoint_personal_number';
+    const authMode = sharePointCompatibility ? 'personal_number' : configuredAuthMode;
+    if (nodeEnv === 'production' && !['windows', 'verified_personal_number'].includes(authMode)) {
+        throw new Error('NODE_ENV=production requires AUTH_MODE=windows or verified_personal_number');
     }
     if (authMode === 'personal_number' && optionalValue(source, 'TAMAR_AUTH_MODE')) {
         throw new Error('Remove obsolete TAMAR_AUTH_MODE from tamar-server/.env when AUTH_MODE=personal_number; LOCAL/PROD is selected only in tamar-front/.env');
     }
     const runtimeMode = authMode === 'personal_number' ? AUTH_RUNTIME_MODES.ORGANIZATIONAL_SSO : parseRuntimeMode(source, nodeEnv);
-    if (!['personal_number', 'sharepoint', 'access_token'].includes(authMode)) throw new Error('AUTH_MODE must be personal_number, sharepoint or access_token');
+    if (!['windows', 'verified_personal_number', 'personal_number', 'sharepoint', 'access_token'].includes(authMode)) throw new Error('Invalid AUTH_MODE');
     if (runtimeMode === AUTH_RUNTIME_MODES.LOCAL_PERSONAL_NUMBER && authMode !== 'access_token') {
         throw new Error('local-personal-number development runtime requires AUTH_MODE=access_token');
+    }
+    const sharePointIdentitySource = authMode === 'sharepoint' ? optionalValue(source, 'SHAREPOINT_IDENTITY_SOURCE') : '';
+    if (sharePointIdentitySource && !['gateway', 'proof'].includes(sharePointIdentitySource)) {
+        throw new Error('SHAREPOINT_IDENTITY_SOURCE must be gateway or proof when specified');
     }
     const liveDashboardMode = optionalValue(source, 'LIVE_DASHBOARD_MODE', 'OPEN_ONLY');
     if (!LIVE_DASHBOARD_MODES.includes(liveDashboardMode)) {
         throw new Error('LIVE_DASHBOARD_MODE must be OPEN_ONLY or PENDING_APPROVALS');
     }
     const clientOrigins = parseOrigins(requireValue(source, 'CLIENT_ORIGINS'));
+    const mongodbUri = validateMongoUri(requireValue(source, 'MONGODB_URI'));
+    if (sharePointCompatibility) {
+        let mongo;
+        try { mongo = new URL(mongodbUri); } catch { throw new Error('SharePoint compatibility requires a single loopback MongoDB URL'); }
+        if (nodeEnv !== 'test' || clientOrigins.some(origin => !isLoopbackHostname(new URL(origin).hostname))
+            || mongo.protocol !== 'mongodb:' || !isLoopbackHostname(mongo.hostname)
+            || mongo.searchParams.getAll('directConnection').join(',') !== 'true') {
+            throw new Error('SharePoint compatibility requires NODE_ENV=test, loopback CLIENT_ORIGINS and a loopback MongoDB URL with directConnection=true');
+        }
+    }
     if (nodeEnv === 'production' && clientOrigins.some(origin => {
         const url = new URL(origin);
         return url.protocol !== 'https:' || isLoopbackHostname(url.hostname);
     })) throw new Error('CLIENT_ORIGINS must use non-loopback HTTPS origins in production');
+    let sharePointProof;
+    if (sharePointIdentitySource === 'proof') {
+        const origin = parseOrigins(requireValue(source, 'SHAREPOINT_SESSION_ORIGIN'));
+        if (origin.length !== 1 || !origin[0].startsWith('https://') || !clientOrigins.includes(origin[0])) {
+            throw new Error('SHAREPOINT_SESSION_ORIGIN must be a single HTTPS origin in CLIENT_ORIGINS');
+        }
+        const format = requireValue(source, 'SHAREPOINT_PROOF_FORMAT');
+        if (format !== 'jwt') throw new Error('Unsupported SHAREPOINT_PROOF_FORMAT');
+        const algorithm = requireValue(source, 'SHAREPOINT_PROOF_ALGORITHM');
+        if (algorithm !== 'RS256') throw new Error('Unsupported SHAREPOINT_PROOF_ALGORITHM');
+        const tokenType = requireValue(source, 'SHAREPOINT_PROOF_TOKEN_TYPE');
+        if (!/^(?:application\/)?[A-Za-z0-9][A-Za-z0-9.+-]{0,127}$/.test(tokenType)) {
+            throw new Error('SHAREPOINT_PROOF_TOKEN_TYPE must be a JWT media type');
+        }
+        sharePointProof = Object.freeze({
+            format, origin: origin[0], tokenType, allowedAlgorithms: Object.freeze([algorithm]),
+            publicKeyPath: requireValue(source, 'SHAREPOINT_PROOF_PUBLIC_KEY_PATH'),
+            keyId: requireValue(source, 'SHAREPOINT_PROOF_KEY_ID'),
+            issuer: requireValue(source, 'SHAREPOINT_PROOF_ISSUER'),
+            audience: requireValue(source, 'SHAREPOINT_PROOF_AUDIENCE'),
+            providerKey: parseProviderKey(requireValue(source, 'SHAREPOINT_PROOF_PROVIDER_KEY')),
+            subjectClaim: parseClaimName(optionalValue(source, 'SHAREPOINT_PROOF_SUBJECT_CLAIM', 'sub'), 'SHAREPOINT_PROOF_SUBJECT_CLAIM'),
+            personalNumberClaim: parseClaimName(requireValue(source, 'SHAREPOINT_PROOF_PERSONAL_NUMBER_CLAIM'), 'SHAREPOINT_PROOF_PERSONAL_NUMBER_CLAIM'),
+            displayNameClaim: parseClaimName(optionalValue(source, 'SHAREPOINT_PROOF_DISPLAY_NAME_CLAIM', 'name'), 'SHAREPOINT_PROOF_DISPLAY_NAME_CLAIM'),
+            emailClaim: null,
+            maxLifetimeSeconds: parseInteger(optionalValue(source, 'SHAREPOINT_PROOF_MAX_AGE_SECONDS', '120'), 'SHAREPOINT_PROOF_MAX_AGE_SECONDS', 10, 300),
+            sessionTtlSeconds: parseInteger(optionalValue(source, 'SHAREPOINT_SESSION_TTL_SECONDS', '3600'), 'SHAREPOINT_SESSION_TTL_SECONDS', 60, 28800)
+        });
+    }
     let tokenConfiguration = {};
-    if (authMode === 'access_token') {
+    if (authMode === 'access_token' || sharePointIdentitySource === 'gateway') {
         const emailClaim = optionalValue(source, 'SSO_EMAIL_CLAIM', 'email');
         const issuer = parseUrl(requireValue(source, 'SSO_ISSUER'), 'SSO_ISSUER', nodeEnv);
         const jwksUri = parseUrl(requireValue(source, 'SSO_JWKS_URI'), 'SSO_JWKS_URI', nodeEnv);
@@ -177,24 +232,52 @@ const loadEnvironment = ({ source = process.env, loadDotenv = true } = {}) => {
             emailClaim: emailClaim ? parseClaimName(emailClaim, 'SSO_EMAIL_CLAIM') : null
         };
     }
+    if (authMode === 'verified_personal_number') {
+        const signingKey = requireValue(source, 'TAMAR_SESSION_SIGNING_KEY');
+        const decoded = Buffer.from(signingKey, 'base64');
+        if (decoded.length !== 32 || decoded.toString('base64') !== signingKey) {
+            throw new Error('TAMAR_SESSION_SIGNING_KEY must be a base64-encoded 32-byte key');
+        }
+        const ttlSeconds = parseInteger(optionalValue(source, 'TAMAR_SESSION_TTL_SECONDS', '300'), 'TAMAR_SESSION_TTL_SECONDS', 60, 900);
+        const maxSeconds = parseInteger(optionalValue(source, 'TAMAR_SESSION_MAX_SECONDS', '28800'), 'TAMAR_SESSION_MAX_SECONDS', ttlSeconds, 86400);
+        tokenConfiguration = { personalNumberSession: Object.freeze({ signingKey, ttlSeconds, maxSeconds }) };
+    }
     const personalNumberPattern = parsePattern(optionalValue(source, authMode === 'personal_number' ? 'PERSONAL_NUMBER_PATTERN' : 'SSO_PERSONAL_NUMBER_PATTERN', '^[A-Za-z0-9]{1,10}$'));
+    let windows;
+    if (authMode === 'windows') {
+        const domain = requireValue(source, 'AD_DOMAIN').toUpperCase();
+        if (!/^[A-Z0-9][A-Z0-9-]{0,14}$/.test(domain)) throw new Error('AD_DOMAIN must be the approved NetBIOS domain');
+        const trust = optionalValue(source, 'WINDOWS_AUTH_TRUST_BOUNDARY_VERIFIED', 'false');
+        if (!['true', 'false'].includes(trust)) throw new Error('Invalid WINDOWS_AUTH_TRUST_BOUNDARY_VERIFIED');
+        const tokenTtlSeconds = parseInteger(optionalValue(source, 'WINDOWS_AUTH_TOKEN_TTL_SECONDS', '900'), 'WINDOWS_AUTH_TOKEN_TTL_SECONDS', 60, 3600);
+        const sessionMaxSeconds = parseInteger(optionalValue(source, 'WINDOWS_AUTH_SESSION_MAX_SECONDS', '28800'), 'WINDOWS_AUTH_SESSION_MAX_SECONDS', tokenTtlSeconds, 86400);
+        windows = Object.freeze({
+            domain, tokenTtlSeconds, sessionMaxSeconds, trustBoundaryVerified: trust === 'true',
+            keyPath: absolutePath(source, 'WINDOWS_AUTH_KEY_PATH'),
+            replayDirectory: absolutePath(source, 'WINDOWS_AUTH_REPLAY_DIRECTORY')
+        });
+    }
     return Object.freeze({
         nodeEnv,
         liveDashboardMode,
-        port: parsePort(requireValue(source, 'PORT')),
+        port: parsePort(requireValue(source, 'PORT'), authMode),
         clientOrigins: Object.freeze(clientOrigins),
-        mongodbUri: validateMongoUri(requireValue(source, 'MONGODB_URI')),
+        mongodbUri,
         mongodbDatabase: validateDatabaseName(requireValue(source, 'MONGODB_DATABASE'), nodeEnv),
         logLevel: validateLogLevel(requireValue(source, 'LOG_LEVEL')),
         jsonBodyLimit: '256kb',
         shutdownTimeoutMs: 10000,
-        itzi: require('../modules/itzi/config.js').readItziConfig(source, nodeEnv),
+        itzi: require('../modules/itzi/config.js').loadItziConfig(source, nodeEnv),
         userProfileEmailDomain: source.TAMAR_EMAIL_DOMAIN
             ? require('../modules/customerNotifications/emailAddress.js').validateEmailDomain(optionalValue(source, 'TAMAR_EMAIL_DOMAIN'))
             : undefined,
         auth: Object.freeze({
             mode: authMode,
+            ...(windows ? { windows } : {}),
             runtimeMode,
+            ...(sharePointCompatibility ? { sharePointCompatibility } : {}),
+            ...(sharePointIdentitySource ? { sharePointIdentitySource } : {}),
+            ...(sharePointProof ? { sharePointProof } : {}),
             ...(authMode === 'personal_number' ? { providerKey: 'personal-number', identityAssurance: 'client-asserted' } : tokenConfiguration),
             clockToleranceSeconds: parseInteger(optionalValue(source, 'AUTH_CLOCK_TOLERANCE_SECONDS', '30'), 'AUTH_CLOCK_TOLERANCE_SECONDS', 0, 300),
             tokenMaxLength: parseInteger(optionalValue(source, 'AUTH_TOKEN_MAX_LENGTH', '16384'), 'AUTH_TOKEN_MAX_LENGTH', 512, 65536),

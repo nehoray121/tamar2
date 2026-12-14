@@ -117,5 +117,13 @@ require('./itzi-on-behalf-openapi.js')(document);
 require('./itzi-p0-openapi.js')(document);
 require('./itzi-authentication-openapi.js')(document);
 require('./itzi-support-v22-openapi.js')(document);
-if (require.main === module) fs.writeFileSync(path.resolve(__dirname, '../../docs/itzi-openapi.json'), `${JSON.stringify(document, null, 2)}\n`);
+require('./itzi-consolidated-openapi.js')(document);
+if (require.main === module) {
+    const json = JSON.stringify(document, null, 2) + '\n';
+    fs.writeFileSync(path.resolve(__dirname, '../docs/itzi-openapi.json'), json);
+    const project = path.resolve(__dirname, '../..');
+    if (fs.existsSync(path.join(project, 'tamar-front/package.json')) && fs.existsSync(path.join(project, 'docs'))) {
+        fs.writeFileSync(path.join(project, 'docs/itzi-openapi.json'), json);
+    }
+}
 module.exports = document;

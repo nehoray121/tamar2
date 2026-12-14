@@ -177,12 +177,12 @@ test('transaction runner propagates the same session across database context and
     assert.equal(ended, 2);
 });
 
-test('production origins reject wildcard, HTTP and loopback', () => {
+test('production Windows origins reject wildcard, HTTP and loopback', () => {
     const source = { NODE_ENV: 'production', PORT: '4000', CLIENT_ORIGINS: origin,
         MONGODB_URI: 'mongodb://replica.example.test/?replicaSet=rs-test', MONGODB_DATABASE: 'tamar_management',
-        LOG_LEVEL: 'error', AUTH_MODE: 'access_token', SSO_ISSUER: 'https://sso.example.test/',
-        SSO_AUDIENCE: 'api://test', SSO_JWKS_URI: 'https://sso.example.test/jwks', SSO_PROVIDER_KEY: 'test-sso',
-        SSO_ALLOWED_ALGORITHMS: 'RS256', SSO_PERSONAL_NUMBER_CLAIM: 'personal_number', IDENTITY_SIGNING_KEY: 'x'.repeat(32) };
+        LOG_LEVEL: 'error', AUTH_MODE: 'windows', AD_DOMAIN: 'LAB',
+        WINDOWS_AUTH_KEY_PATH: require('node:path').resolve('test-key'),
+        WINDOWS_AUTH_REPLAY_DIRECTORY: require('node:path').resolve('test-replay'), IDENTITY_SIGNING_KEY: 'x'.repeat(32) };
     assert.equal(loadEnvironment({ source, loadDotenv: false }).nodeEnv, 'production');
     for (const value of ['*', 'http://frontend.example.test', 'https://localhost', 'https://127.0.0.1']) {
         assert.throws(() => loadEnvironment({ source: { ...source, CLIENT_ORIGINS: value }, loadDotenv: false }));
@@ -202,7 +202,7 @@ test('actual server entrypoint starts and shuts down under Node 20.11.1 with per
     await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
     const port = probe.address().port;
     await closeHttp(probe);
-    const env = { ...process.env, NODE_ENV: 'production', PORT: String(port), CLIENT_ORIGINS: origin,
+    const env = { ...process.env, NODE_ENV: 'test', PORT: String(port), CLIENT_ORIGINS: origin,
         MONGODB_URI: 'mongodb://unreachable.example.test/?replicaSet=fixture', MONGODB_DATABASE: 'tamar_management',
         LOG_LEVEL: 'info', AUTH_MODE: 'access_token', TAMAR_AUTH_MODE: 'organizational-sso',
         SSO_ISSUER: 'https://sso.example.test/', SSO_AUDIENCE: 'api://test', SSO_JWKS_URI: 'https://sso.example.test/jwks',

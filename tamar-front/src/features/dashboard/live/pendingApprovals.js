@@ -8,6 +8,7 @@ export function liveMode(value = LIVE_MODES.OPEN_ONLY) {
 const text = value => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 const timestamp = value => value && Number.isFinite(new Date(value).getTime()) ? new Date(value).getTime() : null;
 const priority = value => ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].includes(value) ? value : null;
+const displayNumber = value => text(value) || 'לא נשמר';
 const waiting = (request, source, roomId, since) => ({
     key: `${source}:${request.id}`, requestId: text(request.id), source, room: roomId,
     status: 'ממתינה לקליטה', isOpen: false, isPending: true,
@@ -25,7 +26,7 @@ export function adaptPendingApprovals({ roomId, transfers = [], intakes = [], ro
             || (item.roomId && String(item.roomId) !== roomId)) return [];
         const fields = ticket.fieldValues || {};
         return [{ ...waiting(request, 'TRANSFER', roomId, request.initiatedAt),
-            id: text(ticket.ticketNumber || request.id), idLabel: ticket.ticketNumber ? 'מספר פנייה' : 'מספר בקשה',
+            id: displayNumber(ticket.ticketNumber), idLabel: 'מספר פנייה',
             ticketId: text(ticket.id), subject: text(ticket.subject), desc: text(ticket.description),
             sourceLabel: 'מחדר אחר', type: 'מחדר אחר',
             actionLabel: 'נשלחה על ידי', actorName: text(request.initiatedBy?.displayName),
@@ -41,7 +42,7 @@ export function adaptPendingApprovals({ roomId, transfers = [], intakes = [], ro
             || (request.roomId && String(request.roomId) !== roomId)) return [];
         const draft = createIntakeDraft(request);
         return [{ ...waiting(request, 'ITZI', roomId, request.receivedAt),
-            id: text(request.externalRequestId || request.id), idLabel: 'מספר בקשה', ticketId: null,
+            id: displayNumber(request.externalRequestId), idLabel: 'מספר בקשה', ticketId: null,
             subject: text(draft.subject), desc: text(draft.description), sourceLabel: 'IT‑Zi', type: 'IT‑Zi',
             actionLabel: 'מגיש הבקשה', actorName: text(request.submittedByName),
             sourceRoom: '', reporter: text(draft.fieldValues.customerName),

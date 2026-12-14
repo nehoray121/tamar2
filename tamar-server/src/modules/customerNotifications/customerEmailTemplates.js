@@ -52,6 +52,10 @@ const eventsV2 = Object.freeze({
         message: 'הפנייה שלך נפתחה ונקלטה במערכת.', dateLabel: 'תאריך ושעת פתיחה',
         statusLabel: 'מצב בזמן הפתיחה', status: 'פתוחה', badge: 'אישור פתיחת פנייה',
         accent: '#1E4DB7', tint: '#eff6ff', border: '#c9e1ff' }),
+    UPDATED: Object.freeze({ subject: 'עדכון פנייה', headline: 'הפנייה שלך עודכנה',
+        message: 'פרטי הפנייה עודכנו במערכת.', dateLabel: 'תאריך ושעת העדכון',
+        statusLabel: 'מצב בזמן העדכון', status: 'פתוחה', badge: 'עדכון פנייה',
+        accent: '#1E4DB7', tint: '#eff6ff', border: '#c9e1ff' }),
     CLOSED: Object.freeze({ subject: 'אישור סגירת פנייה', headline: 'הפנייה שלך נסגרה',
         message: 'הטיפול בפנייתך הסתיים והפנייה נסגרה במערכת.', dateLabel: 'תאריך ושעת סגירה',
         statusLabel: 'מצב בזמן הסגירה', status: 'סגורה', badge: 'אישור סגירת פנייה',
@@ -119,7 +123,8 @@ function renderVersion2({ eventType, snapshot }) {
 
 const renderers = Object.freeze({ 1: renderVersion1, 2: renderVersion2 });
 function renderCustomerEmail({ eventType, snapshot, templateVersion = TEMPLATE_VERSION }) {
-    if (!Object.hasOwn(eventsV2, eventType) || !SUPPORTED_TEMPLATE_VERSIONS.includes(templateVersion)) {
+    if (!Object.hasOwn(eventsV2, eventType) || !SUPPORTED_TEMPLATE_VERSIONS.includes(templateVersion)
+        || (eventType === 'UPDATED' && templateVersion === 1)) {
         throw new TypeError('Unsupported customer notification template');
     }
     return renderers[templateVersion]({ eventType, snapshot });

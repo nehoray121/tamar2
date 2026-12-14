@@ -112,6 +112,14 @@ async function main() {
                 });
                 await route.fulfill({ response });
             });
+        } else if (options.responseFor) {
+            await context.route(url => url.origin === runtime.api && url.pathname === '/api/learning/tour', async route => {
+                const request = route.request();
+                const override = await options.responseFor(new URL(request.url()), request.method());
+                if (!override) return route.continue();
+                const response = await route.fetch();
+                await route.fulfill({ response, json: override });
+            });
         }
         await context.addInitScript(({ storageBlocked, remembered }) => {
             if (storageBlocked) Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Blocked by policy', 'SecurityError'); } });
@@ -286,7 +294,7 @@ async function main() {
     await practice.context.unrouteAll({ behavior: 'ignoreErrors' });
     await practice.context.close();
 
-    if (mode === 'PROD') {
+    if (mode === 'PROD' || process.argv.includes('--manager-courses')) {
         let testMissingAnchor = false;
         const manager = await createPage('SUPER_ADMIN', { remembered: true, responseFor: async (url, method) => {
             if (!testMissingAnchor || method !== 'GET' || url.pathname !== '/api/learning/tour' || url.searchParams.get('course') !== 'intro') return null;
@@ -331,7 +339,7 @@ async function main() {
             }
             await expect(tour(manager.page)).toHaveCount(0);
             assert.equal((await api(course.id)).progress.finished, true);
-            check('Built PROD course finished with per-step anchor and geometry checks: ' + course.id);
+            check(mode + ' course finished with per-step anchor and geometry checks: ' + course.id);
         }
 
         testMissingAnchor = true;

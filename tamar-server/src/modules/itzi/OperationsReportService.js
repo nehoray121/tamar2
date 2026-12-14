@@ -65,47 +65,50 @@ class OperationsReportService {
         const authorized = await this.access.reportWriter(context, type, targetId);
         this.assertKindAccess(authorized, kind);
         const compressed = await content.compressReport(buffer);
-        const execute = async () => this.access.reportTransaction(context, type, targetId, async (resource, session) => {
-            this.assertKindAccess(resource, kind);
-            const operationKey = { writeActorKey: resource.writeActorKey, operationId: options.externalReportId };
-            const fingerprint = receiptFingerprint({ resourceId: resource.resourceId, kind, expectedVersion: options.expectedVersion, treatmentCycle: options.treatmentCycle, ...original });
-            const prior = await OperationsReportReceipt.findOne(operationKey).session(session).lean();
-            const current = await OperationsReport.findOne({ resourceId: resource.resourceId, kind }).session(session).lean();
-            if (prior) {
-                if (prior.fingerprint !== fingerprint) v.fail(409, 'EXTERNAL_REPORT_ID_CONFLICT', 'This operation ID was accepted for a different target, version, cycle or content');
-                if (!current || String(current._id) !== String(prior.reportId)) v.fail(503, 'REPORT_RECEIPT_TARGET_UNAVAILABLE', 'The accepted operation exists but its current report slot is unavailable');
-                return { operation: operationMetadata(prior), current: await this.describe(current, resource, session), replayed: true,
-                    superseded: versionOf(current) !== prior.version || current.sha256 !== prior.sha256 };
-            }
-            // Receipt replay above may succeed after close. A new write may not.
-            if (!resource.canWrite?.[kind]) v.fail(409, 'REPORT_RESOURCE_STATE_CONFLICT', 'New report writes require a pending intake or open inquiry; treatment requires an open inquiry');
-            const cycle = await this.cycle(resource, session);
-            if (kind === 'TREATMENT_REPORT' && options.treatmentCycle !== cycle) v.fail(409, 'REPORT_TREATMENT_CYCLE_CONFLICT', 'The inquiry was reopened; review the current treatment cycle');
-            if (current && current.version === undefined) v.fail(503, 'REPORT_MIGRATION_REQUIRED', 'Existing report metadata must be migrated before replacement');
-            if ((current ? versionOf(current) : 0) !== options.expectedVersion) v.fail(409, 'REPORT_VERSION_CONFLICT', 'The report changed; review the current file before a new operation');
-            const now = new Date(), nextVersion = options.expectedVersion + 1;
-            const values = { source: resource.uploadedBy.source === 'TAMAR' ? 'TAMAR' : resource.uploadedBy.source === 'SUPPORT' ? 'ITZI_SUPPORT' : 'ITZI_OPERATIONS',
-                contentType: 'text/html; charset=utf-8', encoding: 'gzip', ...original, storedBytes: compressed.length, content: compressed,
-                version: nextVersion, currentOperationId: options.externalReportId, uploadedBy: resource.uploadedBy, updatedAt: now,
-                ...(kind === 'TREATMENT_REPORT' ? { treatmentCycle: cycle } : {}) };
-            let stored;
-            if (!current) {
-                const [created] = await OperationsReport.create([{ resourceId: resource.resourceId, systemId: resource.systemId, storageEnvironmentId: resource.storageEnvironmentId, kind,
-                    ...(resource.uploadedBy.integrationClientId ? { integrationClientId: resource.uploadedBy.integrationClientId, externalReportId: options.externalReportId } : {}), ...values }], { session });
-                stored = created.toObject();
-            } else {
-                stored = await OperationsReport.findOneAndUpdate({ _id: current._id, resourceId: resource.resourceId, kind, version: options.expectedVersion },
-                    { $set: values, $unset: { closureEventId: 1, closureVersion: 1, closureEventAt: 1, uploadedByIdentityKey: 1 } },
-                    { session, returnDocument: 'after', runValidators: true }).lean();
-                if (!stored) v.fail(409, 'REPORT_VERSION_CONFLICT', 'The report changed; review the current file before a new operation');
-            }
-            const [receipt] = await OperationsReportReceipt.create([{ ...operationKey, resourceId: resource.resourceId, reportId: stored._id, kind,
-                expectedVersion: options.expectedVersion, version: nextVersion, ...original, storedBytes: compressed.length,
-                ...(kind === 'TREATMENT_REPORT' ? { treatmentCycle: cycle } : {}), acceptedAt: now, uploadedBy: resource.uploadedBy, fingerprint }], { session });
-            return { operation: operationMetadata(receipt), current: await this.describe(stored, resource, session), replayed: false, superseded: false };
-        });
+        const execute = () => this.access.reportTransaction(context, type, targetId,
+            (resource, session) => this.storeAuthorized(resource, kind, options, original, compressed, session));
         try { return await execute(); }
         catch (error) { if (error.code !== 11000) throw error; return await execute(); }
+    }
+    async storeAuthorized(resource, kind, options, original, compressed, session) {
+        if (!session) throw new Error('Report storage requires a transaction session');
+        this.assertKindAccess(resource, kind);
+        const operationKey = { writeActorKey: resource.writeActorKey, operationId: options.externalReportId };
+        const fingerprint = receiptFingerprint({ resourceId: resource.resourceId, kind, expectedVersion: options.expectedVersion, treatmentCycle: options.treatmentCycle, ...original });
+        const prior = await OperationsReportReceipt.findOne(operationKey).session(session).lean();
+        const current = await OperationsReport.findOne({ resourceId: resource.resourceId, kind }).session(session).lean();
+        if (prior) {
+            if (prior.fingerprint !== fingerprint) v.fail(409, 'EXTERNAL_REPORT_ID_CONFLICT', 'This operation ID was accepted for a different target, version, cycle or content');
+            if (!current || String(current._id) !== String(prior.reportId)) v.fail(503, 'REPORT_RECEIPT_TARGET_UNAVAILABLE', 'The accepted operation exists but its current report slot is unavailable');
+            return { operation: operationMetadata(prior), current: await this.describe(current, resource, session), replayed: true,
+                superseded: versionOf(current) !== prior.version || current.sha256 !== prior.sha256 };
+        }
+        // Receipt replay above may succeed after close. A new write may not.
+        if (!resource.canWrite?.[kind]) v.fail(409, 'REPORT_RESOURCE_STATE_CONFLICT', 'New report writes require a pending intake or open inquiry; treatment requires an open inquiry');
+        const cycle = await this.cycle(resource, session);
+        if (kind === 'TREATMENT_REPORT' && options.treatmentCycle !== cycle) v.fail(409, 'REPORT_TREATMENT_CYCLE_CONFLICT', 'The inquiry was reopened; review the current treatment cycle');
+        if (current && current.version === undefined) v.fail(503, 'REPORT_MIGRATION_REQUIRED', 'Existing report metadata must be migrated before replacement');
+        if ((current ? versionOf(current) : 0) !== options.expectedVersion) v.fail(409, 'REPORT_VERSION_CONFLICT', 'The report changed; review the current file before a new operation');
+        const now = new Date(), nextVersion = options.expectedVersion + 1;
+        const values = { source: resource.uploadedBy.source === 'TAMAR' ? 'TAMAR' : resource.uploadedBy.source === 'SUPPORT' ? 'ITZI_SUPPORT' : 'ITZI_OPERATIONS',
+            contentType: 'text/html; charset=utf-8', encoding: 'gzip', ...original, storedBytes: compressed.length, content: compressed,
+            version: nextVersion, currentOperationId: options.externalReportId, uploadedBy: resource.uploadedBy, updatedAt: now,
+            ...(kind === 'TREATMENT_REPORT' ? { treatmentCycle: cycle } : {}) };
+        let stored;
+        if (!current) {
+            const [created] = await OperationsReport.create([{ resourceId: resource.resourceId, systemId: resource.systemId, storageEnvironmentId: resource.storageEnvironmentId, kind,
+                ...(resource.uploadedBy.integrationClientId ? { integrationClientId: resource.uploadedBy.integrationClientId, externalReportId: options.externalReportId } : {}), ...values }], { session });
+            stored = created.toObject();
+        } else {
+            stored = await OperationsReport.findOneAndUpdate({ _id: current._id, resourceId: resource.resourceId, kind, version: options.expectedVersion },
+                { $set: values, $unset: { closureEventId: 1, closureVersion: 1, closureEventAt: 1, uploadedByIdentityKey: 1 } },
+                { session, returnDocument: 'after', runValidators: true }).lean();
+            if (!stored) v.fail(409, 'REPORT_VERSION_CONFLICT', 'The report changed; review the current file before a new operation');
+        }
+        const [receipt] = await OperationsReportReceipt.create([{ ...operationKey, resourceId: resource.resourceId, reportId: stored._id, kind,
+            expectedVersion: options.expectedVersion, version: nextVersion, ...original, storedBytes: compressed.length,
+            ...(kind === 'TREATMENT_REPORT' ? { treatmentCycle: cycle } : {}), acceptedAt: now, uploadedBy: resource.uploadedBy, fingerprint }], { session });
+        return { operation: operationMetadata(receipt), current: await this.describe(stored, resource, session), replayed: false, superseded: false };
     }
     async replacedClosures(resource, report, session) {
         if (!resource.ticket) return [];

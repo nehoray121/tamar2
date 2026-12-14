@@ -1,17 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { slaApi } from './slaApi.js';
 import { policyDraft, dateExample, policyValidationMessage, slaOptionLabel } from './slaPresentation.js';
+import { useSlaRefresh } from './useSlaRefresh.js';
 import './sla.css';
 const units = [{ value: 'minutes', label: 'דקות' }, { value: 'hours', label: 'שעות' }, { value: 'days', label: 'ימים' }, { value: 'weeks', label: 'שבועות' }];
 const Duration = ({ value, onChange, dateOnly, disabled, label }) => <div className="tamar-sla-duration"><input type="number" min="1" max="5270400" step="1" aria-label={`משך SLA — ${label}`} value={value?.value ?? ''} disabled={disabled} onChange={event => onChange({ ...value, value: event.target.value === '' ? '' : Number(event.target.value) })} /><select aria-label={`יחידת זמן — ${label}`} value={value?.unit || 'days'} disabled={disabled} onChange={event => onChange({ ...value, unit: event.target.value })}>{units.filter(unit => !dateOnly || ['days', 'weeks'].includes(unit.value)).map(unit => <option key={unit.value} value={unit.value}>{unit.label}</option>)}</select></div>;
-export default function SlaSettingsCard({ roomId, saveStatus, api = slaApi }) {
+export default function SlaSettingsCard({ roomId, saveStatus, settingsVersion, headingHelp, api = slaApi }) {
     const [meta, setMeta] = useState(null); const [draft, setDraft] = useState({ mode: 'disabled' });
     const [preview, setPreview] = useState(null); const [confirmed, setConfirmed] = useState(false);
     const [busy, setBusy] = useState(false); const lock = useRef(null);
     const [error, setError] = useState(''); const [message, setMessage] = useState('');
     const generation = useRef(0); const previewRevision = useRef(0);
+    const requestedSettingsVersion = useRef(null);
     const context = useRef({ roomId, api }); context.current = { roomId, api };
-    const pendingSettings = ['saving', 'pending', 'dirty', 'error'].includes(saveStatus);
+    const pendingSettings = ['saving', 'pending', 'dirty', 'draft', 'error'].includes(saveStatus);
     const isCurrent = operation => operation.generation === generation.current
         && operation.roomId === context.current.roomId && operation.api === context.current.api;
     const begin = () => {
@@ -23,23 +25,42 @@ export default function SlaSettingsCard({ roomId, saveStatus, api = slaApi }) {
         if (lock.current === operation) { lock.current = null; setBusy(false); }
     };
     const invalidatePreview = () => { previewRevision.current++; setPreview(null); setConfirmed(false); };
-    const load = async () => {
+    const load = async ({ preserveDraft = false } = {}) => {
         if (!roomId || lock.current) return;
         invalidatePreview(); const operation = begin();
-        try { const response = await api.get(roomId); if (!isCurrent(operation)) return;
-            setMeta(response.data); setDraft(policyDraft(response.data.policy));
+        try { const response = await api.get(roomId, { notifyOnError: false }); if (!isCurrent(operation)) return;
+            const keepDraft = preserveDraft && meta && JSON.stringify(policyDraft(draft)) !== JSON.stringify(policyDraft(meta.policy));
+            setMeta(response.data);
+            if (!keepDraft) setDraft(policyDraft(response.data.policy));
         } catch (err) { if (isCurrent(operation)) {
             setError(err.message || 'טעינת הגדרות SLA נכשלה');
             if (err.status === 403) setMeta(null);
         } } finally { finish(operation); }
     };
     useEffect(() => {
+        requestedSettingsVersion.current = null;
         setMeta(null); setDraft({ mode: 'disabled' }); setError(''); setMessage(''); setBusy(false);
         load();
         return () => { generation.current++; lock.current = null; };
     }, [roomId, api]);
     useEffect(() => { if (pendingSettings) invalidatePreview(); }, [pendingSettings]);
-    const disabled = busy || !meta?.canManage || pendingSettings;
+    const metadataStale = Number.isSafeInteger(settingsVersion) && Boolean(meta) && settingsVersion > meta.settingsVersion;
+    useEffect(() => {
+        if (metadataStale && !busy && !pendingSettings && requestedSettingsVersion.current !== settingsVersion) {
+            requestedSettingsVersion.current = settingsVersion;
+            void load({ preserveDraft: true });
+        }
+    }, [metadataStale, settingsVersion, busy, pendingSettings]);
+    useSlaRefresh(async () => {
+        if (lock.current) return;
+        const operation = { generation: generation.current, roomId, api };
+        const { data } = await api.get(roomId, { notifyOnError: false });
+        if (isCurrent(operation) && !lock.current) {
+            // Health checks must not invalidate a policy preview or replace a draft.
+            setMeta(previous => previous && { ...previous, worker: data.worker, canManage: data.canManage });
+        }
+    }, Boolean(roomId && meta?.canManage));
+    const disabled = busy || !meta?.canManage || pendingSettings || metadataStale;
     const validation = meta ? policyValidationMessage(draft, meta.fields) : '';
     const selectedField = meta?.fields.find(field => field.id === draft.fieldId);
     const unconfigured = meta?.policy.version === 0 && draft.mode === 'disabled';
@@ -47,6 +68,7 @@ export default function SlaSettingsCard({ roomId, saveStatus, api = slaApi }) {
     const blockedReason = busy ? 'הבקשה נבדקת בשרת…'
         : !meta?.canManage ? 'שינוי המדיניות דורש הרשאת ניהול בחדר.'
         : pendingSettings ? (saveStatus === 'error' ? 'שמירת הגדרות החדר נכשלה. יש לתקן את השגיאה לפני הפעלת SLA.' : 'יש להמתין להשלמת שמירת הגדרות החדר.')
+        : metadataStale ? 'הגדרות החדר השתנו. יש לטעון את ההגדרות השמורות לפני הפעלת SLA.'
         : validation || (unconfigured ? 'בחרו שדה והגדירו זמן לכל אפשרות כדי להפעיל SLA.'
         : preview && !confirmed ? 'כדי להשלים את ההפעלה, סמנו את אישור החלת המדיניות בסיכום שלמעלה.'
         : preview ? 'המדיניות מוכנה להפעלה לאחר האישור שלכם.' : 'לחצו על הפעלת מדיניות להצגת סיכום השפעה. המדיניות תישמר רק לאחר סימון האישור ולחיצה נוספת על הפעלה.');
@@ -83,7 +105,7 @@ export default function SlaSettingsCard({ roomId, saveStatus, api = slaApi }) {
         } } finally { finish(operation); }
     };
     return <section className="tamar-sla-card" data-testid="sla-settings-card" dir="rtl" aria-busy={busy}>
-        <header><h2>SLA — זמן יעד לסגירת פנייה</h2><p>כלל אחד לחדר. השינויים כאן מופעלים רק לאחר תצוגה מקדימה ואישור מנהל.</p></header>
+        <header><div className="tamar-setting-heading"><h2>SLA — זמן יעד לסגירת פנייה</h2>{headingHelp}</div><p>כלל אחד לחדר. השינויים כאן מופעלים רק לאחר תצוגה מקדימה ואישור מנהל.</p></header>
         <div className="tamar-sla-body">
             {!meta && !error && <p role="status">טוען מדיניות SLA…</p>}
             {error && <div role="alert" className="tamar-sla-error">{error}</div>}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSessionStore } from '../../../store/session.store.js';
 import { useTicketBoard } from '../boards/hooks/useTicketBoard.js';
 import { BOARD_LABELS, resolveBoardTypeFromView } from '../boards/domain/boardTypes.js';
+import { ticketCacheScope } from '../boards/api/ticketPageCache.js';
 import { deriveInquiryRuntimeState } from '../boards/domain/inquiryRuntimeState.js';
 import { inquirySelectionModel } from '../services/inquirySelectionModel.js';
 import {
@@ -52,7 +53,8 @@ const withoutPagination = (query = {}) => {
 export const useInquiryOrganization = ({
     viewType = 'open',
     toggleState = 'received',
-    query = {}
+    query = {},
+    settingsReady = true
 } = {}) => {
     const selectedRoom = useSessionStore(
         (state) => state.selectedRoom
@@ -60,6 +62,7 @@ export const useInquiryOrganization = ({
     const authStatus = useSessionStore(
         (state) => state.authStatus
     );
+    const cacheScope = useSessionStore(ticketCacheScope);
     const authError = useSessionStore(
         (state) => state.authError
     );
@@ -85,6 +88,8 @@ export const useInquiryOrganization = ({
     const [selectionScope, setSelectionScope] = useState('NONE');
     const [selectingAll, setSelectingAll] = useState(false);
     const [bulkProgress, setBulkProgress] = useState(null);
+    const [bulkRunning, setBulkRunning] = useState(false);
+    const bulkOperation = useRef(null);
     const selectionGeneration = useRef(0);
     const selectionRequest = useRef(null);
 
@@ -108,10 +113,15 @@ export const useInquiryOrganization = ({
         () => JSON.stringify(withoutPagination(effectiveQuery)),
         [effectiveQuery]
     );
+    const bulkScope = JSON.stringify([roomId, boardType, selectionQueryKey]);
+    const activeBulkScope = useRef(bulkScope);
+    activeBulkScope.current = bulkScope;
 
     const enabled = Boolean(
         !taskView
         && authStatus === 'authenticated'
+        && cacheScope
+        && settingsReady
         && roomId
         && boardType
     );
@@ -120,15 +130,19 @@ export const useInquiryOrganization = ({
         roomId,
         boardType,
         query: effectiveQuery,
-        enabled
+        enabled,
+        cacheScope
     });
 
     const myTasks = useMyTasks({
         roomId,
         query: effectiveQuery,
+        cacheScope,
         enabled: Boolean(
             taskView
             && authStatus === 'authenticated'
+            && cacheScope
+            && settingsReady
             && roomId
         )
     });
@@ -414,6 +428,10 @@ export const useInquiryOrganization = ({
     };
 
     const finishBulk = async (outcome) => {
+        if (activeBulkScope.current !== bulkScope) return outcome;
+        await board.refresh({ fresh: true });
+        if (activeBulkScope.current !== bulkScope) return outcome;
+
         if (outcome.failedIds.length) {
             const failedSet = new Set(outcome.failedIds);
 
@@ -429,26 +447,32 @@ export const useInquiryOrganization = ({
             clearSelection();
         }
 
-        await board.refresh();
         return outcome;
     };
 
     const runBulkStateChange = async (inputForRow) => {
+        if (bulkOperation.current) return bulkOperation.current;
         const selectedSet = new Set(selectedIds);
 
         const rows = selectedRows.filter(
             (row) => selectedSet.has(row.boardItemId)
         );
 
-        const outcome = await updateSelectedBoardRows({
+        const operation = updateSelectedBoardRows({
             roomId,
             boardType,
             rows,
             inputForRow,
             onProgress: setBulkProgress
-        });
-
-        return finishBulk(outcome);
+        }).then(finishBulk);
+        bulkOperation.current = operation;
+        setBulkRunning(true);
+        try {
+            return await operation;
+        } finally {
+            bulkOperation.current = null;
+            setBulkRunning(false);
+        }
     };
 
     const totalMatchingCount = taskView
@@ -505,6 +529,7 @@ export const useInquiryOrganization = ({
             }
             : board.capabilities,
         bulkProgress: bulkProgress || board.bulkProgress,
+        bulkRunning,
         realtimeConnected: taskView
             ? myTasks.realtimeConnected
             : board.realtimeConnected,

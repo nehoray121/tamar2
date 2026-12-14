@@ -18,8 +18,8 @@ const metrics = page => page.evaluate(() => ({
 }));
 
 async function run() {
-    const env = await startAcceptanceBrowser({ loginMode: 'LOCAL', configure: false,
-        fixtureOptions: { roomFields: 'none', legacyActorTokens: false } });
+    const env = await startAcceptanceBrowser({ loginMode: 'LOCAL', configure: true,
+        fixtureOptions: { roomFields: 'legacy', legacyActorTokens: false } });
     let context;
     try {
         context = await chromium.launchPersistentContext(profile, { channel: 'chrome', headless: true, viewport: null,

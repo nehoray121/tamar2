@@ -179,8 +179,8 @@ class TicketService {
             const result = await this.createWithinTransaction(userId, payload, session);
             if (!payload.destinationRoomId || result.replayed) return result;
             const sent = await this.transferService.initiateInSession(userId, result.ticket._id, result.ticket.version, {
-                destinationRoomId: payload.destinationRoomId, reason: 'שליחת פנייה חדשה לחדר'
-            }, session);
+                destinationRoomId: payload.destinationRoomId, reason: 'שליחת פנייה חדשה לחדר', guidelinesVersion: payload.guidelinesVersion
+            }, session, { newInquiry: true });
             return { ...result, ticket: sent.ticket, sent };
         });
         this.publishCreated(created);
@@ -381,25 +381,7 @@ class TicketService {
             if (ticket.status !== TICKET_STATUSES.OPEN) throw ticketError(409, 'TICKET_NOT_OPEN', 'Only an open ticket can be edited');
             if (!this.authorizationService.canEdit(access, ticket)) throw ticketError(403, 'TICKET_EDIT_FORBIDDEN', 'You cannot edit this ticket');
             if (ticket.version !== expectedVersion) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket version is stale');
-            if (this.validateFieldValues) updates = {
-                ...updates,
-                fieldValues: await this.validateFieldValues(ticket.currentRoomId, updates.fieldValues === undefined ? ticket.fieldValues || {} : updates.fieldValues, session,
-                    ticket.fieldValues || {}, { priority: updates.priority ?? ticket.priority, previousPriority: ticket.priority,
-                        fieldValidationPolicy: ticket.fieldValidationPolicy })
-            };
-            const changedFields = TICKET_MUTABLE_FIELDS.filter((field) => updates[field] !== undefined && changed(ticket[field], updates[field]));
-            if (!changedFields.length) throw ticketError(400, 'EMPTY_UPDATE', 'At least one ticket field must change');
-            const actualUpdates = Object.fromEntries(changedFields.map((field) => [field, updates[field]]));
-            await this.slaService?.forEdit(ticket, actualUpdates, userId, session);
-            const updated = await this.ticketRepository.updateOpen(ticketId, expectedVersion, actualUpdates, { session });
-            if (!updated) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket changed while it was being edited');
-            const changes = Object.fromEntries(changedFields.map((field) => [field, {
-                before: boundedValue(ticket[field]), after: boundedValue(updated[field])
-            }]));
-            await this.historyRepository.append(this.historyPayload(
-                updated, TICKET_HISTORY_EVENTS.UPDATED, userId,
-                this.authorizationService.actorRoleContext(access, ticket), expectedVersion, changedFields, changes
-            ), { session });
+            const updated = await this.updateAuthorizedWithinTransaction({ ticket, access, userId, expectedVersion, updates }, session);
             return { ticket: updated, access };
         });
         this.realtimePublisher.publish('ticket:updated', result.ticket);
@@ -407,6 +389,32 @@ class TicketService {
         const summaries = await this.assigneeSummaryService.forTicket(result.ticket);
         const [projectedTicket] = await this.historyRepository.withTicketActors([result.ticket]);
         return toTicketDto(projectedTicket, this.capabilityService.forTicket(result.access, result.ticket), summaries);
+    }
+
+    async updateAuthorizedWithinTransaction({ ticket, access, userId, expectedVersion, updates, allowUnchanged = false }, session) {
+        if (!session) throw new Error('Ticket update command requires a transaction session');
+        if (this.validateFieldValues) updates = {
+            ...updates,
+            fieldValues: await this.validateFieldValues(ticket.currentRoomId, updates.fieldValues === undefined ? ticket.fieldValues || {} : updates.fieldValues, session,
+                ticket.fieldValues || {}, { priority: updates.priority ?? ticket.priority, previousPriority: ticket.priority,
+                    fieldValidationPolicy: ticket.fieldValidationPolicy })
+        };
+        const changedFields = TICKET_MUTABLE_FIELDS.filter((field) => updates[field] !== undefined && changed(ticket[field], updates[field]));
+        if (!changedFields.length && allowUnchanged) return ticket;
+        if (!changedFields.length) throw ticketError(400, 'EMPTY_UPDATE', 'At least one ticket field must change');
+        const actualUpdates = Object.fromEntries(changedFields.map((field) => [field, updates[field]]));
+        await this.slaService?.forEdit(ticket, actualUpdates, userId, session);
+        const updated = await this.ticketRepository.updateOpen(ticket._id, expectedVersion, actualUpdates, { session });
+        if (!updated) throw ticketError(409, 'VERSION_CONFLICT', 'Ticket changed while it was being edited');
+        const changes = Object.fromEntries(changedFields.map((field) => [field, {
+            before: boundedValue(ticket[field]), after: boundedValue(updated[field])
+        }]));
+        const history = await this.historyRepository.append(this.historyPayload(
+            updated, TICKET_HISTORY_EVENTS.UPDATED, userId,
+            this.authorizationService.actorRoleContext(access, ticket), expectedVersion, changedFields, changes
+        ), { session });
+        await this.customerNotifications?.enqueueUpdate?.({ ticket: updated, history, session });
+        return updated;
     }
 
     async closeWithinTransaction(userId, ticketId, expectedVersion, closureSummary, session, treatmentReport) {
@@ -423,10 +431,13 @@ class TicketService {
     // Internal domain command. Its caller must authorize the staff member or
     // verified requester against the same transaction and fence that authority.
     // There is deliberately no HTTP-controlled authorization-bypass argument.
-    async closeAuthorizedWithinTransaction({ ticket, expectedVersion, closureSummary, treatmentReport, actorUserId, actorRoleContext, externalActor, externalDisplayName, professionalClose }, session) {
+    async closeAuthorizedWithinTransaction({ ticket, expectedVersion, closureSummary, treatmentReport, actorUserId, actorRoleContext, externalActor, externalDisplayName, professionalClose, multilineSummary = false }, session) {
         if (!session) throw new Error('Ticket closure command requires a transaction session');
         if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw validationError('expectedVersion must be a positive integer');
-        closureSummary = requireString(closureSummary, 'closureSummary', { maxLength: 5000 });
+        if (multilineSummary) {
+            if (typeof closureSummary !== 'string' || closureSummary.length > 2000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(closureSummary)) throw validationError('Invalid multiline closure summary');
+            closureSummary = closureSummary.trim();
+        } else closureSummary = requireString(closureSummary, 'closureSummary', { maxLength: 5000 });
         if (closureSummary.length < 3) throw validationError('closureSummary must contain at least 3 characters');
         if (!ticket) throw ticketNotFound();
         if (ticket.status === TICKET_STATUSES.CLOSED) throw ticketError(409, 'TICKET_ALREADY_CLOSED', 'Ticket is already closed');

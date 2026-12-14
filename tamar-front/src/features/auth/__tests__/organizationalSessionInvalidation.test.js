@@ -5,11 +5,11 @@ import vm from 'node:vm';
 import { EventEmitter } from 'node:events';
 import { create } from 'zustand';
 import { runAuthenticationRetry } from '../startupRetry.js';
+import * as lastRoomStorage from '../../rooms/services/lastRoomStorage.js';
 import { createNavigationRuntime, routeView, routeUrl, viewUrl, parseRoute } from '../../../app/routing/tamarNavigation.js';
 import { hasApplicationAccess } from '../applicationAccess.js';
-import { createOrganizationalAuthentication } from '../organizationalAuthentication.js';
-import { createSharePointCurrentUserAdapter } from '../sharepoint/sharePointProfile.js';
-import { configureAccessTokenProvider, configurePersonalNumberContext, getAccessToken, getSocketAuthentication, suspendAccessTokenProvider, createAuthenticatedHttpClient } from '../../tickets/boards/api/authenticatedHttpClient.js';
+import { createWindowsAuthentication } from '../organizationalAuthentication.js';
+import { configureAccessTokenProvider, configurePersonalNumberContext, getAccessToken, getSocketAuthentication, suspendAccessTokenProvider, createAuthenticatedHttpClient, usesWindowsRequestContext } from '../../tickets/boards/api/authenticatedHttpClient.js';
 import { registerSettingsNavigationGuard, runSettingsGuardedTransition } from '../../settings/services/settingsNavigationGuard.js';
 import { findValidatedSelection, resolveSingleChoiceEntry } from '../../rooms/services/hierarchyAutoEntry.js';
 import { createRuntimeOrganizationApi } from '../../rooms/services/runtimeOrganizationApi.js';
@@ -30,9 +30,8 @@ const execute = (url, scope, expectedImports) => {
 
 function harness({ runtimeGate } = {}) {
     configurePersonalNumberContext(null);
-    let principal = 'old-token', profileLoad = async () => ({ personalNumber: '0012345' }), contextLoad;
-    const adapter = createSharePointCurrentUserAdapter({ getCurrentUser: () => profileLoad() });
-    const runtime = createOrganizationalAuthentication({ sharePoint: adapter });
+    let principal = 'old-token', contextLoad;
+    const runtime = createWindowsAuthentication();
     const sockets = [], socketEvents = [];
     class FakeSocket extends EventEmitter {
         constructor(options) { super(); this.options = options; this.connected = false; this.active = false; }
@@ -42,7 +41,7 @@ function harness({ runtimeGate } = {}) {
     const socket = execute(new URL('../../tickets/boards/realtime/boardSocket.js', import.meta.url), {
         getApiBaseUrl: () => 'https://api.tamar.invalid',
         io: (_url, options) => { const s = new FakeSocket(options); sockets.push(s); return s; },
-        getSocketAuthentication, BOARD_TYPES: { OPEN: 'OPEN', CLOSED: 'CLOSED', EXTERNAL_SENT: 'EXTERNAL_SENT', EXTERNAL_RECEIVED: 'EXTERNAL_RECEIVED' },
+        getSocketAuthentication, usesWindowsRequestContext, BOARD_TYPES: { OPEN: 'OPEN', CLOSED: 'CLOSED', EXTERNAL_SENT: 'EXTERNAL_SENT', EXTERNAL_RECEIVED: 'EXTERNAL_RECEIVED' },
         setTimeout, clearTimeout, queueMicrotask,
         LOCAL_TRANSFER_RESOLVED_EVENT: 'tamar:transfer-resolved',
         window: { dispatchEvent: event => socketEvents.push(event), addEventListener() {}, removeEventListener() {} },
@@ -51,27 +50,25 @@ function harness({ runtimeGate } = {}) {
     contextLoad = async () => ({ authState: { status: 'ACCESS_REQUEST_PENDING', user: { id: principal } }, hierarchy: {} });
     const storage = new Map();
     const store = execute(new URL('../../../store/session.store.js', import.meta.url), {
-        create, AbortController, runAuthenticationRetry, tamarNavigation: createNavigationRuntime(null), routeView, routeUrl, viewUrl, parseRoute, getRuntimeAuthentication: () => runtimeGate?.promise ?? Promise.resolve(runtime),
+        create, AbortController, runAuthenticationRetry, ...lastRoomStorage, tamarNavigation: createNavigationRuntime(null), routeView, routeUrl, viewUrl, parseRoute, getRuntimeAuthentication: () => runtimeGate?.promise ?? Promise.resolve(runtime),
         loadRuntimeOrganizationContext: options => contextLoad(options), runSettingsGuardedTransition,
         closeBoardSocket: socket.closeBoardSocket, refreshSubscribedData: socket.refreshSubscribedData, suspendAccessTokenProvider, revokeCurrentAccessSession: async () => ({serverSessionEnded:true}),
         findValidatedSelection, resolveSingleChoiceEntry, hasApplicationAccess,
         window: { location: { pathname: '/', search: '' }, history: { pushState() {} }, sessionStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) } }
-    }, 10).useSessionStore;
-    const h = { store, runtime, adapter, socket, sockets, socketEvents, hostLogouts: 0,
-        principal: value => { principal = value; }, profileLoad: value => { profileLoad = value; }, contextLoad: value => { contextLoad = value; },
+    }, 11).useSessionStore;
+    const h = { store, runtime, socket, sockets, socketEvents, hostLogouts: 0,
+        principal: value => { principal = value; }, contextLoad: value => { contextLoad = value; },
         authority() { store.setState({ authRuntimeMode: 'organizational-sso', authStatus: 'authenticated', currentUser: { id: 'old' }, memberships: [{ id: 'old-membership' }], capabilities: { manageSystem: true }, isAdmin: true, selectedRoom: { id: 'old-room' }, organizationHierarchy: { rooms: [{ id: 'old-room' }] } }); },
         cleanup() { store.getState().markBrowserSessionStale(); runtime.clear(); socket.closeBoardSocket(); configurePersonalNumberContext(null); }
     };
     return h;
 }
 
-test('external identity loss clears authority, profile and Socket synchronously while a draft guard refuses logout', async () => {
+test('external identity loss clears authority and Socket synchronously while a draft guard refuses logout', async () => {
     const h = harness(); let guards = 0;
     const unregister = registerSettingsNavigationGuard(() => { guards++; return false; });
     try {
         await h.store.getState().initializeRuntimeContext(); h.authority();
-        await h.runtime.refreshProfile();
-        assert.equal(h.adapter.getState().profile.personalNumber, '0012345');
         h.socket.subscribeSystemRealtime({}); const oldSocket = h.sockets[0];
         assert.equal(h.store.getState().logoutOrganizationalSession(), false);
         assert.equal(h.store.getState().currentUser.id, 'old');
@@ -80,9 +77,10 @@ test('external identity loss clears authority, profile and Socket synchronously 
         assert.equal(state.currentUser, null); assert.equal(state.isAdmin, false);
         assert.equal(state.memberships.length, 0); assert.equal(Object.keys(state.capabilities).length, 0);
         assert.equal(state.organizationHierarchy.rooms.length, 0); assert.equal(state.selectedRoom, null);
-        assert.equal(state.authStatus, 'unavailable'); assert.equal(h.adapter.getState().profile, null);
+        assert.equal(state.authStatus, 'unavailable');
         assert.equal(oldSocket.connected, false); assert.equal(oldSocket.eventNames().length, 0);
-        assert.equal(h.runtime.hasAccessToken(), false); assert.equal(guards, 1); assert.equal(h.hostLogouts, 0);
+        assert.throws(h.runtime.prepareRequest, { code: 'AUTH_TOKEN_UNAVAILABLE' });
+        assert.equal(guards, 1); assert.equal(h.hostLogouts, 0);
         await assert.rejects(getSocketAuthentication(), { code: 'AUTH_TOKEN_UNAVAILABLE' });
         assert.equal((await done).invalidated, true);
     } finally { unregister(); h.cleanup(); }
@@ -128,22 +126,22 @@ test('invalidation before runtime resolution cancels an already requested restor
         const invalidation = h.store.getState().invalidateOrganizationalSession();
         await assert.rejects(getSocketAuthentication(), { code: 'AUTH_TOKEN_UNAVAILABLE' });
         gate.resolve(h.runtime); assert.equal(await restore, false); await invalidation;
-        assert.equal(h.runtime.hasAccessToken(), false); assert.equal(h.store.getState().currentUser, null);
+        assert.throws(h.runtime.prepareRequest, { code: 'AUTH_TOKEN_UNAVAILABLE' });
+        assert.equal(h.store.getState().currentUser, null);
     } finally { h.cleanup(); }
 });
 
-test('delayed profile during restore cannot report success or resurrect a cleared profile', async () => {
+test('a delayed Windows access check cannot resurrect a cleared session', async () => {
     const h = harness(), pending = deferred();
     try {
         await h.store.getState().initializeRuntimeContext(); h.authority();
-        await h.runtime.refreshProfile();
-        assert.equal(h.adapter.getState().profile.personalNumber, '0012345');
-        h.profileLoad(() => pending.promise);
+        h.contextLoad(() => pending.promise);
         const restore = h.store.getState().restoreOrganizationalSession(); await Promise.resolve();
         await h.store.getState().invalidateOrganizationalSession();
-        pending.resolve({ personalNumber: '0012345' });
-        assert.equal(await restore, false); assert.equal(h.adapter.getState().profile, null);
-        assert.equal(h.runtime.hasAccessToken(), false); assert.equal(h.store.getState().currentUser, null);
+        pending.resolve({ authState: { status: 'ACCESS_REQUEST_PENDING', user: { id: 'old' } }, hierarchy: {} });
+        await restore;
+        assert.equal(h.store.getState().currentUser, null);
+        assert.throws(h.runtime.prepareRequest, { code: 'AUTH_TOKEN_UNAVAILABLE' });
     } finally { h.cleanup(); }
 });
 
@@ -193,27 +191,25 @@ test('a throwing store subscriber cannot postpone actor denial, Socket disposal 
         assert.equal(h.store.getState().currentUser, null); assert.equal(h.sockets[0].connected, false);
         await assert.rejects(getSocketAuthentication(), { code: 'AUTH_TOKEN_UNAVAILABLE' });
         gate.resolve(h.runtime); await Promise.resolve();
-        assert.equal(h.runtime.hasAccessToken(), false); assert.equal(h.adapter.getState().profile, null);
+        assert.throws(h.runtime.prepareRequest, { code: 'AUTH_TOKEN_UNAVAILABLE' });
     } finally { unsubscribe?.(); h.cleanup(); }
 });
 
-test('bootstrap waits for the SharePoint lookup, sends only the number and denies an unknown account', async () => {
-    const h = harness(), pending = deferred(), requests = [];
+test('bootstrap sends a bodyless credentialed Windows request and denies an unknown account', async () => {
+    const h = harness(), requests = [];
     try {
-        h.profileLoad(() => pending.promise);
         h.contextLoad(createRuntimeOrganizationApi(createAuthenticatedHttpClient({ fetchImpl: async (path, options) => {
             requests.push({ path, options });
-            return { ok: true, status: 200, headers: new Headers(), text: async () => JSON.stringify({ success: true, data: { status: 'ACCESS_REQUIRED', reason: 'USER_NOT_PROVISIONED', identity: { personalNumber: '0012345' } } }) };
+            return { ok: true, status: 200, headers: new Headers(), text: async () => JSON.stringify({ success: true, data: { status: 'ACCESS_REQUIRED', reason: 'USER_NOT_PROVISIONED', authenticationMode: 'windows' } }) };
         } })));
-        const load = h.store.getState().initializeRuntimeContext();
-        await Promise.resolve(); await Promise.resolve();
-        assert.equal(requests.length, 0); assert.equal(hasApplicationAccess(h.store.getState()), false);
-        pending.resolve({ personalNumber: '0012345', displayName: 'Changed name' }); await load;
+        await h.store.getState().initializeRuntimeContext();
         assert.equal(requests.length, 1); assert.equal(requests[0].path, 'https://api.tamar.invalid/api/auth/me');
         assert.equal(requests[0].options.method, 'POST');
-        assert.deepEqual(JSON.parse(requests[0].options.body), { personalNumber: '0012345' });
+        assert.equal(requests[0].options.body, undefined);
         assert.equal(requests[0].options.headers['X-Tamar-Personal-Number'], undefined);
-        assert.equal(requests[0].options.headers.Authorization, undefined); assert.equal(requests[0].options.credentials, undefined);
+        assert.equal(requests[0].options.headers.Authorization, undefined);
+        assert.equal(requests[0].options.headers['X-Tamar-Request'], '1');
+        assert.equal(requests[0].options.credentials, 'include');
         assert.equal(h.store.getState().authorizationStatus, 'DENIED');
         assert.match(h.store.getState().authError, /אינו רשום בתמר/);
         assert.equal(hasApplicationAccess(h.store.getState()), false);
@@ -221,54 +217,52 @@ test('bootstrap waits for the SharePoint lookup, sends only the number and denie
     } finally { h.cleanup(); }
 });
 
-test('missing, malformed or failed SharePoint profile ends loading without a Tamar login request', async () => {
-    for (const profile of [undefined, {}, { personalNumber: 12345 }, { personalNumber: '   ' }, { personalNumber: {} }]) {
-        const h = harness(); let requests = 0;
-        try {
-            h.profileLoad(async () => { if (profile === null) throw new Error('private SharePoint failure'); return profile; });
-            h.contextLoad(async () => { requests++; assert.fail('Invalid profile reached Tamar API'); });
-            await h.store.getState().initializeRuntimeContext();
-            assert.equal(requests, 0); assert.equal(h.store.getState().authStatus, 'unavailable');
-            assert.equal(h.store.getState().authorizationStatus, 'DENIED');
-            assert.equal(h.store.getState().currentUser, null); assert.equal(h.store.getState().selectedRoom, null);
-            assert.equal(hasApplicationAccess(h.store.getState()), false);
-            assert.ok(h.store.getState().authError.length > 10);
-        } finally { h.cleanup(); }
-    }
+test('a non-Windows access decision cannot admit the production shell', async () => {
+    const h = harness(); let requests = 0;
+    try {
+        h.contextLoad(createRuntimeOrganizationApi(async () => {
+            requests++;
+            return { data: { status: 'AUTHORIZED', identityAssurance: 'client-asserted' } };
+        }));
+        await h.store.getState().initializeRuntimeContext();
+        assert.equal(requests, 1);
+        assert.equal(h.store.getState().authStatus, 'unavailable');
+        assert.equal(h.store.getState().authorizationStatus, 'DENIED');
+        assert.equal(h.store.getState().currentUser, null);
+        assert.equal(hasApplicationAccess(h.store.getState()), false);
+    } finally { h.cleanup(); }
 });
 
-test('account restore clears prior shell authority before a delayed new profile completes', async () => {
+test('account restore clears prior shell authority before a delayed Windows check completes', async () => {
     const h = harness(), pending = deferred();
     try {
         await h.store.getState().initializeRuntimeContext(); h.authority();
         h.store.setState({ authorizationStatus: 'AUTHORIZED' });
-        h.profileLoad(() => pending.promise);
+        h.contextLoad(() => pending.promise);
         const restore = h.store.getState().restoreOrganizationalSession();
         assert.equal(h.store.getState().currentUser, null);
         assert.equal(h.store.getState().selectedRoom, null);
         assert.equal(hasApplicationAccess(h.store.getState()), false);
-        pending.resolve({ personalNumber: '0012345' }); await restore;
+        pending.resolve({ authState: { status: 'ACCESS_REQUEST_PENDING', user: { id: 'new' } }, hierarchy: {} }); await restore;
         assert.equal(h.store.getState().authorizationStatus, 'ACCESS_REQUEST_PENDING');
     } finally { h.cleanup(); }
 });
 
-test('root cleanup cancels a pending profile and a fresh StrictMode-style setup can initialize', async () => {
-    const h = harness(), oldProfile = deferred(); let requests = 0;
+test('root cleanup cancels a pending Windows check and a fresh StrictMode-style setup can initialize', async () => {
+    const h = harness(), oldCheck = deferred(), started = deferred(); let requests = 0;
     try {
-        h.profileLoad(() => oldProfile.promise);
         h.contextLoad(async options => {
-            requests++; assert.equal(options.personalNumber, 'New0002');
+            assert.equal(options.personalNumber, undefined);
+            assert.equal(options.windowsAuthentication, true);
+            if (++requests === 1) { started.resolve(); await oldCheck.promise; }
             return { authState: { status: 'ACCESS_REQUEST_PENDING', user: { id: 'new' } }, hierarchy: {} };
         });
         const oldLoad = h.store.getState().initializeRuntimeContext();
-        await Promise.resolve(); await Promise.resolve();
+        await started.promise;
         h.store.getState().markBrowserSessionStale();
-        assert.equal(h.adapter.getState().profile, null); assert.equal(h.runtime.hasAccessToken(), true);
-        h.profileLoad(async () => ({ personalNumber: 'New0002' }));
         await h.store.getState().initializeRuntimeContext();
-        oldProfile.resolve({ personalNumber: '0012345' }); await oldLoad;
-        assert.equal(requests, 1); assert.equal(h.store.getState().currentUser.id, 'new');
-        assert.equal(h.adapter.getState().profile.personalNumber, 'New0002');
+        oldCheck.resolve(); await oldLoad;
+        assert.equal(requests, 2); assert.equal(h.store.getState().currentUser.id, 'new');
         const shellSource = fs.readFileSync(new URL('../../../components/layout/AppShell.jsx', import.meta.url), 'utf8');
         assert.match(shellSource, /return \(\) => useSessionStore\.getState\(\)\.markBrowserSessionStale\(\)/);
     } finally { h.cleanup(); }
@@ -291,7 +285,7 @@ test('explicit legacy token transport retains its deadline and cannot send a can
     try {
         h.contextLoad(createRuntimeOrganizationApi(createAuthenticatedHttpClient({ tokenProvider: () => legacyToken, fetchImpl: async () => {
             requests++;
-            return { ok: true, status: 200, headers: new Headers(), text: async () => JSON.stringify({ success: true, data: { status: 'ACCESS_REQUEST_PENDING', user: { id: 'fresh' } } }) };
+            return { ok: true, status: 200, headers: new Headers(), text: async () => JSON.stringify({ success: true, data: { status: 'ACCESS_REQUEST_PENDING', authenticationMode: 'windows', user: { id: 'fresh' } } }) };
         } }), { timeoutMs: 10 }));
         const firstAttempt = h.store.getState().initializeRuntimeContext();
         await new Promise(resolve => setTimeout(resolve, 30));
@@ -315,7 +309,7 @@ test('hung API body is aborted on deadline and late success cannot replace the r
                 firstSignal = options.signal;
                 return { ok: true, status: 200, headers: new Headers(), text: () => body.promise };
             }
-            return { ok: true, status: 200, headers: new Headers(), text: async () => JSON.stringify({ success: true, data: { status: 'ACCESS_REQUEST_PENDING', user: { id: 'fresh' } } }) };
+            return { ok: true, status: 200, headers: new Headers(), text: async () => JSON.stringify({ success: true, data: { status: 'ACCESS_REQUEST_PENDING', authenticationMode: 'windows', user: { id: 'fresh' } } }) };
         } }), { timeoutMs: 10 }));
         await h.store.getState().initializeRuntimeContext();
         assert.equal(firstSignal.aborted, true); assert.equal(h.store.getState().currentUser.id, 'fresh');
@@ -329,7 +323,7 @@ test('hung API body is aborted on deadline and late success cannot replace the r
 test('server-forced Socket disconnect rechecks authorization once and fences a pending handshake', async () => {
     const h = harness(); let delivered = 0;
     try {
-        await h.runtime.refreshProfile();
+        h.runtime.prepareRequest();
         h.socket.subscribeSystemRealtime({}); const active = h.sockets[0];
         const handshake = active.options.auth(() => delivered++);
         active.emit('disconnect', 'io server disconnect');

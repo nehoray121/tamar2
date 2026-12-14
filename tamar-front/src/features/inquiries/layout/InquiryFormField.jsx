@@ -2,6 +2,8 @@ import { priorityLabels, prioritySelectOptions } from '../../tickets/domain/tick
 import CheckboxGroup from '../components/CheckboxGroup.jsx';
 import React from 'react';
 import Icon from '../../../components/common/Icon.jsx';
+import TimePicker from '../components/TimePicker.jsx';
+import { hasCheckboxNotesValue } from '../domain/checkboxNotes.js';
 
 const controlClass = 'inquiry-input-surface h-9 w-full rounded-lg px-3 text-right text-[12px] font-bold outline-none';
 
@@ -35,8 +37,11 @@ const InquiryFormField = ({
     );
 
     if (field.id === 'customerEmail') return null;
-    if (field.historical) return <div data-inquiry-field-content={field.id}>{label}<p dir="auto">{typeof value === 'object' && value !== null ? JSON.stringify(value) : displayValue}</p></div>;
+    if (field.historical && !hasCheckboxNotesValue(value)) return <div data-inquiry-field-content={field.id}>{label}<p dir="auto">{typeof value === 'object' && value !== null ? JSON.stringify(value) : displayValue}</p></div>;
     if (field.type === 'checkboxes' || (field.type === 'multiselect' && editable)) return <CheckboxGroup field={field} value={value} onChange={update} readOnly={!editable} preview={preview} />;
+    if (field.type === 'time') return <div className="min-w-0" data-inquiry-field-content={field.id}>
+        {label}<TimePicker label={field.name} value={value} onChange={update} readOnly={!editable} preview={preview} required={field.required} />
+    </div>;
     if (field.type === 'longtext') {
         return (
             <div className="min-w-0" data-inquiry-field-content={field.id}>
@@ -46,7 +51,7 @@ const InquiryFormField = ({
                     tabIndex={preview ? -1 : undefined}
                     aria-label={field.name}
                     placeholder={field.type === 'date' || field.type === 'time' ? undefined : placeholder}
-                    className="inquiry-input-surface min-h-[76px] w-full resize-none rounded-lg px-3 py-2 text-right text-[12px] font-semibold leading-5 outline-none"
+                    className="inquiry-input-surface min-h-[96px] w-full resize-y rounded-lg px-3 py-2 text-start text-[12px] font-semibold leading-5 outline-none"
                 />
             </div>
         );
@@ -98,7 +103,7 @@ const InquiryFormField = ({
         );
     }
 
-    const inputType = field.type === 'time' ? 'time' : field.type === 'date' ? 'date' : field.type === 'phone' ? 'tel' : 'text';
+    const inputType = field.type === 'date' ? 'date' : field.type === 'phone' ? 'tel' : 'text';
     return (
         <div className="min-w-0" data-inquiry-field-content={field.id}>
             {label}
@@ -106,8 +111,6 @@ const InquiryFormField = ({
                 <input
                     {...commonProps}
                     type={inputType}
-                    step={field.type === 'time' ? 60 : undefined}
-                    dir={field.type === 'time' ? 'ltr' : undefined}
                     tabIndex={preview ? -1 : undefined}
                     aria-label={field.name}
                     placeholder={field.type === 'date' || field.type === 'time' ? undefined : placeholder}

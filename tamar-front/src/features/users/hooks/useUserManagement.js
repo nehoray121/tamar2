@@ -254,15 +254,18 @@ export const useUserManagement = ({ limit = PAGE_LIMIT, primaryRole = 'all', sta
         return user;
     }, [replaceUser]);
 
-    const createUser = async (payload) => {
-        const user = await userManagementService.createManagedUser(payload);
-
+    const openManagedUser = (user) => {
         replaceUser(user);
         selectUser(user.id, user);
         void load();
-
         return user;
     };
+
+    const createUser = async (payload) => openManagedUser(await userManagementService.createManagedUser(payload));
+
+    const addRoomMembershipByPersonalNumber = async (payload) => (
+        openManagedUser(await userManagementService.addRoomMembershipByPersonalNumber(payload))
+    );
 
     const addAssignment = async (userId, payload) => {
         const user = await userManagementService.addManagementAssignment(
@@ -477,6 +480,7 @@ export const useUserManagement = ({ limit = PAGE_LIMIT, primaryRole = 'all', sta
         pagination: loadedContext === contextKey ? pagination : emptyPagination,
         goToPage,
         createUser,
+        addRoomMembershipByPersonalNumber,
         updateUserProfile,
         updatePrimary,
         addAssignment,

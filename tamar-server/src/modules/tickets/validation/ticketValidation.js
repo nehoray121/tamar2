@@ -68,7 +68,7 @@ const parseCreateTicket = (request, _response, next) => {
         if (request.body && typeof request.body === 'object' && Object.hasOwn(request.body, 'status')) {
             throw ticketError(400, 'INVALID_TICKET_STATUS', 'Ticket status cannot be supplied during creation');
         }
-        assertExactKeys(request.body, ['roomId', 'destinationRoomId', 'subject', 'description', 'priority', 'fieldValues', 'reservationId', 'clientRequestId', 'assignmentConfirmation', 'publishAndClose', 'closureSummary']);
+        assertExactKeys(request.body, ['roomId', 'destinationRoomId', 'subject', 'description', 'priority', 'fieldValues', 'reservationId', 'clientRequestId', 'assignmentConfirmation', 'publishAndClose', 'closureSummary', 'guidelinesVersion']);
         if (request.body.destinationRoomId !== undefined && (!request.body.clientRequestId || request.body.publishAndClose || request.body.assignmentConfirmation)) {
             throw validationError('Sending a new ticket requires clientRequestId and cannot close or assign it');
         }
@@ -82,7 +82,8 @@ const parseCreateTicket = (request, _response, next) => {
             clientRequestId: request.body.clientRequestId === undefined ? undefined : requireString(request.body.clientRequestId,'clientRequestId',{maxLength:128}),
             assignmentConfirmation: request.body.assignmentConfirmation === undefined ? undefined : requireString(request.body.assignmentConfirmation,'assignmentConfirmation',{maxLength:4096}),
             roomId: requireObjectId(request.body.roomId, 'roomId'),
-            ...(request.body.destinationRoomId !== undefined ? { destinationRoomId: requireObjectId(request.body.destinationRoomId, 'destinationRoomId') } : {}),
+            ...(request.body.destinationRoomId !== undefined ? { destinationRoomId: requireObjectId(request.body.destinationRoomId, 'destinationRoomId'),
+                guidelinesVersion: require('../../settings/services/submissionGuidelines.js').readGuidelinesVersion(request.body.guidelinesVersion) } : {}),
             reservationId: optionalObjectId(request.body.reservationId, 'reservationId'),
             subject: requireString(request.body.subject, 'subject', { maxLength: 200 }),
             description: requireTicketDescription(request.body.description),

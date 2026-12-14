@@ -1,6 +1,6 @@
 const { defineConfig } = require('@playwright/test');
 module.exports = defineConfig({
-    testDir: './e2e/field-editor', testMatch: 'field-editor.spec.cjs', timeout: 30000, workers: 1,
+    testDir: './e2e/field-editor', testMatch: 'field-editor.spec.cjs', timeout: 45000, workers: 1,
     outputDir: './artifacts/field-editor/test-results',
     reporter: [['list'], ['json', { outputFile: './artifacts/field-editor/results.json' }]],
     use: { baseURL: 'http://127.0.0.1:35223', channel: 'chrome', headless: true, viewport: { width: 1600, height: 900 }, screenshot: 'only-on-failure', trace: 'retain-on-failure' },

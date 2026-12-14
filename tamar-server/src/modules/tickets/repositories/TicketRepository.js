@@ -2,6 +2,7 @@ const { sessionReads } = require('../../../infrastructure/database/sessionReads.
 const Ticket = require('../models/Ticket.js');
 const {lockRoomWorkload}=require('../../analytics/RoomWorkloadService.js');
 const { withTicketReferences } = require('../services/ticketReferenceContext.js');
+const { readCursorPage } = require('../domain/ticketPagination.js');
 
 class TicketRepository {
     async lockWorkload(id, session, otherRoomId) {
@@ -28,8 +29,8 @@ class TicketRepository {
 
     async list(filter, { page, limit, sort, session, cursorMode = false, afterFilter } = {}) {
         if (cursorMode) {
-            const items = await Ticket.find(afterFilter ? { $and: [filter, afterFilter] } : filter)
-                .sort(sort).limit(limit + 1).maxTimeMS(5000).session(session || null).lean().exec();
+            const items = await readCursorPage(filter, afterFilter, limit + 1, (match, pageSize) =>
+                Ticket.find(match).sort(sort).limit(pageSize).maxTimeMS(5000).session(session || null).lean().exec());
             return { items: items.slice(0, limit), hasNextPage: items.length > limit };
         }
         const [items, totalItems] = await sessionReads([

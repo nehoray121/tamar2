@@ -10,7 +10,7 @@
     "build:production": "node scripts/build-production.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
     "test": "node scripts/run-tests.cjs",
-    "test:inquiry-layout": "node --test --experimental-test-isolation=none src/features/settings/__tests__/inquiryLayoutBuilder.test.js"
+    "test:inquiry-layout": "node --import ./tests/helpers/vite-test-env.mjs --test src/features/settings/__tests__/inquiryLayoutBuilder.test.js"
   },
   "dependencies": {
     "exceljs": "4.4.0",

@@ -53,7 +53,33 @@ async function aggregateBoard(modelName, pipeline, context) {
             result = await factory.withDatabaseContext({ ...outer, session }, async () => {
                 const models = await factory.modelsForQuery(factory.definitions.get(modelName), filter, { session });
                 let totalItems = 0; let ranking = [];
+                // Most boards have very few pins. Rank inside each store in the
+                // same snapshot and merge only its top K. Join full state and
+                // categories once for the final page. Retain the bounded cursor
+                // path for deep pages, transfer boards and state predicates.
+                const simple = modelName === 'Ticket' && windowSize <= 1000 &&
+                    !pipeline.slice(stateIndex, facetIndex).some(stage => stage.$match);
+                const pins = simple ? await TicketBoardItemState.find({
+                    roomId: context.roomId, boardType: context.boardType, isPinned: true
+                }).select('ticketId pinnedAt').limit(BATCH_SIZE + 1)
+                    .session(session).lean().maxTimeMS(5000).exec() : null;
                 for (const model of models) {
+                    if (pins && pins.length <= BATCH_SIZE) {
+                        const pinRank = pins.length ? [
+                            { $set: { _pin: { $arrayElemAt: [{ $filter: { input: { $literal: pins },
+                                as: 'pin', cond: { $eq: ['$$pin.ticketId', '$_id'] } } }, 0] } } },
+                            { $set: { _isPinned: { $cond: ['$_pin.ticketId', 1, 0] },
+                                _pinnedAt: { $ifNull: ['$_pin.pinnedAt', new Date(0)] } } }
+                        ] : [];
+                        const [top] = await model.aggregate([...sourcePrefix, { $project: rankProjection },
+                            { $facet: { total: facets.total, items: [...pinRank, { $sort: sort }, { $limit: windowSize }] } }
+                        ]).session(session).option({ maxTimeMS: 5000 }).exec();
+                        totalItems += top.total[0]?.count || 0;
+                        ranking.push(...top.items.map(row => ({ ...row, model })));
+                        ranking.sort(compare);
+                        if (ranking.length > windowSize) ranking.length = windowSize;
+                        continue;
+                    }
                     const cursor = model.aggregate([...sourcePrefix, { $project: { _id: 1 } }])
                         .session(session).option({ maxTimeMS: 5000 }).cursor({ batchSize: BATCH_SIZE });
                     const consume = async ids => {

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import InquiryFormCanvas from '../../inquiries/layout/InquiryFormCanvas.jsx';
 import { InquiryListRow } from '../../tickets/components/InquiryListRow.jsx';
 import './liveDisplayPreview.css';
+import SettingHelp from './SettingHelp.jsx';
 import { inquiryDetailLayout } from '../../inquiries/layout/inquiryDetailLayout.js';
 
 export default function LiveDisplayPreview({surface,fields,sections,tableFields,tableColumnSettings,values,general,layout}) {
@@ -13,7 +14,9 @@ export default function LiveDisplayPreview({surface,fields,sections,tableFields,
     const detail = layout || inquiryDetailLayout({ fields, sections, general });
     const detailValues = Object.fromEntries(detail.fields.map(field => [field.id, values?.[field.id] ?? 'ערך לדוגמה']));
     return <aside className="tamar-live-preview" data-surface={surface} aria-label="תצוגה מקדימה חיה" data-testid="live-display-preview">
-        <header><strong>תצוגה מקדימה חיה · {surface==='table'?'שורת פנייה':'פרטי פנייה'}</strong><button type="button" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'צמצום':'פתיחה'}</button></header>
+        <header><div className="tamar-setting-heading"><strong>תצוגה מקדימה חיה · {surface==='table'?'שורת פנייה':'פרטי פנייה'}</strong>
+            <SettingHelp label="תצוגה מקדימה חיה">ראו איך התצורה תיראה למשתמשים, עם פנייה לדוגמה.</SettingHelp>
+        </div><button type="button" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'צמצום':'פתיחה'}</button></header>
         <p>נתוני דוגמה בלבד · התצורה הנוכחית, כולל שינויים שטרם נשמרו</p>
         {expanded&&<div className="tamar-live-preview-body" tabIndex={0} aria-label="גלילת התצוגה המקדימה">
             {surface==='table'?<div className="tamar-live-table" inert=""><InquiryListRow ticket={ticket} viewType="open" tableFields={tableFields} tableColumnSettings={tableColumnSettings} general={general} fieldDefinitions={fields} preview /></div>:<>

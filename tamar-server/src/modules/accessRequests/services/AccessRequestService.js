@@ -5,6 +5,8 @@ const { withUserLifecycleTransaction } = require('../../users/services/UserLifec
 const { identityKey } = require('../../../shared/contracts/identity.js');
 const { withDatabaseContext } = require('../../../infrastructure/database/modelFactory.js');
 const { isPersonalNumberSnapshot, isPersonalNumberIdentity } = require('../../../shared/auth/PersonalNumberIdentityService.js');
+const { PROVIDER: WINDOWS_PROVIDER } = require('../../../shared/auth/WindowsIdentityService.js');
+const { provider: VERIFIED_NUMBER_PROVIDER } = require('../../../shared/auth/PersonalNumberSessionService.js');
 
 const requesterKeyFor = ({ requesterIdentitySnapshot }) => identityKey(requesterIdentitySnapshot);
 const sameId = (left, right) => String(left ?? '') === String(right ?? '');
@@ -81,7 +83,8 @@ class AccessRequestService {
         const request = await this.accessRequestRepository.create({
             requesterUserId: payload.requesterUserId || null,
             requesterIdentitySnapshot: { ...payload.requesterIdentitySnapshot,
-                ...(payload.requesterUserId ? { personalNumber: undefined } : {}) },
+                ...(payload.requesterUserId && payload.requesterIdentitySnapshot.provider !== WINDOWS_PROVIDER
+                    ? { personalNumber: undefined } : {}) },
             requesterKey: requesterKeyFor(payload),
             requestType: payload.requestType || ACCESS_REQUEST_TYPES.INITIAL_ACCESS,
             requestedRole: payload.requestedRole,
@@ -119,13 +122,20 @@ class AccessRequestService {
                 if (!request.requesterUserId && !request.requesterIdentitySnapshot.personalNumber) {
                     throw new AppError({ statusCode: 409, code: 'REQUEST_IDENTITY_INVALID', message: 'The request has no personal number' });
                 }
-                let requester = request.requesterUserId
+                const windows = request.requesterIdentitySnapshot.provider === WINDOWS_PROVIDER;
+                const requester = request.requesterUserId
                     ? await this.userRepository.findById(request.requesterUserId, { session, includeIdentityProtection: true })
-                    : isPersonalNumberSnapshot(request.requesterIdentitySnapshot)
+                    : windows ? await this.userRepository.findByPersonalNumber(request.requesterIdentitySnapshot.personalNumber, { session })
+                        : isPersonalNumberSnapshot(request.requesterIdentitySnapshot)
                         ? await this.userRepository.findOrCreateFromPersonalNumberSnapshot(request.requesterIdentitySnapshot, { session })
                         : await this.userRepository.findOrCreateFromIdentitySnapshot(request.requesterIdentitySnapshot, { session });
+                if (!requester && windows) throw new AppError({ statusCode: 409, code: 'USER_NOT_PROVISIONED', message: 'An administrator must provision this account before approval' });
                 if (!requester || !requester.isActive) throw new AppError({ statusCode: 409, code: 'USER_DISABLED', message: 'Requester is disabled' });
-                if (!bindingMatches(requester, request.requesterIdentitySnapshot)) throw new AppError({ statusCode: 403, code: 'IDENTITY_BINDING_CONFLICT', message: 'Requester identity conflicts with the saved request identity' });
+                const snapshot = request.requesterIdentitySnapshot;
+                const matches = snapshot.provider === VERIFIED_NUMBER_PROVIDER
+                    ? sameId(request.requesterUserId, snapshot.subject) && sameId(requester._id, snapshot.subject)
+                    : windows ? requester.personalNumber === snapshot.personalNumber : bindingMatches(requester, snapshot);
+                if (!matches) throw new AppError({ statusCode: 403, code: 'IDENTITY_BINDING_CONFLICT', message: 'Requester identity conflicts with the saved request identity' });
                 const changed = approvedRole !== request.requestedRole || canonicalScope.scopeType !== request.requestedScopeType || !sameId(canonicalScope.scopeId, request.requestedScopeId);
                 const membership = await this.membershipRepository.create({
                     userId: requester._id,

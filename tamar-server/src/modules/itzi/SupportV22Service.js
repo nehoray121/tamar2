@@ -4,6 +4,7 @@ const Environment = require('../organization/models/Environment.js');
 const Room = require('../organization/models/Room.js');
 const Ticket = require('../tickets/models/Ticket.js');
 const v = require('./validation.js');
+const { windowsOwnerKeys } = require('./windowsDirectory.js');
 const strict = require('../../shared/validation/strictValidation.js');
 const same = (a, b) => String(a) === String(b);
 const notFound = () => v.fail(404, 'ITZI_INQUIRY_NOT_FOUND', 'The inquiry was not found');
@@ -17,8 +18,12 @@ class SupportV22Service {
     async current(context, scope, session) {
         if (!this.service.config.supportV22Enabled) v.fail(503, 'ITZI_ENDPOINT_NOT_ENABLED', 'Support v2.2 is disabled');
         if (context?.authenticationType !== 'WINDOWS_NEGOTIATE' || !/^[a-f0-9]{64}$/.test(context.connectionIdentityKey || '')) v.fail(401, 'ITZI_WINDOWS_REQUIRED', 'A verified IIS Windows connection is required');
+        const scopes = scope === 'inquiries:close' ? ['inquiries:read', scope] : [scope];
+        if (context.personWindowsIdentity && !scopes.every(required => context.client.scopes.includes(required))) {
+            v.fail(403, 'ITZI_SCOPE_FORBIDDEN', 'The connection does not authorize this operation');
+        }
         const client = await Client.findOne({ _id: context.client._id, active: true, version: context.client.version,
-            scopes: { $all: scope === 'inquiries:close' ? ['inquiries:read', scope] : [scope] } }).session(session || null).lean();
+            revokedIdentityKeys: { $nin: windowsOwnerKeys(context) }, scopes: { $all: scopes } }).session(session || null).lean();
         if (!client) v.fail(403, 'ITZI_SCOPE_FORBIDDEN', 'The connection does not authorize this operation');
         return { ...context, client };
     }
@@ -42,12 +47,15 @@ class SupportV22Service {
         context = await this.current(context, 'catalog:read');
         return this.service.externalContext(context, async () => {
             const environments = await this.environments(context, input.ou);
+            const ouByEnvironment = new Map(environments.map(env => [String(env._id), env.ou]));
             const rooms = await Room.find({ environmentId: { $in: environments.map(env => env._id) }, isActive: true, archivedAt: null }).sort({ name: 1, _id: 1 }).lean();
             const visible = [];
             for (const room of rooms) {
                 try { await this.service.organization.integrityService.resolveRoom(room._id, { requireOperational: true }); }
                 catch (error) { if (unavailable(error)) continue; throw error; }
-                visible.push({ id: String(room._id), name: room.name, environmentId: String(room.environmentId), subEnvironmentId: String(room.subEnvironmentId) });
+                const roomId = String(room._id), environmentId = String(room.environmentId);
+                visible.push({ id: roomId, name: room.name, environmentId, subEnvironmentId: String(room.subEnvironmentId),
+                    roomId, ou: ouByEnvironment.get(environmentId) });
             }
             return { contractVersion: '2.2', environments: environments.map(env => ({ id: String(env._id), name: env.name, ou: env.ou })),
                 rooms: visible.slice((query.page - 1) * query.limit, query.page * query.limit), pagination: v.pagination(query.page, query.limit, visible.length) };
@@ -61,7 +69,7 @@ class SupportV22Service {
             () => Ticket.findById(ticketId).session(session || null).lean(),
             () => Intake.findOne({ _id: link.intakeRequestId, integrationClientId: context.client._id, status: 'APPROVED', linkedInquiryId: ticketId }).session(session || null).lean()
         ], { session });
-        if (!ticket || !intake || !same(intake.environmentId, link.environmentId) || !same(ticket.storageEnvironmentId, link.environmentId) || !inScope(context, ticket.environmentId)) return null;
+        if (!ticket || !intake?.windowsOwnerKey || !same(intake.environmentId, link.environmentId) || !same(ticket.storageEnvironmentId, link.environmentId) || !inScope(context, ticket.environmentId)) return null;
         for (const environmentId of [link.environmentId, ticket.environmentId]) {
             try { await this.service.assertClientCurrent(context, environmentId, session); }
             catch (error) { if (unavailable(error)) return null; throw error; }

@@ -9,17 +9,25 @@ const handledSettingsFieldIds = new Set([
     'openDate', 'closingDate'
 ]);
 
-export const isNewInquiryVisibleField = (field) => (
-    field?.active !== false &&
+const isCreationRoomField = field => (
+    Boolean(field?.id) && field.active !== false &&
     field?.visible !== false &&
-    field?.showInNewInquiry !== false &&
     !handledSettingsFieldIds.has(field.id) &&
     !['personalId', 'customerName', 'closureSummary', 'treatmentMode'].includes(field.id) &&
     !isCanonicalIncidentDescriptionField(field) &&
     !isRetiredSystemField(field)
 );
 
-const getCanonicalIncidentDescriptionField = (settingsFields) => settingsFields.find((field) => isCanonicalIncidentDescriptionField(field) || field.id === 'description');
+export const isNewInquiryVisibleField = field => isCreationRoomField(field) && field.showInNewInquiry !== false;
+
+export const canEditCreationVisibility = field => isCreationRoomField(field) && !field.locked && field.ownerIntegration !== 'ITZI';
+
+export const selectInquiryCreationFields = (fields, { includeHidden = false } = {}) => Array.from(new Map(
+    (fields ?? []).filter(includeHidden ? isCreationRoomField : isNewInquiryVisibleField).map(field => [field.id, field])
+).values());
+
+const getCanonicalIncidentDescriptionField = settingsFields => settingsFields.find(field => field?.id === 'description')
+    || settingsFields.find(isCanonicalIncidentDescriptionField);
 
 export const normalizeIncidentDescriptionSettings = (generalSettings, settingsFields) => {
     const canonicalField = getCanonicalIncidentDescriptionField(settingsFields);

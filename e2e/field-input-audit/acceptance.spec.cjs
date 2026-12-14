@@ -1,3 +1,4 @@
+const { prepareLocalBrowserSession, waitForLocalBrowserSession } = require('../support/local-browser-session.cjs');
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -45,7 +46,7 @@ test('explicit discard cancels an unsent settings snapshot and waits for an alre
     await expect(page.getByText('השמירה נכשלה', { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 420, height: 740 }); await navigate(page, 'dashboard'); await expect(dialog).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
-    const activeToast = page.getByText('שירות הלוחות אינו זמין כרגע. נסו שוב.').first();
+    const activeToast = page.getByText('אירעה תקלה פנימית בשרת. יש לנסות שוב לאחר בדיקת מצב הפעולה.').first();
     await expect(activeToast).toBeVisible();
     for (const button of await dialog.locator('footer button').all()) await expect(button).toBeInViewport();
     await page.screenshot({ path: path.join(output, 'autosave-guard-420-light.png') });
@@ -65,10 +66,13 @@ test('autosave guard protects failed drafts across tabs, navigation, room change
     await expect(dialog).toBeVisible(); await dialog.getByRole('button', { name: 'המשך עריכה', exact: true }).click();
     expect(await page.evaluate(async () => (await import('/src/store/session.store.js')).useSessionStore.getState().selectedRoom.name)).toBe('Room A');
     await expect(title(page)).toHaveValue('טיוטה שמורה בזיכרון');
-    const reloadDialog = page.waitForEvent('dialog');
-    await page.evaluate(() => { setTimeout(() => location.reload(), 0); });
-    const unload = await reloadDialog; expect(unload.type()).toBe('beforeunload'); await unload.dismiss();
+    const writesBeforeReload = state.writes.length;
+    await page.reload(); await waitForLocalBrowserSession(page);
+    const recovery = page.getByRole('dialog', { name: 'נמצאה טיוטה שלא נשמרה' });
+    await expect(recovery).toBeVisible();
+    await recovery.getByRole('button', { name: 'שחזור טיוטה', exact: true }).click();
     await expect(title(page)).toHaveValue('טיוטה שמורה בזיכרון');
+    expect(state.writes).toHaveLength(writesBeforeReload);
     await navigate(page, 'dashboard'); await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'שמירה והמשך', exact: true }).click();
     await expect(dialog.getByRole('alert')).toBeVisible(); await expect(title(page)).toHaveValue('טיוטה שמורה בזיכרון');
@@ -99,7 +103,7 @@ test('pending autosave is drained before navigation; conflict keeps original ver
 
 test('closure boundary validation rejects early, retains exact drafts and preserves request failures', async ({ page }) => {
     const requests = [];
-    await page.addInitScript(() => { window.__TAMAR_AUTH__ = { getAccessToken: async () => 'isolated-browser-fixture' }; });
+    await prepareLocalBrowserSession(page);
     await page.route(url => url.pathname.startsWith('/api/'), route => {
         if (new URL(route.request().url()).pathname.endsWith('/close')) requests.push(route.request().postDataJSON());
         return route.fulfill({ status: 500, json: { success: false, error: { code: 'FIXTURE_FAILURE' } } });

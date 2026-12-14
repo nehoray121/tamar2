@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const { createHash } = require('node:crypto');
 const { Client, Directory, Routing, Intake, Link, Category } = require('./models.js');
 const v = require('./validation.js');
+const { windowsOwnerKeys } = require('./windowsDirectory.js');
 const { SELF_READ_SCOPE, SELF_CLOSE_SCOPE, validateClientScopes } = require('./scopes.js');
 const { assertEnabled } = require('./config.js');
 const ExternalUserIdentityVerifier = require('./ExternalUserIdentityVerifier.js');
@@ -26,9 +27,19 @@ const safeIdentity = identity => identity ? { displayName: identity.displayName 
 const intakeSearchPaths = ['externalRequestId', 'rawPayload.subject', 'rawPayload.description', 'rawPayload.requester.claimedPersonalNumber', 'rawPayload.requester.displayName', 'rawPayload.requester.phone', 'rawPayload.device.hostname', 'reviewDraft.subject', 'reviewDraft.description', 'reviewDraft.fieldValues.customerId', 'reviewDraft.fieldValues.customerName', 'reviewDraft.fieldValues.phone'];
 const diagSummary = diagnostics => `${diagnostics.length} בדיקות; פירוט מלא בנתוני המקור\n${diagnostics.map(item => `${item.code}: ${item.result}`).join('\n')}`;
 function sourceValues(payload, bindings = {}) {
-    const values = { customerId: payload.requester?.claimedPersonalNumber?.trim() || '', customerName: payload.requester?.displayName || '', phone: payload.requester?.phone || '' };
+    const values = { customerId: payload.requester?.claimedPersonalNumber?.trim() || '', customerName: payload.requester?.displayName || '', phone: v.ticketPhone(payload.requester?.phone) || '' };
     const sources = { 'itzi.device.hostname': payload.device?.hostname || '', 'itzi.device.os': payload.device?.os || '', 'itzi.device.appVersion': payload.device?.appVersion || '', 'itzi.diagnostics.summary': diagSummary(payload.diagnostics || []) };
     for (const [key, fieldId] of Object.entries(bindings)) if (Object.hasOwn(sources, key)) values[fieldId] = sources[key];
+    return values;
+}
+function intakeSourceValues(context, payload, bindings) {
+    const values = sourceValues(payload, bindings);
+    const verified = context.windowsPersonalNumber;
+    const claimed = payload.requester?.claimedPersonalNumber?.trim();
+    if (verified && payload.submission?.mode !== 'ON_BEHALF'
+        && (claimed ? claimed.toUpperCase() === verified.toUpperCase() : payload.submission?.mode === 'SELF')) {
+        values.customerId = verified;
+    }
     return values;
 }
 function remapDraft(row, bindings) {
@@ -265,8 +276,12 @@ class ItziService {
     }
     async authenticateWindowsConnection(clientId, scope) {
         assertEnabled(this.config);
-        const extension = ['catalog:read', 'inquiries:read', 'inquiries:close'].includes(scope);
-        if ((!['intake:read', 'intake:write'].includes(scope) && !extension) || (extension && !this.config.supportV22Enabled)) v.fail(403, 'ITZI_SCOPE_FORBIDDEN', 'This operation is not enabled');
+        const enabled = ['intake:read', 'intake:write'];
+        if (this.config.supportV22Enabled) enabled.push('catalog:read', 'inquiries:read', 'inquiries:close');
+        if (this.config.windowsOperations) enabled.push('catalog:read', 'professional:inquiries', 'professional:inquiries:close');
+        if (this.config.windowsRequester) enabled.push(SELF_READ_SCOPE, SELF_CLOSE_SCOPE);
+        if (this.config.windowsReports) enabled.push('intake:reports');
+        if (!enabled.includes(scope)) v.fail(403, 'ITZI_SCOPE_FORBIDDEN', 'This operation is not enabled');
         const client = await Client.findOne({ _id: v.objectId(clientId), active: true }).lean();
         if (!client) v.fail(403, 'ITZI_CONNECTION_FORBIDDEN', 'The integration connection is not active');
         if (!client.scopes.includes(scope)) v.fail(403, 'ITZI_SCOPE_FORBIDDEN', 'The integration connection does not authorize this operation');
@@ -285,7 +300,9 @@ class ItziService {
         const client = await Client.findOne({ _id: context.client._id, active: true, version: context.client.version, environmentIds: environmentId }).session(session || null).lean();
         if (!client) v.fail(403, 'ITZI_CLIENT_ACCESS_CHANGED', 'The integration access changed');
         if (context.authenticationType !== 'WINDOWS_NEGOTIATE') v.fail(401, 'ITZI_WINDOWS_REQUIRED', 'A verified IIS connection is required');
-        if (context.identityBinding && client.revokedIdentityKeys.includes(context.identityBinding.key)) v.fail(403, 'ITZI_IDENTITY_REVOKED', 'The person no longer has access');
+        if ([...windowsOwnerKeys(context), context.identityBinding?.key].some(key => key && client.revokedIdentityKeys?.includes(key))) {
+            v.fail(403, 'ITZI_IDENTITY_REVOKED', 'The person no longer has access');
+        }
         await this.organization.integrityService.resolveEnvironment(environmentId, { requireOperational: true, session });
         return client;
     }
@@ -304,16 +321,15 @@ class ItziService {
                 } else if (context.identityBinding && !context.client.scopes.includes('inquiries:self')) v.fail(403, 'ITZI_SCOPE_FORBIDDEN', 'Self identity binding requires inquiries:self');
                 const existing = await Directory.findOne({ integrationClientId: context.client._id, externalRequestId: payload.externalRequestId }).session(session).lean();
                 if (existing) {
-                    await this.assertClientCurrent(context, existing.environmentId, session);
-                    // An accepted immutable body is compared before applying new-input
-                    // validation. Authentication and current scope are still mandatory.
-                    if (existing.payloadFingerprint !== v.fingerprint(payload)) v.fail(409, 'IDEMPOTENCY_CONFLICT', 'The request identifier is already bound to different content');
                     const row = await Intake.findOne({ _id: existing.intakeRequestId, environmentId: existing.environmentId }).session(session).lean();
-                    if (!row) v.fail(503, 'ITZI_INTAKE_UNAVAILABLE', 'The receipt is temporarily unavailable');
+                    if (!windowsOwnerKeys(context).includes(row?.windowsOwnerKey)) v.fail(404, 'ITZI_INTAKE_NOT_FOUND', 'The request was not found');
+                    await this.assertClientCurrent(context, existing.environmentId, session);
+                    // Compare the stored body only after verifying receipt ownership.
+                    if (existing.payloadFingerprint !== v.fingerprint(payload)) v.fail(409, 'IDEMPOTENCY_CONFLICT', 'The request identifier is already bound to different content');
                     if (context.identityBinding && (onBehalf ? row.submittedBy : row.identityBinding)?.key !== context.identityBinding.key) v.fail(404, 'ITZI_INTAKE_NOT_FOUND', 'The request was not found');
                     return { replayed: true, row };
                 }
-                v.validatePayload(payload, idempotencyKey);
+                v.validatePayload(payload, idempotencyKey, { client4123: context.personWindowsIdentity === true });
                 // The immutable directory branch above resolves retries before OU lookup:
                 // changing an OU never re-routes an accepted FrozenBody, including legacy
                 // bodies without OU. New requests only resolve this exact string value.
@@ -328,8 +344,8 @@ class ItziService {
                     integrationClientId: context.client._id, externalRequestId: payload.externalRequestId, rawPayload: structuredClone(payload), payloadFingerprint: v.fingerprint(payload), receivedAt: new Date(), ...(payload.reportedAt ? { reportedAt: new Date(payload.reportedAt) } : {}),
                     systemId: environment.systemId, environmentId: environment._id, roomId: resolved ? route.roomId : null, subEnvironmentId: resolved ? route.subEnvironmentId : null,
                     routingVersion: route.version, routeStatus: resolved ? 'RESOLVED' : 'NEEDS_CONFIGURATION', managedBindings: resolved ? route.bindings : {}, identityBinding: onBehalf ? undefined : context.identityBinding,
-                    submittedBy: submittedIdentity || undefined,
-                    reviewDraft: { subject: payload.subject, description: payload.description, fieldValues: sourceValues(payload, resolved ? route.bindings : {}) },
+                    submittedBy: submittedIdentity || undefined, windowsOwnerKey: context.windowsOwnerKey,
+                    reviewDraft: { subject: payload.subject, description: payload.description, fieldValues: intakeSourceValues(context, payload, resolved ? route.bindings : {}) },
                     audit: [{ action: 'RECEIVED', at: new Date() }]
                 }], { session });
                 await Directory.create([{ integrationClientId: context.client._id, externalRequestId: payload.externalRequestId, systemId: environment.systemId, environmentId: environment._id, intakeRequestId: row._id, payloadFingerprint: row.payloadFingerprint }], { session });
@@ -343,9 +359,9 @@ class ItziService {
         return this.externalContext(context, async () => {
             const locator = await Directory.findOne({ integrationClientId: context.client._id, ...(externalRequestId ? { externalRequestId } : { intakeRequestId: v.objectId(intakeId) }) }).lean();
             if (!locator) v.fail(404, 'ITZI_INTAKE_NOT_FOUND', 'The request was not found');
-            await this.assertClientCurrent(context, locator.environmentId);
             const row = await Intake.findOne({ _id: locator.intakeRequestId, environmentId: locator.environmentId }).lean();
-            if (!row) v.fail(404, 'ITZI_INTAKE_NOT_FOUND', 'The request was not found');
+            if (!windowsOwnerKeys(context).includes(row?.windowsOwnerKey)) v.fail(404, 'ITZI_INTAKE_NOT_FOUND', 'The request was not found');
+            await this.assertClientCurrent(context, locator.environmentId);
             if (context.identityBinding && (row.submittedBy || row.identityBinding)?.key !== context.identityBinding.key) v.fail(404, 'ITZI_INTAKE_NOT_FOUND', 'The request was not found');
             return receipt(row);
         });
@@ -498,7 +514,7 @@ class ItziService {
                 const ticket = ticketResult.ticket;
                 // Hook is injected by tests only and cannot be triggered by HTTP input.
                 await this.afterTicketCreated?.({ ticket, row, session });
-                await Link.create([{ source: 'ITZI', changedBy: actorId, systemId: row.systemId, environmentId: row.environmentId, integrationClientId: row.integrationClientId, intakeRequestId: row._id, ticketId: ticket._id, identityBinding: row.identityBinding, requesterBinding: row.requesterBinding, isPublic: row.requesterBindingActive !== false, publicSubject: row.rawPayload.subject, publicDescription: row.rawPayload.description }], { session });
+                await Link.create([{ source: 'ITZI', changedBy: actorId, systemId: row.systemId, environmentId: row.environmentId, integrationClientId: row.integrationClientId, intakeRequestId: row._id, ticketId: ticket._id, windowsOwnerKey: row.rawPayload.submission?.mode === 'ON_BEHALF' ? undefined : row.windowsOwnerKey, identityBinding: row.identityBinding, requesterBinding: row.requesterBinding, isPublic: row.requesterBindingActive !== false, publicSubject: row.rawPayload.subject, publicDescription: row.rawPayload.description }], { session });
                 row.status = 'APPROVED'; row.linkedInquiryId = ticket._id; row.linkedInquiryNumber = ticket.ticketNumber;
             } else if (action === 'reject') { row.status = 'REJECTED'; row.rejectionReason = input.reason.trim(); }
             if (action !== 'draft') { row.reviewedBy = actorId; row.reviewedAt = new Date(); }
@@ -697,21 +713,21 @@ class ItziService {
         });
     }
     async personal(context, rawQuery, { intake = false, inquiryId } = {}) {
-        if (!context.identityBinding || !context.client.scopes.includes('inquiries:self')) v.fail(403, 'ITZI_PERSON_REQUIRED', 'A verified person identity and self scope are required');
+        if (!(context.identityBinding || (context.windowsOwnerKey && !intake)) || !context.client.scopes.includes('inquiries:self')) v.fail(403, 'ITZI_PERSON_REQUIRED', 'A verified person identity and self scope are required');
         return this.externalContext(context, async () => {
             const query = v.query(rawQuery, true);
             if (query.status && !(intake ? ['PENDING', 'APPROVED', 'REJECTED'] : ['OPEN', 'CLOSED']).includes(query.status)) v.fail(400, 'INVALID_ITZI_STATUS', 'Invalid status for this resource');
             const environments = await Environment.find({ _id: { $in: context.client.environmentIds }, isActive: true, archivedAt: null, provisioningState: 'READY' }).select('_id systemId').lean();
             const available = [];
             for (const env of environments) { try { await this.assertClientCurrent(context, env._id); available.push(env._id); } catch (error) { if (error.code !== 'ORGANIZATION_SCOPE_INACTIVE') throw error; } }
-            const filter = { integrationClientId: context.client._id, environmentId: { $in: available }, ...ownerFilter(context.identityBinding.key), ...(intake ? { requesterBindingActive: { $ne: false } } : { isPublic: true }), ...(inquiryId ? { ticketId: v.objectId(inquiryId) } : {}) };
+            const filter = { integrationClientId: context.client._id, environmentId: { $in: available }, ...(context.windowsOwnerKey ? { windowsOwnerKey: { $in: windowsOwnerKeys(context) } } : ownerFilter(context.identityBinding.key)), ...(intake ? { requesterBindingActive: { $ne: false } } : { isPublic: true }), ...(inquiryId ? { ticketId: v.objectId(inquiryId) } : {}) };
             const rows = intake ? Intake.find(filter).sort({ receivedAt: -1, _id: -1 }).lean().cursor() : Link.find(filter).sort({ createdAt: -1, _id: -1 }).lean().cursor();
             const pageItems = []; let total = 0;
             const lower = query.search?.trim().toLocaleLowerCase();
             // Merge routed cursors in one stable global order; filter access and
             // current ticket state before counting/pagination, across all stores.
             for await (const row of rows) {
-                if (!await this.assertBindingCurrent(effectiveBinding(row))) continue;
+                if (!context.windowsOwnerKey && !await this.assertBindingCurrent(effectiveBinding(row))) continue;
                 let dto;
                 if (intake) {
                     if (row.linkedInquiryId) {

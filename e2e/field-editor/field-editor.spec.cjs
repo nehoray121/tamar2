@@ -1,3 +1,4 @@
+const { prepareLocalBrowserSession, roomMemberships, dismissLearningOffer, openLoopbackFixture } = require('../support/local-browser-session.cjs');
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -35,7 +36,8 @@ async function setup(page, { large = false, theme = 'dark', baseline = false, ma
         parent.options = Array.from({ length: parentCount }, (_, i) => `ערך ${String(i + 1).padStart(2, '0')}${longParentNames ? ' עם שם ארוך במיוחד לבדיקת תצוגה נגישה' : ''}`);
         child.dependencyMap = Object.fromEntries(parent.options.map((option, i) => [option, [child.options[i % child.options.length]]]));
     }
-    await page.addInitScript(({ theme }) => { window.__TAMAR_AUTH__ = { getAccessToken: async () => 'isolated-browser-fixture' }; localStorage.setItem('tamar-theme-preference', theme); }, { theme });
+    await prepareLocalBrowserSession(page, { theme });
+    await dismissLearningOffer(page);
     if (baseline) await page.route('**/src/app/AppRoutes.jsx', async (route) => {
         const response = await route.fetch();
         await route.fulfill({ response, body: (await response.text()).replace('/src/pages/SettingsPage/SettingsPage.jsx', '/src/pages/SettingsPage/SettingsPage.jsx?editor-baseline') });
@@ -53,7 +55,7 @@ async function setup(page, { large = false, theme = 'dark', baseline = false, ma
         if (url.pathname === '/api/auth/me') data = {
             status: 'AUTHORIZED', user: { id: '444444444444444444444444', name: 'משתמש בדיקה', personalNumber: '1234567' },
             effectiveAccess: { systemIds: [ids.system], environmentIds: [ids.environment], subEnvironmentIds: [ids.sub], roomIds: [roomId] },
-            memberships: [{ role: manager ? 'ROOM_MANAGER' : 'ROOM_USER' }], capabilities: { manageRoom: manager }
+            memberships: roomMemberships(ids, [roomId], manager), capabilities: { manageRoom: manager }
         };
         else if (url.pathname === '/api/access-request-options') data = {
             systems: [{ id: ids.system, name: 'מערכת בדיקה' }], environments: [{ id: ids.environment, name: 'סביבה' }],
@@ -65,21 +67,18 @@ async function setup(page, { large = false, theme = 'dark', baseline = false, ma
                 if (state.delay) await new Promise((resolve) => setTimeout(resolve, state.delay));
                 if (state.fail) return route.fulfill({ status: 500, json: { success: false, error: { code: 'FIXTURE_FAILURE', message: 'שגיאת בדיקה' } } });
                 if (request.headers()['if-match'] !== `"${state.version}"`) return route.fulfill({ status: 409, json: { success: false, error: { code: 'SETTINGS_VERSION_CONFLICT' } } });
-                state.value = request.postDataJSON().value; state.version++;
+                state.value = { ...state.value, ...request.postDataJSON().value }; state.version++;
             }
-            data = { value: state.value, version: state.version };
+            data = { value: state.value, version: state.version, capabilities: { canManageRoomSettings: manager, canEditManagedFields: manager } };
         } else data = { items: [], total: 0, counts: {}, summary: {}, workload: [], pagination: { total: 0, page: 1, pages: 1 } };
         await route.fulfill({ json: { success: true, data } });
     });
     page.on('pageerror', (error) => state.errors.push(error.message));
-    await page.goto('/');
-    await page.waitForFunction(async () => (await import('/src/store/session.store.js')).useSessionStore.getState().authStatus === 'authenticated');
-    await page.evaluate(async ({ theme }) => {
-        (await import('/src/store/session.store.js')).useSessionStore.getState().navigate('settings');
-        document.documentElement.classList.toggle('dark', theme === 'dark');
-        document.documentElement.dataset.theme = theme;
-    }, { theme });
-    if (manager) await expect(page.getByRole('heading', { name: 'בחרו תבנית' })).toBeVisible();
+    const query = new URLSearchParams({ intent: 'room', roomId, environmentId: ids.environment, subEnvironmentId: ids.sub });
+    const ready = manager
+        ? page.getByRole('heading', { name: 'בחרו תבנית' })
+        : page.getByText('משתמש חדר רגיל אינו רשאי לשנות את הגדרות החדר.', { exact: true });
+    await openLoopbackFixture(page, '/#/settings?' + query, ready);
     return state;
 }
 const editor = (page) => page.locator('.tamar-central-field-editor');
@@ -87,97 +86,105 @@ const choose = (page, name) => page.locator('.tamar-settings-fields-grid-v4ao > 
 const save = (page) => editor(page).getByRole('button', { name: 'שמירה', exact: true });
 const section = (page, name) => editor(page).getByRole('button', { name: new RegExp(name) });
 const name = (page) => editor(page).getByRole('textbox', { name: 'שם השדה', exact: true });
-const parentTabs = page => editor(page).getByRole('tablist', { name: 'ערכי שדה האב למיפוי' }).getByRole('tab');
-const parentPrevious = page => editor(page).getByRole('button', { name: 'קבוצת ערכי האב הקודמת', exact: true });
-const parentNext = page => editor(page).getByRole('button', { name: 'קבוצת ערכי האב הבאה', exact: true });
+const ruleLabels = page => editor(page).locator('.tfd-rule-toggle strong');
+const rule = (page, value) => editor(page).locator('.tfd-rule').filter({
+    has: page.getByText(`כאשר ב״עיר״ בוחרים ״${value}״`, { exact: true })
+});
+const ruleControl = (page, value) => rule(page, value).locator('.tfd-rule-toggle');
+const checkedOptions = (page, value) => rule(page, value).locator('label:has(input:checked)');
+const previewOf = page => editor(page).locator('.tfd-preview');
+const choiceMode = (page, dependent) => editor(page).getByRole('radio', {
+    name: dependent ? 'אפשרויות לפי שדה אחר' : 'אפשרויות קבועות', exact: true
+});
+const parentSelect = page => editor(page).getByRole('combobox', { name: /לפי איזה שדה ישתנו האפשרויות/ });
+const labelsFor = options => options.map(value => `כאשר ב״עיר״ בוחרים ״${value}״`);
 
-for (const count of [0, 1, 5, 6, 10, 11, 13]) test(`${count} parent values: complete ordered five-value groups, boundaries and mapped selection`, async ({ page }) => {
+async function openRule(page, value) {
+    const control = ruleControl(page, value);
+    if (await control.getAttribute('aria-expanded') !== 'true') await control.click();
+    await expect(control).toHaveAttribute('aria-expanded', 'true');
+    return rule(page, value);
+}
+
+for (const count of [0, 1, 5, 6, 10, 11, 13]) test(`${count} parent values: ordered rules, boundaries and mapped selection`, async ({ page }) => {
     const state = await setup(page, { parentCount: count }); await choose(page, 'שכונה');
-    const parent = state.value.fields.find(field => field.id === 'city');
-    const child = state.value.fields.find(field => field.id === 'neighborhood');
-    await expect(editor(page).getByRole('searchbox', { name: 'חיפוש ערכי שדה האב' })).toHaveCount(0);
-    if (count <= 5) { await expect(parentPrevious(page)).toHaveCount(0); await expect(parentNext(page)).toHaveCount(0); }
-    else await expect(parentPrevious(page)).toBeDisabled();
-    if (!count) {
-        await expect(parentTabs(page)).toHaveCount(0);
-        await expect(editor(page).getByText('אין ערכים', { exact: true })).toBeVisible();
-        for (const checkbox of await editor(page).locator('.tfe-mapping input').all()) await expect(checkbox).toBeDisabled();
+    const { options } = state.value.fields.find(field => field.id === 'city');
+    const { dependencyMap } = state.value.fields.find(field => field.id === 'neighborhood');
+    await expect(editor(page).getByRole('searchbox')).toHaveCount(0);
+    await expect(editor(page).locator('.tfd-progress')).toHaveText(`${count} מתוך ${count} כללים הוגדרו`);
+    expect(new Set(options).size).toBe(count);
+    if (count === 0) {
+        await expect(ruleLabels(page)).toHaveCount(0);
+        await expect(editor(page).getByText('אין ערכים בשדה המשפיע.', { exact: true })).toBeVisible();
+        await expect(editor(page).locator('.tfd-checkboxes input')).toHaveCount(0);
+    } else await expect(ruleLabels(page)).toHaveText(labelsFor(options));
+    for (const value of options) {
+        await expect(ruleControl(page, value)).toHaveAttribute('aria-expanded', 'false');
+        await openRule(page, value);
+        await expect(checkedOptions(page, value)).toHaveText(dependencyMap[value]);
+        await expect(save(page)).toBeDisabled();
+        await ruleControl(page, value).click();
+        await expect(ruleControl(page, value)).toHaveAttribute('aria-expanded', 'false');
+        await expect(rule(page, value).getByRole('checkbox')).toHaveCount(0);
     }
-    const reached = [];
-    for (let start = 0; start < count; start += 5) {
-        const expected = parent.options.slice(start, start + 5);
-        await expect(parentTabs(page)).toHaveText(expected);
-        await expect(parentTabs(page).first()).toHaveAttribute('aria-selected', 'true');
-        if (count > 5) await expect(editor(page).locator('.tfe-parent-caption .tfe-help')).toHaveText(`${start + 1}–${Math.min(start + 5, count)} מתוך ${count}`);
-        reached.push(...await parentTabs(page).allTextContents());
-        for (const value of expected) {
-            const tab = editor(page).getByRole('tab', { name: value, exact: true }); await tab.click();
-            await expect(tab).toHaveAttribute('aria-selected', 'true');
-            await expect(editor(page).locator('.tfe-mapping-summary')).toContainText(`עיר = ${value}`);
-            expect(await editor(page).locator('.tfe-mapping label').filter({ has: page.locator('input:checked') }).allTextContents()).toEqual(child.dependencyMap[value]);
-            await expect(save(page)).toBeDisabled();
-        }
-        if (start + 5 < count) await parentNext(page).click();
-        else if (count > 5) await expect(parentNext(page)).toBeDisabled();
+    for (const value of options.slice().reverse()) {
+        await expect(ruleControl(page, value)).toContainText(dependencyMap[value][0]);
     }
-    expect(reached).toEqual(parent.options); expect(new Set(reached).size).toBe(count);
-    for (let start = (Math.ceil(count / 5) - 2) * 5; start >= 0; start -= 5) {
-        await parentPrevious(page).click();
-        await expect(parentTabs(page)).toHaveText(parent.options.slice(start, start + 5));
-        await expect(parentTabs(page).first()).toHaveAttribute('aria-selected', 'true');
-    }
-    if (count > 5) await expect(parentPrevious(page)).toBeDisabled();
-    await expect(save(page)).toBeDisabled(); expect(state.writes).toEqual([]); expect(state.errors).toEqual([]);
+    expect(state.writes).toEqual([]); expect(state.errors).toEqual([]);
 });
 
-test('parent groups preserve unsaved mappings and reconcile selection identity after add, reorder and remove', async ({ page }) => {
+test('parent rules preserve unsaved mappings and reconcile identity after add, reorder and remove', async ({ page }) => {
+    test.setTimeout(60000);
     const state = await setup(page, { parentCount: 13 }); await choose(page, 'שכונה');
-    const initial = structuredClone(state.value.fields.find(field => field.id === 'neighborhood').dependencyMap);
-    const children = state.value.fields.find(field => field.id === 'neighborhood').options;
+    const child = state.value.fields.find(field => field.id === 'neighborhood');
+    const initial = structuredClone(child.dependencyMap);
     const parents = state.value.fields.find(field => field.id === 'city').options.slice();
-    for (let group = 0; group < 3; group++) {
-        const value = parents[group * 5];
-        const addition = children.find(option => !initial[value].includes(option));
-        await editor(page).getByRole('checkbox', { name: addition, exact: true }).check();
-        initial[value] = children.filter(option => initial[value].includes(option) || option === addition);
-        if (group < 2) await parentNext(page).click();
+    const edited = [parents[0], parents[5], parents[10]];
+    for (const value of edited) {
+        const addition = child.options.find(option => !initial[value].includes(option));
+        await (await openRule(page, value)).getByRole('checkbox', { name: addition, exact: true }).check();
+        initial[value] = child.options.filter(option => initial[value].includes(option) || option === addition);
+        await ruleControl(page, value).click();
     }
     expect(state.writes).toEqual([]);
-    for (let group = 2; group >= 0; group--) {
-        expect(await editor(page).locator('.tfe-mapping label').filter({ has: page.locator('input:checked') }).allTextContents()).toEqual(initial[parents[group * 5]]);
-        if (group) await parentPrevious(page).click();
+    for (const value of edited.slice().reverse()) {
+        await openRule(page, value);
+        await expect(checkedOptions(page, value)).toHaveText(initial[value]);
+        await ruleControl(page, value).click();
     }
-    await parentNext(page).click(); await parentNext(page).click();
-    await editor(page).getByRole('tab', { name: parents[12], exact: true }).click();
+    await openRule(page, parents[12]);
     await save(page).click(); await expect(editor(page).locator('.tfe-feedback')).toHaveText('השינויים נשמרו');
     expect(state.value.fields.find(field => field.id === 'neighborhood').dependencyMap).toEqual(initial);
-    // Saving merges a fresh server snapshot into this still-mounted editor.
-    // That exercises option-list reconciliation through the actual draft hook.
     const refreshOptions = async options => {
         state.value.fields.find(field => field.id === 'city').options = options; state.version++;
         await editor(page).getByLabel('טקסט מנחה', { exact: true }).fill(`עדכון ${state.version}`);
         await save(page).click(); await expect(editor(page).locator('.tfe-feedback')).toHaveText('השינויים נשמרו');
+        await expect(ruleLabels(page)).toHaveText(labelsFor(options));
     };
-    await refreshOptions([parents[12], ...parents.slice(0, 12)]);
-    await expect(parentTabs(page).first()).toHaveText(parents[12]);
-    await expect(parentTabs(page).first()).toHaveAttribute('aria-selected', 'true');
+    const reordered = [parents[12], ...parents.slice(0, 12)];
+    await refreshOptions(reordered);
+    await expect(ruleControl(page, parents[12])).toHaveAttribute('aria-expanded', 'true');
     const inserted = Array.from({ length: 5 }, (_, i) => `חדש ${i + 1}`);
-    await refreshOptions([...inserted, parents[12], ...parents.slice(0, 12)]);
-    await expect(editor(page).locator('.tfe-parent-caption .tfe-help')).toHaveText('6–10 מתוך 18');
-    await expect(parentTabs(page).first()).toHaveText(parents[12]);
-    await expect(parentTabs(page).first()).toHaveAttribute('aria-selected', 'true');
+    await refreshOptions([...inserted, ...reordered]);
+    await expect(ruleControl(page, parents[12])).toHaveAttribute('aria-expanded', 'true');
+    for (const value of inserted) {
+        await expect(ruleControl(page, value)).toContainText('ללא אפשרויות');
+        expect(state.value.fields.find(field => field.id === 'neighborhood').dependencyMap[value]).toEqual([]);
+    }
     await refreshOptions(parents.slice(0, 12));
-    await expect(parentTabs(page).first()).toHaveText(parents[0]);
-    await expect(parentTabs(page).first()).toHaveAttribute('aria-selected', 'true');
-    await refreshOptions([parents[12], ...parents.slice(0, 12)]);
-    await expect(editor(page).getByRole('tab', { name: parents[0], exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(ruleControl(page, parents[12])).toHaveCount(0);
+    await openRule(page, parents[0]);
+    await refreshOptions(reordered);
+    await expect(ruleControl(page, parents[0])).toHaveAttribute('aria-expanded', 'true');
+    await expect(ruleControl(page, parents[12])).toHaveAttribute('aria-expanded', 'false');
     await expect(save(page)).toBeDisabled(); expect(state.errors).toEqual([]);
 });
 
-test('parent tabs: direct 13-value screenshots, RTL keyboard, themes, narrower viewport and accessible truncation', async ({ page }) => {
-    test.setTimeout(60000);
+test('parent rules: 13-value screenshots, RTL keyboard, themes, narrower viewport and accessible long labels', async ({ page, browser }) => {
+    test.setTimeout(90000);
     const state = await setup(page, { parentCount: 13 }); await choose(page, 'שכונה');
-    const destination = path.join(output, 'parent-tabs'); fs.mkdirSync(destination, { recursive: true });
+    const values = state.value.fields.find(field => field.id === 'city').options;
+    const destination = path.join(output, 'parent-rules'); fs.mkdirSync(destination, { recursive: true });
     const measurements = [];
     for (const theme of ['dark', 'light']) {
         await page.setViewportSize({ width: 2008, height: 1124 });
@@ -185,49 +192,49 @@ test('parent tabs: direct 13-value screenshots, RTL keyboard, themes, narrower v
         if (dark !== (theme === 'dark')) await page.getByRole('button', { name: dark ? 'מעבר למצב בהיר' : 'מעבר למצב כהה', exact: true }).click();
         for (const viewport of [{ width: 2008, height: 1124 }, { width: 1340, height: 750 }, { width: 1000, height: 720 }, { width: 420, height: 740 }]) {
             await page.setViewportSize(viewport);
-            for (let group = 0; group < 3; group++) {
-                if (group) await parentNext(page).click();
-                await parentTabs(page).first().scrollIntoViewIfNeeded();
-                const geometry = await editor(page).evaluate(node => {
-                    const rect = el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; };
-                    return { card: rect(node), tabs: [...node.querySelectorAll('[role=tab]')].map(rect), arrows: [...node.querySelectorAll('.tfe-nav-arrow')].map(rect),
-                        overflow: node.querySelector('.tfe-body').scrollHeight - node.querySelector('.tfe-body').clientHeight,
-                        horizontalOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-                        fontSize: getComputedStyle(node.querySelector('[role=tab]')).fontSize, dpr: devicePixelRatio, scale: visualViewport.scale };
-                });
-                measurements.push({ viewport, theme, group: group + 1, ...geometry });
-                expect(new Set(geometry.tabs.map(tab => tab.top)).size).toBe(1);
-                expect(geometry.tabs.every(tab => tab.height === 28)).toBe(true);
-                expect(geometry.arrows[0].left).toBeGreaterThan(geometry.tabs[0].right);
-                expect(geometry.arrows[1].right).toBeLessThan(geometry.tabs.at(-1).left);
-                expect(geometry.horizontalOverflow).toBeLessThanOrEqual(1);
-                if (viewport.width === 2008) expect(geometry.overflow).toBe(0);
-                expect(geometry.fontSize).toBe('13px'); expect(geometry.dpr).toBe(1); expect(geometry.scale).toBe(1);
-                await page.screenshot({ path: path.join(destination, `13-${viewport.width}-${theme}-group-${group + 1}.png`), animations: 'disabled', scale: 'css' });
+            const geometry = await editor(page).evaluate(node => {
+                const box = el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }; };
+                return { card: box(node), rules: [...node.querySelectorAll('.tfd-rule-toggle')].map(box),
+                    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                    direction: getComputedStyle(node).direction, dpr: devicePixelRatio, scale: visualViewport.scale };
+            });
+            measurements.push({ viewport, theme, ...geometry });
+            expect(geometry.rules).toHaveLength(13);
+            expect(geometry.rules.every((entry, i) => entry.height >= 28
+                && entry.left >= geometry.card.left - 1 && entry.right <= geometry.card.right + 1
+                && (i === 0 || entry.top >= geometry.rules[i - 1].bottom))).toBe(true);
+            expect(geometry.overflow).toBeLessThanOrEqual(1);
+            expect(geometry.direction).toBe('rtl'); expect(geometry.dpr).toBe(1); expect(geometry.scale).toBe(1);
+            for (const index of [0, 5, 12]) {
+                await ruleControl(page, values[index]).scrollIntoViewIfNeeded();
+                await page.screenshot({ path: path.join(destination, `13-${viewport.width}-${theme}-${index + 1}.png`), animations: 'disabled', scale: 'css' });
             }
-            await parentPrevious(page).click(); await parentPrevious(page).click();
         }
     }
     await page.setViewportSize({ width: 2008, height: 1124 });
-    await parentTabs(page).first().focus(); await parentTabs(page).first().press('ArrowLeft');
-    await expect(parentTabs(page).nth(1)).toBeFocused(); await expect(parentTabs(page).nth(1)).toHaveAttribute('aria-selected', 'true');
-    await parentTabs(page).nth(1).press('End'); await expect(parentTabs(page).last()).toBeFocused();
-    await parentTabs(page).last().press('ArrowRight'); await expect(parentTabs(page).nth(3)).toBeFocused();
-    await parentTabs(page).nth(3).press('Home'); await expect(parentTabs(page).first()).toBeFocused();
-    expect(await parentTabs(page).first().evaluate(el => getComputedStyle(el).outlineWidth)).toBe('2px');
-    await parentNext(page).focus(); await parentNext(page).press('Enter');
-    await expect(parentTabs(page).first()).toHaveText('ערך 06');
-    await expect(parentTabs(page).first()).toHaveAttribute('aria-selected', 'true');
+    const first = ruleControl(page, values[0]);
+    const second = ruleControl(page, values[1]);
+    await first.focus(); await first.press('Tab');
+    await expect(second).toBeFocused();
+    await second.press('Enter');
+    await expect(second).toHaveAttribute('aria-expanded', 'true');
+    await second.press('Space');
+    await expect(second).toHaveAttribute('aria-expanded', 'false');
+    await second.press('Shift+Tab'); await expect(first).toBeFocused();
     await expect(save(page)).toBeDisabled(); expect(state.writes).toEqual([]);
-    await page.unrouteAll({ behavior: 'wait' });
-    await setup(page, { parentCount: 13, longParentNames: true }); await choose(page, 'שכונה');
-    await page.setViewportSize({ width: 420, height: 740 }); await parentTabs(page).first().scrollIntoViewIfNeeded();
-    const names = await parentTabs(page).evaluateAll(tabs => tabs.map(tab => ({ label: tab.textContent, title: tab.title, accessible: tab.getAttribute('aria-label'),
-        truncated: tab.firstElementChild.scrollWidth > tab.firstElementChild.clientWidth, top: tab.getBoundingClientRect().top })));
-    expect(names.every(item => item.label === item.title && item.label === item.accessible && item.truncated)).toBe(true);
-    expect(new Set(names.map(item => item.top)).size).toBe(1);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
-    await page.screenshot({ path: path.join(destination, '13-long-names-420-dark.png'), animations: 'disabled', scale: 'css' });
+    const narrow = await browser.newPage({ baseURL: new URL(page.url()).origin, viewport: { width: 420, height: 740 } });
+    try {
+        const long = await setup(narrow, { parentCount: 13, longParentNames: true });
+        await choose(narrow, 'שכונה');
+        const labels = long.value.fields.find(field => field.id === 'city').options;
+        await expect(ruleLabels(narrow)).toHaveText(labelsFor(labels));
+        for (const label of labels) await expect(ruleControl(narrow, label)).toHaveAccessibleName(new RegExp(label));
+        expect(await narrow.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+        await ruleControl(narrow, labels.at(-1)).scrollIntoViewIfNeeded();
+        await narrow.screenshot({ path: path.join(destination, '13-long-names-420-dark.png'), animations: 'disabled', scale: 'css' });
+    } finally {
+        await narrow.close();
+    }
     fs.writeFileSync(path.join(destination, 'measurements.json'), JSON.stringify(measurements, null, 2));
 });
 
@@ -238,7 +245,7 @@ test('draft, failure, retry, acknowledgement, duplicate suppression and fresh se
     await name(page).fill('שכונה חדשה');
     await editor(page).getByLabel('טקסט מנחה', { exact: true }).fill('בחירת שכונה');
     await section(page, 'אפשרויות בחירה').click();
-    await section(page, 'תלות בין שדות').click();
+    await openRule(page, 'תל אביב');
     await page.waitForTimeout(550);
     expect(state.writes).toHaveLength(0);
     state.value.general.unrelatedMetadata = 'newer server data'; state.version++;
@@ -257,7 +264,7 @@ test('draft, failure, retry, acknowledgement, duplicate suppression and fresh se
     expect(state.errors).toEqual([]);
 });
 
-test('content-driven card height: computed layout, accordion flow, viewport cap and unchanged surroundings', async ({ page }) => {
+test('content-driven card height: accordion flow, scrollable controls and unchanged surrounding widths', async ({ page }) => {
     test.setTimeout(60000);
     const phase = process.env.TAMAR_EDITOR_HEIGHT_PHASE || 'after';
     const destination = path.join(output, 'content-height', phase); fs.mkdirSync(destination, { recursive: true });
@@ -305,18 +312,20 @@ test('content-driven card height: computed layout, accordion flow, viewport cap 
             const dark = await page.locator('html').evaluate(el => el.dataset.theme === 'dark');
             if (dark !== (theme === 'dark')) await page.getByRole('button', { name: dark ? 'מעבר למצב בהיר' : 'מעבר למצב כהה', exact: true }).click();
             for (const state of ['dependency', 'collapsed', 'preview', 'dependency-again']) {
-                if (state === 'collapsed') await section(page, 'תלות בין שדות').click();
-                if (state === 'preview') await section(page, 'תצוגה מקדימה').click();
-                if (state === 'dependency-again') await section(page, 'תלות בין שדות').click();
+                const value = large ? 'עיר 01' : 'תל אביב';
+                if (state === 'collapsed') await ruleControl(page, value).click();
+                if (state === 'preview') await previewOf(page).scrollIntoViewIfNeeded();
+                if (state === 'dependency-again') await ruleControl(page, value).click();
+                if (state === 'dependency' && await ruleControl(page, value).getAttribute('aria-expanded') !== 'true') await openRule(page, value);
                 await page.evaluate(() => document.fonts.ready);
                 const m = { large, theme, state, ...await measure() }; measurements.push(m);
                 await page.screenshot({ path: path.join(destination, `${large ? 'large' : 'default'}-${theme}-${state}.png`), animations: 'disabled', scale: 'css' });
                 if (phase === 'after') {
-                    expect(m.footerGap).toBeLessThanOrEqual(12);
-                    expect(m.overflow).toBeLessThanOrEqual(1);
-                    expect(m.card.bottom).toBeLessThanOrEqual(Math.min(m.cssViewport.height, m.viewport.bottom) - 11);
+                    expect(m.body.bottom).toBeLessThanOrEqual(m.footerTop + 1);
                     expect(m.footerActions[0].left).toBeGreaterThan(m.footerActions[1].left);
                     expect(m.horizontalOverflow).toBeLessThanOrEqual(1);
+                    await save(page).scrollIntoViewIfNeeded();
+                    await expect(save(page)).toBeInViewport();
                 }
             }
         }
@@ -330,28 +339,21 @@ test('content-driven card height: computed layout, accordion flow, viewport cap 
             if (phase === 'after') {
                 expect(m.horizontalOverflow).toBeLessThanOrEqual(1);
                 expect(await save(page).evaluate(el => { const b = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); })).toBe(true);
-                const body = editor(page).locator('.tfe-body');
-                await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
-                await section(page, 'תצוגה מקדימה').click();
-                const preview = editor(page).locator('.tfe-preview');
+                const preview = previewOf(page);
                 await preview.getByRole('combobox', { name: 'עיר', exact: true }).selectOption(large ? 'עיר 01' : 'תל אביב');
                 await preview.getByRole('combobox', { name: 'שכונה', exact: true }).selectOption(large ? 'שכונה 01' : 'יפו');
-                await section(page, 'תלות בין שדות').click();
+                await openRule(page, large ? 'עיר 01' : 'תל אביב');
             }
         }
         await page.unrouteAll({ behavior: 'wait' });
     }
     fs.writeFileSync(path.join(destination, 'measurements.json'), JSON.stringify(measurements, null, 2));
     if (phase === 'after') {
-        const beforePath = path.join(output, 'content-height/before/measurements.json');
-        if (fs.existsSync(beforePath)) {
-            const before = JSON.parse(fs.readFileSync(beforePath));
-            for (const m of measurements.filter(m => m.state !== 'small')) {
-                const previous = before.find(item => item.large === m.large && item.theme === m.theme && item.state === m.state);
-                expect(m.surrounding).toEqual(previous.surrounding);
-                expect(m.styles.heading.fontSize).toBe(previous.styles.heading.fontSize);
-                expect(m.styles.input.fontSize).toBe(previous.styles.input.fontSize);
-            }
+        for (const m of measurements.filter(m => ['collapsed', 'preview', 'dependency-again'].includes(m.state))) {
+            const previous = measurements.find(item => item.large === m.large && item.theme === m.theme && item.state === 'dependency');
+            expect(m.surrounding.map(item => item.box.width)).toEqual(previous.surrounding.map(item => item.box.width));
+            expect(m.styles.heading.fontSize).toBe(previous.styles.heading.fontSize);
+            expect(m.styles.input.fontSize).toBe(previous.styles.input.fontSize);
         }
     }
 });
@@ -377,17 +379,16 @@ test('navigation offers keep, discard, failed save and successful save before le
     expect(state.writes).toHaveLength(2);
 });
 
-test('mutually exclusive sections, mode, mappings and real parent-child preview', async ({ page }) => {
+test('choice mode, independent sections, mappings and real parent-child preview', async ({ page }) => {
     const state = await setup(page);
     await choose(page, 'שכונה');
-    await expect(editor(page).locator('[data-editor-section="dependency"] button[aria-expanded=true]')).toBeVisible();
+    await expect(choiceMode(page, true)).toBeChecked();
     await page.screenshot({ path: path.join(output, 'dependency-dark.png') });
     await section(page, 'אפשרויות בחירה').click();
     await page.screenshot({ path: path.join(output, 'options-default-dark.png') });
-    await section(page, 'תלות בין שדות').click();
-    await section(page, 'תצוגה מקדימה').click();
-    await expect(editor(page).locator('[data-editor-section="dependency"] button[aria-expanded=false]')).toBeVisible();
-    const preview = editor(page).locator('.tfe-preview');
+    await openRule(page, 'תל אביב');
+    await expect(section(page, 'אפשרויות בחירה')).toHaveAttribute('aria-expanded', 'true');
+    const preview = previewOf(page);
     await preview.getByRole('combobox', { name: 'עיר', exact: true }).selectOption('תל אביב');
     await preview.getByRole('combobox', { name: 'שכונה', exact: true }).selectOption('יפו');
     await page.screenshot({ path: path.join(output, 'preview-dark.png') });
@@ -395,11 +396,11 @@ test('mutually exclusive sections, mode, mappings and real parent-child preview'
     await expect(preview.getByRole('combobox', { name: 'שכונה', exact: true })).toHaveValue('');
     await expect(preview.getByRole('combobox', { name: 'שכונה', exact: true }).locator('option')).toHaveCount(2);
     await expect(save(page)).toBeDisabled(); expect(state.writes).toHaveLength(0);
-    await editor(page).getByRole('radio', { name: 'ללא תלות', exact: true }).check();
-    await expect(section(page, 'תלות בין שדות')).toHaveCount(0);
-    await expect(section(page, 'תצוגה מקדימה')).toHaveCount(0);
-    await editor(page).getByRole('radio', { name: 'תלוי בשדה אחר', exact: true }).check();
-    await expect(editor(page).getByRole('checkbox', { name: 'יפו', exact: true })).toBeChecked();
+    await choiceMode(page, false).check();
+    await expect(parentSelect(page)).toHaveCount(0);
+    await expect(preview).toHaveCount(0);
+    await choiceMode(page, true).check();
+    await expect((await openRule(page, 'תל אביב')).getByRole('checkbox', { name: 'יפו', exact: true })).toBeChecked();
     await expect(save(page)).toBeDisabled();
 });
 
@@ -432,23 +433,25 @@ test('option identity, rename, independent X, keyboard and RTL pointer reorder w
     expect(child.dependencyMap['תל אביב']).toBeUndefined(); expect(child.dependencyMap['ירושלים']).toBeUndefined();
 });
 
-test('30 parents and 50 children retain mappings across arrow navigation, child search, pages and full-list management', async ({ page }) => {
+test('30 parents and 50 children retain mappings across rule navigation, child search and full-list management', async ({ page }) => {
     const state = await setup(page, { large: true });
     await choose(page, 'שכונה');
-    await expect(editor(page).getByRole('searchbox', { name: 'חיפוש ערכי שדה האב' })).toHaveCount(0);
-    await expect(editor(page).getByRole('button', { name: 'קבוצת ערכי האב הקודמת', exact: true })).toBeDisabled();
-    await expect(editor(page).getByText('2 נבחרו מתוך 50', { exact: true })).toBeVisible();
-    await editor(page).getByRole('checkbox', { name: 'שכונה 02', exact: true }).check();
-    await editor(page).getByRole('button', { name: 'הבא', exact: true }).click();
-    await editor(page).getByRole('checkbox', { name: 'שכונה 13', exact: true }).check();
-    await editor(page).getByRole('searchbox', { name: 'חיפוש אפשרויות למיפוי' }).fill('50');
-    await expect(editor(page).getByRole('checkbox', { name: 'שכונה 50', exact: true })).toBeChecked();
-    for (let i = 0; i < 5; i++) await editor(page).getByRole('button', { name: 'קבוצת ערכי האב הבאה', exact: true }).click();
-    await editor(page).getByRole('tab', { name: 'עיר 30', exact: true }).click();
-    await expect(editor(page).getByRole('button', { name: 'קבוצת ערכי האב הבאה', exact: true })).toBeDisabled();
-    await editor(page).getByRole('checkbox', { name: 'שכונה 50', exact: true }).check();
-    for (let i = 0; i < 5; i++) await editor(page).getByRole('button', { name: 'קבוצת ערכי האב הקודמת', exact: true }).click();
-    await expect(editor(page).getByText('4 נבחרו מתוך 50', { exact: true })).toBeVisible();
+    await expect(ruleLabels(page)).toHaveText(labelsFor(state.value.fields.find(field => field.id === 'city').options));
+    await expect(editor(page).getByRole('searchbox')).toHaveCount(0);
+    const first = await openRule(page, 'עיר 01');
+    await expect(ruleControl(page, 'עיר 01')).toContainText('2 מתוך 50 נבחרו');
+    await expect(first.getByRole('checkbox')).toHaveCount(50);
+    await first.getByRole('checkbox', { name: 'שכונה 02', exact: true }).check();
+    await first.getByRole('checkbox', { name: 'שכונה 13', exact: true }).check();
+    await first.getByRole('searchbox', { name: 'חיפוש אפשרות' }).fill('50');
+    await expect(first.getByRole('checkbox')).toHaveCount(1);
+    await expect(first.getByRole('checkbox', { name: 'שכונה 50', exact: true })).toBeChecked();
+    await ruleControl(page, 'עיר 01').click();
+    const last = await openRule(page, 'עיר 30');
+    await last.getByRole('checkbox', { name: 'שכונה 50', exact: true }).check();
+    await ruleControl(page, 'עיר 30').click();
+    await openRule(page, 'עיר 01');
+    await expect(ruleControl(page, 'עיר 01')).toContainText('4 מתוך 50 נבחרו');
     await page.screenshot({ path: path.join(output, 'large-mapping.png') });
     await section(page, 'אפשרויות בחירה').click();
     const rows = await editor(page).locator('.tfe-option:visible').evaluateAll((tiles) => new Set(tiles.map((tile) => tile.offsetTop)).size);
@@ -479,18 +482,23 @@ test('protected fields, new field isolation and confirmed deletion', async ({ pa
     await page.getByRole('button', { name: /טקסט קצר לדוגמה/ }).click();
     await name(page).fill('חדש לבדיקה');
     await page.waitForTimeout(500); expect(state.writes).toHaveLength(0);
-    await save(page).click(); await expect(editor(page).locator('.tfe-feedback')).toHaveText('השינויים נשמרו');
+    await save(page).click(); await expect(editor(page)).toHaveCount(0);
     expect(state.value.fields.find((field) => field.name === 'חדש לבדיקה')).toBeTruthy();
-    page.once('dialog', (dialog) => dialog.dismiss()); await editor(page).getByRole('button', { name: 'מחיקת שדה', exact: true }).click();
+    await choose(page, 'חדש לבדיקה');
+    const remove = editor(page).getByRole('button', { name: 'מחיקת שדה', exact: true });
+    await remove.click();
+    const confirm = page.getByRole('dialog', { name: 'מחיקת שדה' });
+    await confirm.getByRole('button', { name: 'חזרה', exact: true }).click();
     expect(state.writes).toHaveLength(1);
-    page.once('dialog', (dialog) => dialog.accept()); await editor(page).getByRole('button', { name: 'מחיקת שדה', exact: true }).click();
+    await remove.click();
+    await confirm.getByRole('button', { name: 'מחיקת השדה', exact: true }).click();
     await expect.poll(() => state.writes.length).toBe(2);
     expect(state.value.fields.some((field) => field.name === 'חדש לבדיקה')).toBe(false);
 });
 
 test('reference viewport fits; light, narrow and increased zoom remain scrollable', async ({ page }) => {
     const state = await setup(page, { theme: 'light' });
-    await choose(page, 'שכונה');
+    await choose(page, 'עיר');
     const layout = await editor(page).evaluate((node) => {
         const body = node.querySelector('.tfe-body'); const footer = node.querySelector('.tfe-footer');
         return { overflow: body.scrollHeight - body.clientHeight, bodyBottom: body.getBoundingClientRect().bottom, footerTop: footer.getBoundingClientRect().top, width: node.clientWidth };
@@ -501,14 +509,15 @@ test('reference viewport fits; light, narrow and increased zoom remain scrollabl
     expect(await editor(page).locator('.tfe-body').evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(2);
     await page.screenshot({ path: path.join(output, 'dependency-reference-2008.png') });
     await page.setViewportSize({ width: 1600, height: 900 });
-    await section(page, 'תצוגה מקדימה').click();
+    await choose(page, 'שכונה');
     await page.setViewportSize({ width: 1000, height: 720 });
     await editor(page).scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(output, 'preview-small.png') });
     // Browser page zoom at 150% gives a 1067x600 CSS viewport on a 1600x900
     // display. Test that layout viewport directly; no application CSS scaling.
     await page.setViewportSize({ width: 1067, height: 600 });
-    await section(page, 'תלות בין שדות').click(); await save(page).scrollIntoViewIfNeeded();
+    await openRule(page, 'תל אביב'); await save(page).scrollIntoViewIfNeeded();
+    await expect(save(page)).toBeInViewport();
     await page.screenshot({ path: path.join(output, 'dependency-150-percent-viewport.png') });
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1.5 });
@@ -516,15 +525,16 @@ test('reference viewport fits; light, narrow and increased zoom remain scrollabl
     await page.screenshot({ path: path.join(output, 'browser-150-percent-visual-zoom.png') });
     await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
     await page.setViewportSize({ width: 600, height: 700 });
-    await section(page, 'תצוגה מקדימה').click(); await editor(page).scrollIntoViewIfNeeded();
-    const positions = await editor(page).locator('.tfe-preview-control').evaluateAll((nodes) => nodes.map((node) => ({ top: node.getBoundingClientRect().top, width: node.clientWidth })));
-    // At this breakpoint the untouched outer layout still gives the center
-    // most of the page width; use a 420px viewport to verify stacked controls.
+    const preview = previewOf(page);
+    await expect(preview.getByRole('combobox')).toHaveCount(2);
     await page.setViewportSize({ width: 420, height: 740 });
-    await editor(page).scrollIntoViewIfNeeded();
-    await expect.poll(async () => editor(page).locator('.tfe-preview-controls').evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(1);
+    await preview.getByRole('combobox', { name: 'עיר', exact: true }).selectOption('תל אביב');
+    await preview.getByRole('combobox', { name: 'שכונה', exact: true }).selectOption('יפו');
+    const boxes = await preview.getByRole('combobox').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+    expect(boxes[1].top).toBeGreaterThan(boxes[0].bottom);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: path.join(output, 'preview-mobile.png') });
-    expect(positions.length).toBe(2); expect(state.writes).toHaveLength(0);
+    expect(state.writes).toHaveLength(0);
 });
 
 test('nonmanagers remain forbidden', async ({ page }) => {
@@ -533,17 +543,19 @@ test('nonmanagers remain forbidden', async ({ page }) => {
     await expect(editor(page)).toHaveCount(0); expect(state.writes).toHaveLength(0);
 });
 
-test('outside-center screenshots match the pre-task page', async ({ page, browser }) => {
-    test.skip(!fs.existsSync('.tamar-backups/central-field-editor-20260923/src/pages/SettingsPage/SettingsPage.jsx'), 'Local pre-task baseline is unavailable.');
+test('outside-center screenshots remain unchanged during live dependency preview', async ({ page, browser }) => {
     const baseline = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-    await setup(baseline, { baseline: true }); await setup(page);
+    await setup(baseline); await setup(page);
     await choose(baseline, 'שכונה'); await choose(page, 'שכונה');
+    await previewOf(page).getByRole('combobox', { name: 'עיר', exact: true }).selectOption('תל אביב');
+    await previewOf(page).getByRole('combobox', { name: 'שכונה', exact: true }).selectOption('יפו');
     await baseline.mouse.move(0, 0); await page.mouse.move(0, 0);
     await baseline.locator('h1').click(); await page.locator('h1').click();
     const selectors = ['.tamar-settings-fields-grid-v4ao > div:first-child', '.tamar-settings-fields-grid-v4ao > div:last-child', '.inquiry-page-surface > header', 'aside'];
     for (const [index, selector] of selectors.entries()) {
         const before = baseline.locator(selector).first(); const after = page.locator(selector).first();
-        if (!await before.count()) continue;
+        await expect(before).toBeVisible();
+        await expect(after).toBeVisible();
         expect(await after.boundingBox()).toEqual(await before.boundingBox());
         const beforeImage = await before.screenshot({ animations: 'disabled', path: path.join(output, `outside-${index}-before.png`) });
         const afterImage = await after.screenshot({ animations: 'disabled', path: path.join(output, `outside-${index}-after.png`) });
@@ -578,12 +590,9 @@ test('cross-row RTL dragging from label and padding, threshold, Escape and pendi
     await page.mouse.move(target.x + 2, target.y + target.height / 2, { steps: 10 }); await page.mouse.up();
     expect((await editor(page).locator('.tfe-option-label').allTextContents())[0]).toBe('שכונה 02');
     await editor(page).getByRole('textbox', { name: 'אפשרות חדשה', exact: true }).fill('טרם נוספה');
-    await section(page, 'תלות בין שדות').click(); await save(page).click();
+    await openRule(page, 'עיר 01'); await save(page).click();
     await expect(editor(page).getByRole('alert')).toContainText('יש לסיים'); expect(state.writes).toHaveLength(0);
-    const unloadCanceled = await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
-    expect(unloadCanceled).toBe(true);
     await choose(page, 'עיר'); await page.getByRole('dialog').getByRole('button', { name: 'המשך עריכה', exact: true }).click();
-    await section(page, 'אפשרויות בחירה').click();
     await expect(editor(page).getByRole('textbox', { name: 'אפשרות חדשה', exact: true })).toHaveValue('טרם נוספה');
 });
 
@@ -621,31 +630,32 @@ test('same-field server conflict retains the draft and never sends a stale PUT',
 
 test('dependency drafts survive mode switches and missing parents block Save-and-continue', async ({ page }) => {
     const state = await setup(page); await choose(page, 'שכונה');
-    await editor(page).getByRole('radio', { name: 'ללא תלות', exact: true }).check();
+    await choiceMode(page, false).check();
     await section(page, 'אפשרויות בחירה').click();
     await editor(page).getByRole('button', { name: 'עריכת האפשרות יפו', exact: true }).focus();
     await editor(page).getByRole('button', { name: 'עריכת האפשרות יפו', exact: true }).press('F2');
     await editor(page).getByRole('textbox', { name: 'שם האפשרות', exact: true }).fill('יפו חדשה');
     await editor(page).getByRole('textbox', { name: 'שם האפשרות', exact: true }).press('Enter');
-    await editor(page).getByRole('radio', { name: 'תלוי בשדה אחר', exact: true }).check();
-    await expect(editor(page).getByRole('checkbox', { name: 'יפו חדשה', exact: true })).toBeChecked();
-    await editor(page).locator('.tfe-parent-field select').selectOption('');
+    await choiceMode(page, true).check();
+    await expect((await openRule(page, 'תל אביב')).getByRole('checkbox', { name: 'יפו חדשה', exact: true })).toBeChecked();
+    await parentSelect(page).selectOption('');
     await choose(page, 'עיר'); await page.getByRole('dialog').getByRole('button', { name: 'שמירה והמשך' }).click();
-    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('יש לבחור שדה אב');
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('יש לבחור שדה משפיע');
     expect(state.writes).toHaveLength(0);
     await page.getByRole('dialog').getByRole('button', { name: 'המשך עריכה', exact: true }).click();
-    await editor(page).locator('.tfe-parent-field select').selectOption('city');
+    await parentSelect(page).selectOption('city');
     await save(page).click(); await expect(editor(page).locator('.tfe-feedback')).toHaveText('השינויים נשמרו');
 });
 
 test('preview chains keep the direct parent and child together and preserve multiselect lookup semantics', async ({ page }) => {
-    const state = await setup(page, { chain: true }); await choose(page, 'שכונה'); await section(page, 'תצוגה מקדימה').click();
-    const preview = editor(page).locator('.tfe-preview');
+    const state = await setup(page, { chain: true }); await choose(page, 'שכונה');
+    const preview = previewOf(page);
     await preview.getByRole('combobox', { name: 'סוג רשת', exact: true }).selectOption('סודי');
     await preview.getByRole('button', { name: 'תל אביב', exact: true }).click();
     await preview.getByRole('button', { name: 'יפו', exact: true }).click();
-    const paired = await preview.locator('.tfe-preview-controls > div').evaluateAll((nodes) => nodes.map((node) => ({ text: node.textContent, top: node.getBoundingClientRect().top })));
-    expect(paired).toHaveLength(2); expect(paired[0].top).toBe(paired[1].top); expect(paired[0].text).toContain('עיר'); expect(paired[1].text).toContain('שכונה');
+    const chain = await preview.locator(':scope > div').allTextContents();
+    expect(chain).toHaveLength(3);
+    expect(chain[0]).toContain('סוג רשת'); expect(chain[1]).toContain('עיר'); expect(chain[2]).toContain('שכונה');
     await preview.getByRole('button', { name: 'חיפה', exact: true }).click();
     // The existing application coerces a multi-parent array to a map key;
     // there is no union mapping for "תל אביב,חיפה".

@@ -24,9 +24,10 @@ const InquiryBulkActions = ({
     onUnpin,
     showCategoryAction = true,
     showPinActions = true,
+    bulkRunning = false,
     progress
 }) => {
-    const running = Boolean(progress && progress.completed < progress.total);
+    const running = bulkRunning || Boolean(progress && progress.completed < progress.total);
     const run = (operation) => Promise.resolve(operation()).catch(() => {});
 
     const allMatchingLabel = hasActiveFilters
@@ -58,6 +59,7 @@ const InquiryBulkActions = ({
                     data-testid="board-bulk-toggle"
                     type="button"
                     onClick={onCancel}
+                    disabled={running}
                     className="flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-3.5 text-[12px] font-black text-white shadow-sm transition focus:outline-none focus:ring-2 focus:ring-blue-400/30"
                 >
                     <Icon name="close" className="h-3.5 w-3.5" />

@@ -1,6 +1,6 @@
 import useAppDialog from '../../../components/common/useAppDialog.js';
 import { buildEnvironmentOptions } from '../domain/inquiryDestinationOptions.js';
-import { isNewInquiryVisibleField, normalizeIncidentDescriptionSettings, firstCreationFieldError } from '../domain/inquiryFormFields.js';
+import { selectInquiryCreationFields, normalizeIncidentDescriptionSettings, firstCreationFieldError } from '../domain/inquiryFormFields.js';
 import { pruneDependentValues } from '../domain/fieldDependencies.js';
 import { createInquiryWorkflowGuard, customerHistoryItem, historyLoadError } from '../domain/inquiryWorkflow.js';
 import { requiredInquiryFieldIds, reconcileDependentDraft, isDependencyUnavailable } from '../domain/dependentRequiredness.js';
@@ -19,6 +19,8 @@ import { inquiryFieldDefault, fieldsForDestination } from '../domain/inquiryDraf
 import { personalAssignmentService } from '../../tickets/services/personalAssignmentService.js';
 import { notifyError, notifySuccess } from '../../notifications/notificationBus.js';
 import { customerContactService } from '../services/customerContactService.js';
+import { guidelineFieldErrors, inquirySubmissionError } from '../domain/submissionGuidelines.js';
+import { filledFieldValue } from '../domain/checkboxNotes.js';
 
 const baseInitialFields = {
     personalId: '',
@@ -103,7 +105,7 @@ export function useInquiryForm({ guided = false } = {}) {
     const sourceSettings = useRef(null);
     const settingsFields = configuration?.settings.fields ?? emptyFields;
     const generalSettings = configuration?.settings.general ?? emptySettings;
-    const dynamicFields = useMemo(() => settingsFields.filter(isNewInquiryVisibleField), [settingsFields]);
+    const dynamicFields = useMemo(() => selectInquiryCreationFields(settingsFields), [settingsFields]);
     const treatmentFieldForClosure = settingsFields.find(field => field.id === 'treatment' && field.active !== false && field.visible !== false);
     const treatmentRequiredForClosure = Boolean(treatmentFieldForClosure?.required);
     const incidentDescriptionSettings = useMemo(() => normalizeIncidentDescriptionSettings(generalSettings, settingsFields), [generalSettings, settingsFields]);
@@ -129,6 +131,8 @@ export function useInquiryForm({ guided = false } = {}) {
     const [isPublishConfirmOpen, setIsPublishConfirmOpen] = useState(false);
     const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false);
     const [draftNotice, setDraftNotice] = useState('');
+    const [submissionError, setSubmissionError] = useState('');
+    const [guidelinesDialog, setGuidelinesDialog] = useState(null);
     const [initialState, setInitialState] = useState(null);
     const [loadRevision, setLoadRevision] = useState(0);
     const [reservationRevision, setReservationRevision] = useState(0);
@@ -278,7 +282,7 @@ export function useInquiryForm({ guided = false } = {}) {
         Promise.all([settingsRepository.load(sourceRoomId, { signal }), loadDraft()]).then(([{ settings }, draft]) => {
             if (signal.aborted) return;
             const payload = draft?.payload || {};
-            const definitions = (settings.fields || []).filter(isNewInquiryVisibleField);
+            const definitions = selectInquiryCreationFields(settings.fields);
             const defaults = getInitialFields(definitions, settings.general);
             const rooms = { ...payload.rooms };
             if (payload.context?.roomId && payload.fields && !rooms[payload.context.roomId]) {
@@ -384,7 +388,7 @@ export function useInquiryForm({ guided = false } = {}) {
 
     const requiredDone = useMemo(() => requiredKeys.filter((key) => {
         const value = fields[key];
-        return Array.isArray(value) ? value.length > 0 : String(value ?? '').trim();
+        return filledFieldValue(value);
     }).length, [fields, requiredKeys]);
     const assignedUsersSummary = useMemo(() => assignedUsers.map((user) => user.name).join(', '), [assignedUsers]);
 
@@ -398,6 +402,7 @@ export function useInquiryForm({ guided = false } = {}) {
     };
 
     const setField = (name, value) => {
+        setSubmissionError('');
         if (createdTicket || publishingRef.current) discardCreatedContext();
         if (['personalId', 'phone'].includes(name) && (typeof value !== 'string' || value.length > 10)) {
             const message = 'מספר אישי וטלפון של לקוח מוגבלים לעד 10 תווים. יש להזין את הערך הנכון.';
@@ -444,6 +449,8 @@ export function useInquiryForm({ guided = false } = {}) {
         targetRequest.current?.abort();
         targetRequest.current = null;
         setTargetError('');
+        setSubmissionError('');
+        setGuidelinesDialog(null);
         if (nextRoom.id === roomId) {
             setPendingTarget(null);
             return;
@@ -464,7 +471,7 @@ export function useInquiryForm({ guided = false } = {}) {
             }
 
             const values = latestFields.current;
-            const definitions = (settings.fields || []).filter(isNewInquiryVisibleField);
+            const definitions = selectInquiryCreationFields(settings.fields);
             const defaults = getInitialFields(definitions, settings.general);
             const rooms = { ...draftMemory.current.rooms, [roomId]: values };
             const attempts = { ...draftMemory.current.attempts, [attemptKey]: creationAttempt.current };
@@ -515,7 +522,7 @@ export function useInquiryForm({ guided = false } = {}) {
     };
 
     const resetFormInputs = (nextConfiguration = configuration) => {
-        const definitions = (nextConfiguration.settings.fields || []).filter(isNewInquiryVisibleField);
+        const definitions = selectInquiryCreationFields(nextConfiguration.settings.fields);
         priorityEdited.current = false;
         setFields(reconcileDependentDraft(definitions, getInitialFields(definitions, nextConfiguration.settings.general)));
         setChatDraft('');
@@ -539,43 +546,38 @@ export function useInquiryForm({ guided = false } = {}) {
         }
     };
 
-    const publishInquiry = async ({closeAfter = false} = {}) => {
+    const publishInquiry = async ({closeAfter = false, guidelinesVersion} = {}) => {
         if (guided || publishingRef.current) return null;
         if (initialState?.key !== initialKey || initialState.error || !sourceRoomId || targetBlocked
             || targetRequest.current || activeTab === 'destination') return null;
         if (sending) closeAfter = false;
+        setSubmissionError('');
         if (fields.personalId.length > 10 || fields.phone.length > 10) {
-            notifyError('מספר אישי וטלפון של לקוח מוגבלים לעד 10 תווים.');
+            setSubmissionError('מספר אישי וטלפון של לקוח מוגבלים לעד 10 תווים.');
             return null;
         }
         if (!roomId || requiredDone < requiredKeys.length) {
             setDraftNotice('יש להשלים את כל שדות החובה לפני הפרסום');
-            notifyError('יש להשלים את כל שדות החובה לפני הפרסום');
+            setSubmissionError('יש להשלים את כל שדות החובה לפני הפרסום');
             return null;
         }
         const typedError = firstCreationFieldError(dynamicFields, fields);
-        if (typedError) {setDraftNotice(typedError);notifyError(typedError);return null;}
+        if (typedError) { setSubmissionError(typedError); return null; }
         const summaryError = closeAfter ? closureSummaryError(fields.closureSummary) : '';
         if (summaryError) {
             setDraftNotice(summaryError);
-            notifyError(summaryError);
+            setSubmissionError(summaryError);
             return null;
         }
         if (closeAfter && treatmentRequiredForClosure && !fields.treatmentMode.trim()) {
             const treatmentError = 'יש למלא אופן טיפול בפנייה לפני פרסום וסגירה.';
             setDraftNotice(treatmentError);
-            notifyError(treatmentError);
-            return null;
-        }
-        if (closeAfter && fields.treatmentMode && treatmentFieldForClosure?.type === 'select' && treatmentFieldForClosure.options?.length && !treatmentFieldForClosure.options.includes(fields.treatmentMode)) {
-            const treatmentError = 'יש לבחור אופן טיפול תקין לפני פרסום וסגירה.';
-            setDraftNotice(treatmentError);
-            notifyError(treatmentError);
+            setSubmissionError(treatmentError);
             return null;
         }
         if (!numberReservation?.id) {
             setDraftNotice(numberReservationError || 'ממתין להקצאת מספר פנייה ייחודי');
-            notifyError(numberReservationError || 'ממתין להקצאת מספר פנייה ייחודי');
+            setSubmissionError(numberReservationError || 'ממתין להקצאת מספר פנייה ייחודי');
             return null;
         }
         publishingRef.current = true;
@@ -605,6 +607,35 @@ export function useInquiryForm({ guided = false } = {}) {
             };
             const fingerprint=JSON.stringify({...input,reservationId:undefined});
             const retrying = creationAttempt.current?.fingerprint === fingerprint && creationAttempt.current.input;
+            if (sending && !retrying) {
+                if (!guidelinesVersion) {
+                    const { settings } = await settingsRepository.loadForTicketCreation(sourceRoomId, roomId);
+                    if (!isCurrent()) return null;
+                    if (JSON.stringify([settings.fields, settings.general.incidentDescription])
+                        !== JSON.stringify([settingsFields, generalSettings.incidentDescription])) {
+                        const definitions = selectInquiryCreationFields(settings.fields);
+                        const defaults = getInitialFields(definitions, settings.general);
+                        setFields(current => reconcileDependentDraft(definitions, fieldsForDestination(defaults, definitions, {
+                            fields: current, rooms: { [roomId]: current }, priorityEdited: priorityEdited.current
+                        }, roomId)));
+                        setConfiguration({ room: targetRoom, settings });
+                        setSubmissionError('טופס חדר היעד עודכן. בדקו את השדות לפני השליחה.');
+                        return null;
+                    }
+                    const guidelines = settings.submissionGuidelines;
+                    if (guidelines?.items.length) {
+                        setGuidelinesDialog({ guidelines, errors: guidelineFieldErrors(guidelines, {
+                            ...input.fieldValues, description: input.description, priority: input.priority
+                        }) });
+                        return null;
+                    }
+                } else {
+                    input.guidelinesVersion = guidelinesVersion;
+                }
+            } else if (sending && retrying.guidelinesVersion) {
+                input.guidelinesVersion = retrying.guidelinesVersion;
+            }
+            setGuidelinesDialog(null);
             if (
                 !sending && !retrying && generalSettings.duplicateWarning === 'פעילה'
                 && fields.personalId.trim()
@@ -647,7 +678,7 @@ export function useInquiryForm({ guided = false } = {}) {
             attempt.input={...input};
             draftAutosaverRef.current.schedule(activeDraftKey, draftPayload());
             draftAutosaverRef.current.flush(activeDraftKey);
-            const ticket = (await ticketsApi.create(input)).data;
+            const ticket = (await ticketsApi.create(input, { notifyOnError: false })).data;
             if (!isCurrent()) return ticket;
             if (!attempt.phoneWriteStarted) {
                 attempt.phoneWriteStarted = true;
@@ -723,10 +754,10 @@ export function useInquiryForm({ guided = false } = {}) {
                 draftAutosaverRef.current.schedule(activeDraftKey, { ...draftPayload(), creationAttempt: null });
                 draftAutosaverRef.current.flush(activeDraftKey);
                 setDraftNotice(error.message);
+                setSubmissionError(error.message);
                 return null;
             }
-            setDraftNotice(error?.message || 'לא ניתן לפרסם את הפנייה כעת');
-            notifyError(error?.message || 'לא ניתן לפרסם את הפנייה כעת');
+            setSubmissionError(inquirySubmissionError(error, 'לא ניתן לפרסם את הפנייה כעת.'));
             return null;
         } finally {
             publishingRef.current = false;
@@ -783,6 +814,7 @@ export function useInquiryForm({ guided = false } = {}) {
         treatmentRequiredForClosure,
         treatmentFieldForClosure,
         dynamicFields,
+        creationLayout: configuration?.settings.inquiryCreationLayout,
         setField,
         destination: {
             room: targetRoom,
@@ -830,6 +862,9 @@ export function useInquiryForm({ guided = false } = {}) {
         publishInquiry,
         publishing,
         draftNotice,
+        submissionError,
+        guidelinesDialog,
+        closeGuidelines: () => setGuidelinesDialog(null),
         draftKey,
         assignmentEnabled,
         assignmentReady,

@@ -1,6 +1,7 @@
 import {
     authenticatedHttpClient
 } from '../boards/api/authenticatedHttpClient.js';
+import { invalidateTicketPages } from '../boards/api/ticketPageCache.js';
 
 const encode = encodeURIComponent;
 const withQuery = (path, params = {}) => {
@@ -42,13 +43,15 @@ export const createTicketsApi = (
         return request('/api/tickets', {
             method: 'POST',
             body: input,
-            signal: options.signal
+            signal: options.signal,
+            notifyOnError: options.notifyOnError
         });
     },
 
     list(params, options = {}) {
         return request(withQuery('/api/tickets', params), {
-            signal: options.signal
+            signal: options.signal,
+            notifyOnError: options.notifyOnError
         });
     },
 
@@ -99,7 +102,8 @@ export const createTicketsApi = (
 
     getTransferTargetSettings(ticketId, roomId, options = {}) {
         return request(`/api/tickets/${encode(ticketId)}/transfer-targets/${encode(roomId)}/settings`, {
-            signal: options.signal
+            signal: options.signal,
+            notifyOnError: false
         });
     },
 
@@ -114,7 +118,8 @@ export const createTicketsApi = (
                 method: 'POST',
                 headers: versionHeader(version),
                 body: input,
-                signal: options.signal
+                signal: options.signal,
+                notifyOnError: options.notifyOnError
             }
         );
     },
@@ -176,4 +181,13 @@ export const createTicketsApi = (
     }
 });
 
-export const ticketsApi = createTicketsApi();
+export const ticketsApi = createTicketsApi(async (path, options) => {
+    const result = await authenticatedHttpClient(path, options);
+    const mutation = options.method && options.method !== 'GET' && /^(\/api\/tickets(?:\/[^/?]{24}(?:\/(?:transfers|close|reopen))?)?|\/api\/ticket-transfers\/[^/?]+\/(?:accept|cancel))$/u.test(path);
+    if (mutation) {
+        const ticket = result.data?.ticket || result.data;
+        invalidateTicketPages([options.body?.roomId, options.body?.destinationRoomId, ticket?.currentRoomId, ticket?.originalRoomId,
+            ...(ticket?.visibleRoomIds || []), result.data?.transfer?.sourceRoomId, result.data?.transfer?.destinationRoomId]);
+    }
+    return result;
+});

@@ -245,10 +245,9 @@ const main = async () => {
         IDENTITY_SIGNING_KEY: 'phase2b-smoke-only-hmac-key-with-32-bytes-minimum'
     };
 
-    Object.assign(process.env, smokeEnvironment);
     const { loadEnvironment } = require('../src/config/env.js');
     const { createLogger } = require('../src/config/logger.js');
-    const config = loadEnvironment({ loadDotenv: false });
+    const config = loadEnvironment({ source: smokeEnvironment, loadDotenv: false });
     const logger = createLogger('error');
     await verifyDisconnectedReadiness(config, logger);
 

@@ -11,14 +11,20 @@ const factory = require('../src/infrastructure/database/modelFactory.js');
 const { TEMPLATE } = require('../src/modules/itzi/managedFields.js');
 const { fingerprint } = require('../src/modules/itzi/validation.js');
 const { validateResponse } = require('../../e2e/itzi/http-audit-contract.cjs');
-const contract = require('../../docs/itzi-openapi.json');
+const contract = require('../docs/itzi-openapi.json');
 const prefix = '/api/integrations/itzi/v2';
 const ok = (r, status = 200) => { assert.equal(r.status, status, JSON.stringify(r.body)); return r.data || r.body; };
 const error = (r, status, code) => { assert.equal(r.status, status, JSON.stringify(r.body)); assert.equal(r.body.code, code); assert.deepEqual(Object.keys(r.body).sort(), ['code', 'details', 'message']); };
 let runtime;
 before(async () => { await db.connectTestDatabase(); runtime = await api.application(); });
 beforeEach(db.clearTestCollections);
-after(async () => { if (runtime?.server) await new Promise(resolve => runtime.server.close(resolve)); await db.dropAndDisconnectTestDatabase(); });
+after(async () => {
+    if (runtime?.server) await new Promise(resolve => {
+        runtime.server.close(resolve);
+        runtime.server.closeAllConnections();
+    });
+    await db.dropAndDisconnectTestDatabase();
+});
 const configure = (f, input) => api.request(runtime, api.configPath(f), { token: f.users.super.token, method: 'PUT', body: { ...api.configInput(f), ...input } });
 const readSetting = room => Setting.findOne({ scopeType: 'ROOM', scopeId: room._id, namespace: 'room-settings' }).lean();
 async function addOrdinaryFields(f) {

@@ -58,6 +58,7 @@ const UsersPermissionsTab = ({ data, onRefresh, scope = {} }) => {
     const managementApi = {
         ...api,
         createUser: (...args) => refreshAfter(api.createUser(...args)),
+        addRoomMembershipByPersonalNumber: (...args) => refreshAfter(api.addRoomMembershipByPersonalNumber(...args)),
         updateUserProfile: (...args) => refreshAfter(api.updateUserProfile(...args)),
         updatePrimary: (...args) => refreshAfter(api.updatePrimary(...args)),
         addAssignment: (...args) => refreshAfter(api.addAssignment(...args)),

@@ -182,7 +182,7 @@ test('C08: rotating credentials and renaming an environment keep the same global
     assert.equal((await ingest(runtime, fixture, payload)).status, 401);
 });
 
-test('C10: a persisted legacy receipt lacking priority can replay without silently accepting a new legacy body', async () => {
+test('C10: a historical body lacking priority is not replayed without a verified owner', async () => {
     const fixture = await createFixture(runtime);
     const payload = body(fixture); delete payload.priority;
     const fingerprint = require('../src/modules/itzi/validation.js').fingerprint(payload);
@@ -191,7 +191,11 @@ test('C10: a persisted legacy receipt lacking priority can replay without silent
         environmentId: fixture.environment._id, routingVersion: 0, routeStatus: 'NEEDS_CONFIGURATION' }]);
     await Directory.create([{ integrationClientId: fixture.client.id, externalRequestId: payload.externalRequestId,
         payloadFingerprint: fingerprint, intakeRequestId: legacy._id, systemId: fixture.system._id, environmentId: fixture.environment._id }]);
-    const replay = await ingest(runtime, fixture, payload); ok(replay); assert.equal(replay.body.intakeRequestId, id(legacy));
+    const replay = await ingest(runtime, fixture, payload);
+    assert.equal(replay.status, 404);
+    assert.equal(replay.body.code, 'ITZI_INTAKE_NOT_FOUND');
+    assert.equal(replay.body.intakeRequestId, undefined);
+    assert.deepEqual((await Intake.findById(legacy._id).lean()).rawPayload, payload);
     const changed = { ...payload, externalRequestId: require('node:crypto').randomUUID() };
     const rejected = await ingest(runtime, fixture, changed); assert.equal(rejected.status, 422);
     assert.equal((rejected.body.error || rejected.body).code, 'FIELD_SET_2_REQUIRED');
@@ -487,7 +491,7 @@ test('local verified example: PENDING → APPROVED → Tamar number → authenti
     const token = await person('delivery-example');
     const output = process.env.TAMAR_ITZI_TEST_OUTPUT;
     assert.ok(output, 'Owned runner provides artifact output');
-    const documented = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../docs/itzi-example-request.json'), 'utf8'));
+    const documented = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../docs/itzi-example-request.json'), 'utf8'));
     const payload = { ...documented, ou: fixture.environment.ou, environmentName: fixture.environment.name };
     const inputPath = path.join(output, 'verified-example-input.json');
     fs.writeFileSync(inputPath, JSON.stringify(payload, null, 2));
@@ -507,7 +511,7 @@ test('local verified example: PENDING → APPROVED → Tamar number → authenti
     const approved = await approval(runtime, fixture, current.data); ok(approved);
     const publicRecord = await request(runtime, me + '/inquiries/' + approved.data.linkedInquiryId, { credential: fixture.credential, personToken: token }); ok(publicRecord);
     const listed = await fake('inquiries'); ok(listed); assert.equal(listed.body.items[0].id, approved.data.linkedInquiryId);
-    const openapi = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../docs/itzi-openapi.json'), 'utf8'));
+    const openapi = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../docs/itzi-openapi.json'), 'utf8'));
     assert.match(openapi.openapi, /^3\./);
     for (const suffix of ['/intake-requests', '/intake-requests/{intakeRequestId}', '/me/inquiries', '/me/intake-requests']) {
         assert.ok(openapi.paths['/api/integrations/itzi/v2' + suffix], suffix);

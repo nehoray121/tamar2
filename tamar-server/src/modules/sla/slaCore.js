@@ -229,13 +229,17 @@ function statusOf(ticket, now = new Date()) {
 function toSlaDto(ticket, now = new Date()) {
     const sla = ticket?.sla;
     if (!sla || (!sla.enabled && !sla.breachedAt)) return null;
+    const status = statusOf(ticket, now);
+    const due = asDate(sla.dueAt);
+    const remainingMs = due ? due.getTime() - now.getTime() : null;
     return {
-        enabled: Boolean(sla.enabled), status: statusOf(ticket, now), policyRoomId: String(sla.policyRoomId || ticket.originalRoomId || ''),
+        enabled: Boolean(sla.enabled), status, policyRoomId: String(sla.policyRoomId || ticket.originalRoomId || ''),
+        dueWithinAttentionWindow: status === 'near' && remainingMs <= ATTENTION_MS,
         policyVersion: sla.policyVersion, fieldId: sla.fieldId, fieldName: sla.fieldName, mode: sla.mode,
         timeZone: sla.timeZone || TIME_ZONE, baseTime: BASE_TIME, sourceValue: sla.sourceValue,
         duration: sla.duration, baseAt: iso(sla.baseAt), dueAt: iso(sla.dueAt), reason: sla.reason || null,
         breachedAt: iso(sla.breachedAt), outcome: sla.outcome || null, closedAt: iso(sla.closedAt),
-        evaluatedAt: now.toISOString(), remainingMs: asDate(sla.dueAt) ? asDate(sla.dueAt).getTime() - now.getTime() : null
+        evaluatedAt: now.toISOString(), remainingMs
     };
 }
 function parseSlaFilter(value) {

@@ -6,6 +6,7 @@ import TicketNumberCopyButton from './TicketNumberCopyButton.jsx';
 import PortalMenu from '../../../components/common/PortalMenu.jsx';
 import { summarizeIncidentTemplate } from '../../settings/constants/settingsDefaults.js';
 import { inquirySystemControls } from '../domain/inquirySystemControls.js';
+import { systemCreationIds } from '../layout/inquiryCreationLayout.js';
 import './systemFieldsCard.css';
 
 const fieldBase = 'inquiry-input-surface h-[34px] w-full rounded-lg px-3 text-[12px] font-semibold shadow-[0_2px_8px_rgba(37,99,235,0.04)] outline-none transition focus:border-blue-500';
@@ -55,7 +56,8 @@ const SystemFieldsCard = ({
     incidentDescriptionSettings,
     onOpenHistory,
     openedBy,
-    historyCount = 0
+    historyCount = 0,
+    preview = false
 }) => {
     const templateButtonRef = useRef(null);
     const checkPaste = (event, field) => {
@@ -72,24 +74,8 @@ const SystemFieldsCard = ({
     const descriptionRequired = incidentDescriptionSettings?.required !== false;
     const normalizedTemplates = useMemo(() => templates.filter((template) => template?.id && template?.content), [templates]);
 
-    return (
-        <section className="system-fields-card inquiry-panel flex h-full min-h-0 basis-[36%] flex-col overflow-hidden rounded-2xl p-4" dir="rtl">
-            <div className="system-fields-card__header shrink-0 border-b border-[var(--color-border)] pb-3">
-                <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                        <h2 className="text-lg font-black inquiry-primary-text">{LABEL_SYSTEM_FIELDS}</h2>
-                        <TicketNumberCopyButton number={inquiryNumber} displayValue={inquiryId} />
-                    </div>
-                </div>
-
-                <div className="system-fields-card__creator mt-3 flex items-center gap-2 text-[12px] font-bold inquiry-secondary-text">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-white dark:bg-slate-700">ע</span>
-                    <span>{LABEL_OPENED_BY}</span>
-                    <span className="font-black inquiry-primary-text">{openedBy || 'המשתמש המחובר'}</span>
-                </div>
-            </div>
-
-            <div className="system-fields-card__body flex min-h-0 flex-1 flex-col gap-3 pt-3">
+    const controls = {
+        customerId: (
                 <TextField
                     fieldId="customerId"
                     label={LABEL_CUSTOMER_ID}
@@ -103,13 +89,10 @@ const SystemFieldsCard = ({
                     onValueChange={(value) => setField('personalId', value)}
                     placeholder={PLACEHOLDER_CUSTOMER_ID}
                     action={<button type="button" onClick={onOpenHistory} className="inquiry-control text-right inquiry-control--active inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-black"><Icon name="history" className="h-3.5 w-3.5" /> {LABEL_HISTORY}{historyCount ? ` (${historyCount})` : ''}</button>}
-                />
-
-                <CustomerContactLookup personalNumber={fields.personalId} name={fields.customerName} phone={fields.phone}
-                    onName={value => setField('customerName', value)} onPhone={value => setField('phone', value)} />
-                <TextField fieldId="customerName" label={LABEL_CUSTOMER_NAME} required icon="user" value={fields.customerName} onChange={(event) => setField('customerName', event.target.value)} placeholder={PLACEHOLDER_CUSTOMER_NAME} />
-                <TextField fieldId="phone" maxLength={10} onPaste={event => checkPaste(event, 'phone')} label={LABEL_PHONE} required icon="phone" value={fields.phone} onChange={(event) => setField('phone', event.target.value)} placeholder={PLACEHOLDER_PHONE} />
-
+                />),
+        customerName: <TextField fieldId="customerName" label={LABEL_CUSTOMER_NAME} required icon="user" value={fields.customerName} onChange={(event) => setField('customerName', event.target.value)} placeholder={PLACEHOLDER_CUSTOMER_NAME} />,
+        phone: <TextField fieldId="phone" maxLength={10} onPaste={event => checkPaste(event, 'phone')} label={LABEL_PHONE} required icon="phone" value={fields.phone} onChange={(event) => setField('phone', event.target.value)} placeholder={PLACEHOLDER_PHONE} />,
+        priority: (
                 <div data-inquiry-system-field="priority" data-learning-anchor="form-priority">
                     <FieldLabel required>{LABEL_PRIORITY}</FieldLabel>
                     <select aria-label={LABEL_PRIORITY} value={fields.priority} onChange={(event) => setField('priority', event.target.value)} className={`${fieldBase} text-right`}>
@@ -117,8 +100,8 @@ const SystemFieldsCard = ({
                         <option>{PRIORITY_MEDIUM}</option>
                         <option>{PRIORITY_HIGH}</option>
                     </select>
-                </div>
-
+                </div>),
+        description: (
                 <div data-inquiry-system-field="description" className="system-fields-card__description relative flex min-h-0 flex-1 flex-col px-[2px] pb-[2px] pt-[3px]">
                     <div className="system-fields-card__description-label mb-1 flex h-6 items-center justify-between gap-2">
                         <label className="text-[12px] font-black inquiry-primary-text">{descriptionLabel} {descriptionRequired && <span className="text-[var(--color-danger-text)]">*</span>}</label>
@@ -163,7 +146,29 @@ const SystemFieldsCard = ({
                         placeholder={descriptionPlaceholder}
                     />
                     {descriptionHelpText && <p className="mt-2 text-right text-[11px] font-semibold leading-5 inquiry-muted-text">{descriptionHelpText}</p>}
+                </div>)
+    };
+    return (
+        <section className="system-fields-card inquiry-panel flex h-full min-h-0 basis-[36%] flex-col overflow-hidden rounded-2xl p-4" dir="rtl"
+            inert={preview ? '' : undefined} data-creation-system-preview={preview || undefined}>
+            <div className="system-fields-card__header shrink-0 border-b border-[var(--color-border)] pb-3">
+                <div className="flex items-center gap-3">
+                    <h2 className={preview ? '' : 'text-lg font-black inquiry-primary-text'}>{preview && <Icon name="database" />}{LABEL_SYSTEM_FIELDS}</h2>
+                    {!preview && <TicketNumberCopyButton number={inquiryNumber} displayValue={inquiryId} />}
                 </div>
+                <div className="system-fields-card__creator mt-3 flex items-center gap-2 text-[12px] font-bold inquiry-secondary-text">
+                    {preview ? <Icon name="user" /> : <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-white dark:bg-slate-700">ע</span>}
+                    <span>{LABEL_OPENED_BY}</span>
+                    <span className="font-black inquiry-primary-text">{openedBy || 'המשתמש המחובר'}</span>
+                    {preview && <TicketNumberCopyButton displayValue={inquiryId} />}
+                </div>
+            </div>
+
+            {!preview && <CustomerContactLookup personalNumber={fields.personalId} name={fields.customerName} phone={fields.phone}
+                onName={value => setField('customerName', value)} onPhone={value => setField('phone', value)} />}
+            <div className="system-fields-card__body min-h-0 flex-1 pt-3 flex flex-col gap-3">
+                {systemCreationIds.map(id => preview ? <div key={id} className="tamar-creation-system-field"><Icon name="lock" />{controls[id]}</div>
+                    : <React.Fragment key={id}>{controls[id]}</React.Fragment>)}
             </div>
         </section>
     );

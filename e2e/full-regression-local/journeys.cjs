@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { startAcceptanceBrowser, expect, navigate, id, request } = require('../itzi/acceptance-browser-runtime.cjs');
+const { startAcceptanceBrowser, expect, navigate, navigateThroughSidebar, id, request } = require('../itzi/acceptance-browser-runtime.cjs');
 const { login, api, successful, createThroughUi, showTicket, ownedTickets, browserTransfer, browserClose,
     responseFor, assertOk, screenshots, log } = require('./browser.cjs');
 
@@ -24,7 +24,8 @@ async function addField(page, room, field) {
 }
 
 async function openFieldEditor(page, name) {
-    await navigate(page, 'settings');
+    await navigateThroughSidebar(page, 'settings');
+    await page.getByRole('button', { name: 'הגדרות פנייה', exact: true }).click();
     await page.locator('.tamar-settings-active-region').getByText(name, { exact: true }).click();
     return page.locator('.tamar-central-field-editor');
 }
@@ -267,6 +268,7 @@ async function run() {
             const tabs = admin.getByRole('navigation', { name: 'טאבי מרכז שליטה', exact: true });
             await expect(tabs).toBeVisible();
             for (const name of ['ביצועים ותפעול', 'משתמשים והרשאות', 'בקרת מערכת', 'יומן שינויים', 'מבנה ארגוני']) {
+                if (name === 'משתמשים והרשאות') await admin.getByRole('button', { name: 'ניהול והגדרות', exact: true }).click();
                 const tab = tabs.getByRole('button', { name, exact: true });
                 await tab.click();
                 await expect(tab).toHaveAttribute('aria-current', 'page');
@@ -320,6 +322,8 @@ async function run() {
                     assert.equal(String(landed.originalRoomId), room);
                     assert.equal(String(landed.currentRoomId), target.roomId);
                     assert.equal(landed.status, 'CLOSED');
+                    const details = source.getByTestId('ticket-details-modal');
+                    if (await details.isVisible()) await source.getByTestId('ticket-details-close').click();
                 }
             });
         }));

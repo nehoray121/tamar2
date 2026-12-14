@@ -1,11 +1,13 @@
 const AppError = require('../../../shared/errors/AppError.js');
 const Setting = require('../../settings/models/OrganizationSetting.js');
 const { validateDependentValues } = require('./dependentFieldValidation.js');
+const { hasChoices, hasSelection, validateNotesDefinition, validateCheckboxChoices } = require('./checkboxNotes.js');
 const invalid = (field, message) => { throw new AppError({statusCode:400,code:'INVALID_TYPED_FIELD_VALUE',message:`${field.name || field.id}: ${message}`,fieldErrors:{[field.id]:message}}); };
 const isTimeValue = value => typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 function validateTypedDefinitions(fields = []) {
     require('./fieldDefinitionContract.js').validateFieldDefinitions(fields);
     for (const field of fields) {
+        validateNotesDefinition(field, invalid);
         if (!['time','checkboxes'].includes(field.type)) continue;
         if (field.parentId) invalid(field,'סוג זה אינו תומך בתלות בין שדות.');
         if (field.type === 'checkboxes' && (!Array.isArray(field.options) || field.options.some(v=>typeof v!=='string'||!v.trim()||v.length>200) || new Set(field.options).size!==field.options.length)) invalid(field,'אפשרויות הקבוצה חייבות להיות מחרוזות ייחודיות.');
@@ -16,8 +18,13 @@ function validateTypedValues(fields, incoming = {}, previous, context = {}) {
     if (!Array.isArray(fields ?? []) || (fields || []).some(field => !field || typeof field.id !== 'string')) {
         throw new AppError({ statusCode: 400, code: 'INVALID_FIELD_DEFINITIONS', message: 'Invalid field definitions' });
     }
-    fields = (fields || []).filter(field => field.id !== 'customerEmail');
+    fields = (fields || []).filter(field => field.id !== 'customerEmail').map(field => field.id === 'treatment'
+        ? { ...field, type: 'longtext', parentId: undefined, minLength: undefined, maxLength: 20000 } : field);
     incoming = require('./fieldValues.js').sanitizeFieldValues(incoming);
+    if (Object.hasOwn(incoming, 'treatment') && incoming.treatment != null && incoming.treatment !== previous?.treatment
+        && (typeof incoming.treatment !== 'string' || incoming.treatment.length > 20000)) {
+        invalid({ id: 'treatment', name: 'אופן טיפול' }, 'יש להזין טקסט באורך של עד 20,000 תווים.');
+    }
     for (const [id, name] of [['customerId', 'מספר אישי'], ['phone', 'טלפון'], ['customerName', 'שם לקוח']]) {
         if (Object.hasOwn(incoming, id) && incoming[id] !== previous?.[id]
             && (typeof incoming[id] !== 'string' || !incoming[id].trim())) {
@@ -58,9 +65,6 @@ function validateTypedValues(fields, incoming = {}, previous, context = {}) {
             if (handling.required && (typeof value !== 'string' || !value.trim())) {
                 invalid(handling, 'יש להשלים את אופן הטיפול לפני פרסום וסגירה.');
             }
-            if (value && handling.type === 'select' && handling.options?.length && !handling.options.includes(value)) {
-                invalid(handling, 'יש לבחור אופן טיפול תקין.');
-            }
         }
     }
     for (const field of fields || []) {
@@ -73,11 +77,17 @@ function validateTypedValues(fields, incoming = {}, previous, context = {}) {
             if (value !== '' && !isTimeValue(value)) invalid(field,'יש להזין שעה תקינה בפורמט HH:mm ללא תאריך ושניות.');
             if (field.required && field.showInNewInquiry !== false && value==='') invalid(field,'שדה חובה.');
             result[field.id]=value;
+        } else if (hasChoices(value)) {
+            const choices = validateCheckboxChoices(field, value, previous?.[field.id], invalid);
+            if (field.required && field.showInNewInquiry !== false && !hasSelection(choices)) invalid(field, 'יש לבחור לפחות אפשרות אחת.');
+            result[field.id] = choices;
         } else {
             if (!Array.isArray(value) || value.some(v=>typeof v!=='string')) invalid(field,'יש לשלוח מערך של אפשרויות.');
+            if (hasChoices(previous?.[field.id])) invalid(field, 'יש לערוך את האפשרויות וההערות יחד.');
             const options=field.options||[],historical=Array.isArray(previous?.[field.id])?previous[field.id]:[];
             if (value.some(v=>!options.includes(v)&&!historical.includes(v))) invalid(field,'אפשרות לא מוכרת.');
             const ordered=[...new Set([...options.filter(v=>value.includes(v)),...value.filter(v=>!options.includes(v))])];
+            if (field.checkboxNotes?.enabled && field.checkboxNotes.required && ordered.length) invalid(field, 'יש לבחור הערה לכל אפשרות שסומנה.');
             if(field.required&&field.showInNewInquiry !== false&&!ordered.length)invalid(field,'יש לבחור לפחות אפשרות אחת.');
             result[field.id]=ordered;
         }

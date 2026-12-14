@@ -11,11 +11,17 @@ let serial = 0;
 const id = value => String(value?._id || value);
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 
-async function application({ liveDashboardMode = 'OPEN_ONLY', authMode = 'access_token', itziWindowsTrust } = {}) {
+async function application({ liveDashboardMode = 'OPEN_ONLY', authMode = 'access_token', itziWindowsTrust, accessTokenJwks } = {}) {
     await auth.initializeAuthKeys();
+    if (!['access_token', 'personal_number', 'sharepoint_personal_number'].includes(authMode)) throw Error('Unsupported fixture auth mode');
     const config = auth.createTestConfig();
-    if (!['access_token', 'personal_number'].includes(authMode)) throw Error('Unsupported fixture auth mode');
-    config.auth.mode = authMode;
+    config.auth = authMode === 'sharepoint_personal_number'
+        ? require('../../tamar-server/src/config/env.js').loadEnvironment({ loadDotenv: false, source: {
+            NODE_ENV: 'test', AUTH_MODE: authMode, PORT: '4000', CLIENT_ORIGINS: 'http://localhost:5173',
+            MONGODB_URI: process.env.TEST_MONGODB_URI, MONGODB_DATABASE: 'tamar_management',
+            LOG_LEVEL: 'error', IDENTITY_SIGNING_KEY: auth.HMAC_KEY
+        } }).auth
+        : { ...config.auth, mode: authMode };
     if (!['OPEN_ONLY', 'PENDING_APPROVALS'].includes(liveDashboardMode)) throw Error('Invalid test live dashboard mode');
     config.liveDashboardMode = liveDashboardMode;
     config.itzi = {
@@ -25,7 +31,7 @@ async function application({ liveDashboardMode = 'OPEN_ONLY', authMode = 'access
     };
     const services = createServiceContainer({ config, logger });
     if (itziWindowsTrust) services.itziWindowsTrust = itziWindowsTrust;
-    if (authMode === 'access_token') services.auth.accessTokenVerifier = auth.createVerifier(config.auth);
+    if (authMode === 'access_token') services.auth.accessTokenVerifier = auth.createVerifier(config.auth, accessTokenJwks);
     const server = createApp({ config, logger, services }).listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
     const baseUrl = `http://127.0.0.1:${server.address().port}`;

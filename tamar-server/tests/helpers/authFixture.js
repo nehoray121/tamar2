@@ -37,13 +37,13 @@ const createVerifier = (authConfig = createAuthConfig(), jwks = keys.jwks) => ne
 const signToken = async ({
     subject = 'subject-1', personalNumber = '1000001', displayName = 'Test User', email = 'test@example.com',
     issuer = ISSUER, audience = AUDIENCE, expiresIn = '5m', notBefore, algorithm = 'RS256', kid = 'primary-test-key',
-    privateKey = keys.primary.privateKey, extraClaims = {}, omitSubject = false, omitPersonalNumber = false, omitDisplayName = false
+    privateKey = keys.primary.privateKey, extraClaims = {}, omitSubject = false, omitPersonalNumber = false, omitDisplayName = false, typ
 } = {}) => {
     const claims = { ...extraClaims };
     if (!omitPersonalNumber) claims.personal_number = personalNumber;
     if (!omitDisplayName) claims.name = displayName;
     if (email !== undefined) claims.email = email;
-    let jwt = new SignJWT(claims).setProtectedHeader({ alg: algorithm, kid }).setIssuer(issuer).setAudience(audience).setIssuedAt();
+    let jwt = new SignJWT(claims).setProtectedHeader({ alg: algorithm, kid, ...(typ ? { typ } : {}) }).setIssuer(issuer).setAudience(audience).setIssuedAt();
     if (!omitSubject) jwt = jwt.setSubject(subject);
     if (notBefore !== undefined) jwt = jwt.setNotBefore(notBefore);
     return jwt.setExpirationTime(expiresIn).sign(privateKey);

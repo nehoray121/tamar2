@@ -23,7 +23,7 @@ function harness({ nativeMicrotasks = false, autoConnect = true } = {}) {
     getApiBaseUrl: () => 'https://api.tamar.invalid',
     io: (_url, options) => { const s = new FakeSocket(options); sockets.push(s); return s; },
     // Explicit legacy bearer fixture. Personal-number transport is covered separately.
-    getSocketAuthentication: async () => ({ accessToken: await tokenProvider() }),
+    usesWindowsRequestContext: () => false, getSocketAuthentication: async () => ({ accessToken: await tokenProvider() }),
     BOARD_TYPES: { OPEN: 'OPEN', CLOSED: 'CLOSED', EXTERNAL_SENT: 'EXTERNAL_SENT', EXTERNAL_RECEIVED: 'EXTERNAL_RECEIVED' },
     LOCAL_TRANSFER_RESOLVED_EVENT: 'tamar:transfer-resolved',
     setTimeout: callback => { tasks.set(++taskId, callback); return taskId; },
@@ -385,6 +385,7 @@ async function shellHarness() {
   };
   const useSessionStore = selector => selector(state);
   useSessionStore.getState = () => state;
+  useSessionStore.subscribe = () => () => {};
   const mockReact = { ...React, useState: value => [value, () => {}], useMemo: fn => fn(), useEffect: fn => effects.push(fn), default: React };
   const mocks = {
     react: mockReact,
@@ -392,6 +393,7 @@ async function shellHarness() {
     '../../features/auth/applicationAccess.js': await import('../../../auth/applicationAccess.js'),
     '../../store/session.store.js': { useSessionStore },
     '../../features/tickets/boards/realtime/useServerConnection.js': { useServerConnection: () => ({ api: 'ready', realtime: true }) },
+    '../../features/tickets/boards/api/ticketPageCache.js': await import('../api/ticketPageCache.js'),
     '../../features/learning/learning.store.js': { useLearningStore: selector => selector({ tour: null }), clearGuidance() {} },
     '../../features/auth/runtimeAuthentication.js': { loadLocalAuthenticationUi: async () => null },
     '../../features/tickets/boards/realtime/boardSocket.js': {

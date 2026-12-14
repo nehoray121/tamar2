@@ -24,7 +24,7 @@ class PersonalNumberIdentityService {
             displayName: 'משתמש תמר' });
     }
 
-    fromHttp(request) {
+    fromHttp(request, initialPersonalNumber) {
         const headerNames = ['x-tamar-personal-number', 'x-tamar-personal-number-encoded'];
         const occurrences = (request.rawHeaders || []).filter((_, index, headers) => (
             index % 2 === 0 && headerNames.includes(String(headers[index]).toLowerCase())
@@ -43,7 +43,7 @@ class PersonalNumberIdentityService {
             catch { throw error('PERSONAL_NUMBER_INVALID', 'Invalid user-identifier encoding'); }
             return this.fromValue(decoded);
         }
-        return this.fromValue(plain);
+        return this.fromValue(plain === undefined ? initialPersonalNumber : plain);
     }
 
     fromSocket(socket) { return this.fromValue(socket.handshake?.auth?.personalNumber); }

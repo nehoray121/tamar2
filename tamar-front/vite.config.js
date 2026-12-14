@@ -13,7 +13,7 @@ export function createTamarConfig({ command, mode }, root = frontendRoot) {
     .map(entry => entry.name);
   if (extras.length) throw new Error(`Only tamar-front/.env is active. Back up and consolidate: ${extras.join(', ')}`);
   if (!fs.existsSync(path.join(root, '.env'))) throw new Error('Create tamar-front/.env using ENV-GUIDE.md');
-  const publicKeys = ['VITE_TAMAR_LOGIN_MODE', 'VITE_API_BASE_URL'];
+  const publicKeys = ['VITE_TAMAR_LOGIN_MODE', 'VITE_API_BASE_URL', 'VITE_SHAREPOINT_PROOF_FIELD'];
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.startsWith('VITE_')));
   let env;
   try {

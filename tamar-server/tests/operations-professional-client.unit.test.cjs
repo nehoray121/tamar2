@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { OperationsProfessionalClient, SupportReportClient } = require('../../e2e/itzi/operations-professional-client.cjs');
 const document = require('../scripts/write-itzi-openapi.js');
-const checkedIn = require('../../docs/itzi-openapi.json');
+const checkedIn = require('../docs/itzi-openapi.json');
 const temporary = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tamar-professional-client-'));
 const cleanup = directory => {
     const resolved = fs.realpathSync(directory);

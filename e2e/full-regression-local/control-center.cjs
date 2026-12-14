@@ -21,6 +21,7 @@ const fillTicket = (room, label, priority = 'LOW') => ({ roomId: room, subject: 
 
 async function openCenter(page) {
     await navigate(page, 'super_admin');
+    await page.getByRole('button',{name:'תצוגה מפורטת קודמת',exact:true}).click();
     await expect(page.getByRole('heading', { name: 'מרכז שליטה מערכתי', exact: true })).toBeVisible();
     await expect(box(page)).toHaveAttribute('dir', 'rtl');
 }
@@ -239,7 +240,20 @@ async function auditData(env) {
             const response = await actorRequest(env, actor, dataPath);
             assert.equal(response.status, 403);
             const browser = await login(env, actor, source);
-            try { await expect(browser.page.getByRole('button', { name: 'מרכז שליטה', exact: true })).toHaveCount(0); }
+            try {
+                const button = browser.page.getByRole('button', { name: 'מרכז שליטה', exact: true });
+                // V2 opens scoped analytics to managers. The original system-wide endpoint
+                // above and the privileged management tabs must remain inaccessible.
+                if (actor === 'ordinary') {
+                    await expect(button).toHaveCount(0);
+                } else {
+                    await expect(button).toHaveCount(1);
+                    await button.click();
+                    await expect(browser.page.locator('[data-metric=open]')).toBeVisible();
+                    await expect(browser.page.getByRole('button', {name:'ניהול והגדרות'})).toHaveCount(0);
+                    await expect(browser.page.getByRole('button', {name:'תצוגה מפורטת קודמת'})).toHaveCount(0);
+                }
+            }
             finally { await browser.context.close(); }
         }
         assert.equal((await actorRequest(env, 'super', dataPath + '?environmentId=' + id(fixture.graphs[2].environment))).status, 403);
@@ -320,6 +334,7 @@ async function auditInteractions(env) {
         await route.fulfill({ status: 503, json: { success: false, error: { code: 'SYNTHETIC_SLOW_UNAVAILABLE', message: 'תקלה זמנית בסביבת הבדיקה' } } });
     }, { times: 1 });
     await navigate(page, 'super_admin');
+    await page.getByRole('button',{name:'תצוגה מפורטת קודמת',exact:true}).click();
     await expect(page.getByText('טוען נתוני מרכז שליטה...', { exact: true })).toBeVisible();
     await screenshots(page, 'control-center-loading');
     const errorPanel = page.getByRole('alert').filter({ hasText: 'לא ניתן לטעון את מרכז השליטה' });
@@ -482,13 +497,13 @@ const profileControlCenter = {
     enforce: 'pre',
     transform(source, moduleId) {
         if (!moduleId.replaceAll('\\', '/').endsWith('/pages/SuperAdminPage/SuperAdminPage.jsx')) return;
-        const entry = 'export default SuperAdminPage;';
+        const entry = 'export default function ControlCenterPage(';
         assert.ok(source.includes(entry));
-        return source.replace(entry, `export default function ProfiledControlCenter(props) {
+        return source.replace(entry, 'function ControlCenterPage(') + `export default function ProfiledControlCenter(props) {
             return <React.Profiler id="control-center" onRender={(_, phase, actualMs) => {
                 (window.__TAMAR_CONTROL_CENTER_COMMITS__ ??= []).push({ phase, actualMs });
-            }}><SuperAdminPage {...props} /></React.Profiler>;
-        }`);
+            }}><ControlCenterPage {...props} /></React.Profiler>;
+        }`;
     }
 };
 

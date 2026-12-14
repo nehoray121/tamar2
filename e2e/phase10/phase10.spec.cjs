@@ -6,7 +6,6 @@ const OrganizationMembership = require('../../tamar-server/src/modules/membershi
 process.env.NODE_ENV = 'test';
 process.env.MONGODB_DATABASE = 'tamar_test';
 
-test.describe.configure({ mode: 'serial' });
 let harness;
 const seeded = {};
 const row = (page, itemId) => page.locator('[data-testid="board-item-row"][data-board-item-id="' + itemId + '"]');
@@ -50,7 +49,8 @@ const selectSentExternal = async (page) => {
 };
 
 test.beforeAll(async () => {
-    harness = await new Phase9VHarness().start();
+    harness = new Phase9VHarness();
+    await harness.start();
     seeded.continuity = 'P10 continuity A-B-C';
     await createMessage('A1', harness.fixture.tickets.transfer, seeded.continuity);
     seeded.pagination = [];
@@ -68,6 +68,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
     if (harness) await harness.close();
 });
+test.afterEach(async () => { if (harness) await harness.closePages(); });
 
 test('P10-E2E-001 OPEN chat creates with UUID, reloads and idempotent replay does not duplicate', async () => {
     const { page } = await harness.newPage({ actor: 'A1', room: 'a', view: 'open_complaints' });
@@ -147,12 +148,16 @@ test('P10-E2E-004 external Transfer row opens Message API with Ticket ID, never 
     const { page } = await harness.newPage({ actor: 'B1', room: 'b', view: 'external' });
     const ticketId = harness.fixture.tickets.transfer;
     const transferId = harness.fixture.transfers.ab;
+    const messageRequests = [];
+    page.on('request', request => {
+        const pathname = new URL(request.url()).pathname;
+        if (pathname.endsWith('/messages')) messageRequests.push(pathname);
+    });
     const drawer = await openChat(page, { itemId: transferId, ticketId });
     await expect(drawer).toHaveAttribute('data-ticket-id', ticketId);
     expect(ticketId).not.toBe(transferId);
-    const messageRequests = await page.evaluate(() => performance.getEntriesByType('resource').map((entry) => entry.name).filter((name) => name.includes('/messages')));
-    expect(messageRequests.some((url) => url.includes('/tickets/' + ticketId + '/messages'))).toBe(true);
-    expect(messageRequests.some((url) => url.includes('/tickets/' + transferId + '/messages'))).toBe(false);
+    expect(messageRequests).toContain('/api/tickets/' + ticketId + '/messages');
+    expect(messageRequests).not.toContain('/api/tickets/' + transferId + '/messages');
 });
 
 test('P10-E2E-005 A-B-C chat is continuous for previous Room, current source and pending destination', async () => {
@@ -250,10 +255,18 @@ test('P10-E2E-008 stale edit shows real version conflict, server truth and prese
     await item.getByTestId('chat-message-edit-save-' + created.message.id).click();
     expect((await conflictResponse).status()).toBe(409);
     await expect(drawer.getByText('גרסת השרת: ' + serverText, { exact: true })).toBeVisible();
-    await expect(item.getByTestId('chat-message-edit-input-' + created.message.id)).toHaveValue(draft);
+    const editInput = item.getByTestId('chat-message-edit-input-' + created.message.id);
+    const save = item.getByTestId('chat-message-edit-save-' + created.message.id);
+    await expect(editInput).toHaveValue(draft);
+    await expect(save).toBeDisabled();
+    await drawer.getByTestId('ticket-chat-edit-reload').click();
+    await expect(editInput).toHaveValue(serverText);
+    await editInput.fill(draft);
     const retry = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith('/messages/' + created.message.id) && response.status() === 200);
-    await item.getByTestId('chat-message-edit-save-' + created.message.id).click();
-    expect((await retry).status()).toBe(200);
+    await save.click();
+    const retried = await retry;
+    expect(retried.status()).toBe(200);
+    expect(retried.request().headers()['if-match']).toBe('"2"');
     await expect(item.getByText(draft, { exact: true })).toBeVisible();
 });
 
@@ -323,14 +336,31 @@ test('P10-E2E-012 membership revocation removes active access and cached content
     await expect(drawer.getByText(content, { exact: true })).toBeVisible();
     await OrganizationMembership.updateMany({ userId: harness.fixture.actors.A2.id }, { $set: { isActive: false } });
     await opened.page.getByTestId('ticket-chat-close').click();
-    const denied = opened.page.waitForResponse((response) => response.request().method() === 'GET'
-        && response.url().includes('/tickets/' + ticketId + '/messages?') && [403, 404].includes(response.status()));
-    await opened.page.getByTestId('ticket-details-modal').getByRole('button', { name: 'צ׳אט הפנייה', exact: true }).click();
-    await denied;
+    await expect(drawer).toHaveCount(0);
+    await opened.page.evaluate(text => {
+        window.__revokedChatWasShown = false;
+        new MutationObserver(() => {
+            if (document.querySelector('[data-testid="ticket-chat-drawer"]')?.textContent.includes(text)) {
+                window.__revokedChatWasShown = true;
+            }
+        }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    }, content);
+    const reopen = opened.page.getByTestId('ticket-details-modal').getByRole('button', { name: 'צ׳אט הפנייה', exact: true });
+    if (await reopen.isVisible()) await reopen.click();
+    const denied = await harness.api('A2', '/api/tickets/' + ticketId + '/messages?limit=50');
+    expect([403, 404]).toContain(denied.response.status);
     drawer = opened.page.getByTestId('ticket-chat-drawer');
-    await expect(drawer.getByRole('alert')).toBeVisible();
+    await expect.poll(async () => {
+        if (await drawer.getByRole('alert').isVisible()) return true;
+        return opened.page.evaluate(async () => {
+            const state = (await import('/src/store/session.store.js')).useSessionStore.getState();
+            return !document.querySelector('[data-testid="ticket-chat-drawer"]')
+                && ['ACCESS_REQUIRED', 'ACCESS_REQUEST_PENDING', 'DENIED'].includes(state.authorizationStatus);
+        });
+    }).toBe(true);
     await expect(drawer.getByText(content, { exact: true })).toHaveCount(0);
     await expect(drawer.getByTestId('ticket-chat-composer')).toHaveCount(0);
+    expect(await opened.page.evaluate(() => window.__revokedChatWasShown)).toBe(false);
 });
 
 test('P10-E2E-013 plain text is escaped, mixed direction is readable and no attachment control exists', async () => {

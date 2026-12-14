@@ -1,4 +1,4 @@
-import { createOrganizationalAuthentication } from './organizationalAuthentication.js';
+import { createWindowsAuthentication } from './organizationalAuthentication.js';
 import { assertLocalDevelopmentAvailable, readRuntimeConfiguration } from '../../config/runtimeConfiguration.js';
 
 let runtimePromise;
@@ -31,10 +31,13 @@ export const getRuntimeAuthentication = async () => {
     if (!runtimePromise) {
         const config = readRuntimeConfiguration();
         if (config.loginMode === 'LOCAL') assertLocalDevelopmentAvailable();
+        if (config.loginMode === 'PROD' && typeof window !== 'undefined' && window.location.origin !== config.apiBaseUrl) {
+            throw Object.assign(new Error('PROD requires the same HTTPS origin for Tamar and its API'), { code: 'TAMAR_CONFIG_INVALID' });
+        }
         prepareStoredContext(config.contextKey);
         runtimePromise = import.meta.env.DEV && config.loginMode === 'LOCAL'
             ? import('./local/localDevelopmentAuth.js').then(module => module.localDevelopmentAuth)
-            : Promise.resolve(createOrganizationalAuthentication());
+            : Promise.resolve(createWindowsAuthentication());
     }
     return runtimePromise;
 };

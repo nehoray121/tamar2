@@ -21,10 +21,7 @@ export const loadPendingTransfers = (roomId, signal) => loadApprovalPages(roomId
 export function useLiveBoardData({ room, scopeKey, availability, rooms = [] }) {
     const [state, setState] = useState({ scopeKey: '', snapshot: null, lastOk: 0, connected: false, error: '' });
     const roomId = String(room?.backendId || room?.id || '');
-    // Availability's `enabled` describes routing, not read permission. A room
-    // may still have pending items after routing changes. The existing items
-    // endpoint remains the authority for whether this user may read them.
-    const intakeEnabled = availability.status === 'ready' || availability.lastVerified === true;
+    const intakeEnabled = availability.enabled === true;
     const contextKey = JSON.stringify([scopeKey, intakeEnabled]);
     const currentContext = useRef({ room, rooms });
     currentContext.current = { room, rooms };
@@ -68,13 +65,13 @@ export function useLiveBoardData({ room, scopeKey, availability, rooms = [] }) {
         const subscriptions = [
             subscribeRoomDashboardRealtime({ roomId, onInvalidate: refresh,
                 onConnectionChange: connected => { if (!disposed) setState(previous => ({ ...previous, connected })); } }),
-            subscribeItziRealtime({ roomId, onInvalidate: refresh })
+            ...(intakeEnabled ? [subscribeItziRealtime({ roomId, onInvalidate: refresh })] : [])
         ];
         refresh();
         return () => { disposed = true; controller?.abort(); clearTimeout(timer); subscriptions.forEach(unsubscribe => unsubscribe()); };
     }, [roomId, contextKey, intakeEnabled]);
     const current = state.scopeKey === contextKey ? state : { snapshot: null, lastOk: 0, connected: false, error: '' };
-    return { ...current, error: current.error || (availability.error && availability.error.status !== 403 ? availability.error.message : ''),
+    return { ...current, intakeEnabled, error: current.error || (intakeEnabled && availability.error ? availability.error.message : ''),
         pendingKnown: availability.status === 'ready' || availability.lastVerified === true || availability.error?.status === 403,
         pendingMessage: availability.status === 'error' ? 'בקשות ממתינות לקליטה אינן זמינות' : 'בקשות ממתינות לקליטה: בודק זמינות' };
 }

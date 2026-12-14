@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 2,
+  "externalRequestId": "2f3bdfe0-ab8c-4f69-b7fb-64ddc180a728",
+  "ou": "0012345678",
+  "subject": "דיווח סינתטי עבור משתמש אחר",
+  "description": "במחשב התקלה אין חיבור לרשת. הדיווח נשלח ממחשב אחר; לא בוצעו בדיקות מרוחקות ולא צורף קובץ.",
+  "priority": "HIGH",
+  "requester": {
+    "claimedPersonalNumber": "0000123",
+    "displayName": "פונה בדיקה ב",
+    "phone": "0500000000"
+  },
+  "device": {
+    "hostname": "SYNTHETIC-AFFECTED-PC",
+    "appVersion": "Support 3.3.15"
+  },
+  "submission": {
+    "mode": "ON_BEHALF",
+    "deviceRelationship": "OTHER_DEVICE",
+    "diagnosticsSource": "NOT_COLLECTED",
+    "sendingDevice": {
+      "hostname": "SYNTHETIC-SENDER-PC",
+      "os": "Windows synthetic sender"
+    }
+  },
+  "diagnostics": [
+    { "code": "REMOTE_NETWORK", "result": "not_run", "summary": "לא בוצעה בדיקה במחשב התקלה" }
+  ]
+}

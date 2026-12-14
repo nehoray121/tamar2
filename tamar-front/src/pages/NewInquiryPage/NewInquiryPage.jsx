@@ -10,13 +10,17 @@ import InquiryDestinationDrawer from '../../features/inquiries/components/Inquir
 import InternalChatDrawer from '../../features/inquiries/components/InternalChatDrawer.jsx';
 import CustomerHistoryDrawer from '../../features/inquiries/components/CustomerHistoryDrawer.jsx';
 import PublishActions from '../../features/inquiries/components/PublishActions.jsx';
+import SubmissionGuidelinesDialog from '../../features/inquiries/components/SubmissionGuidelinesDialog.jsx';
 import PersonalAssignmentDrawer from '../../features/tickets/components/PersonalAssignmentDrawer.jsx';
 import { useInquiryForm } from '../../features/inquiries/hooks/useInquiryForm.js';
 import { registerInquiryShortcuts } from '../../features/inquiries/domain/inquiryShortcuts.js';
 import TicketModal from '../TicketListPage/TicketModal.jsx';
 import './newInquiryLayout.css';
+import { SearchDialog } from '../../features/superAdmin/GlobalSearch.jsx';
+import { normalizePersonalNumberSearch } from '../../utils/personalNumberSearch.js';
 
 const NewInquiryPage = ({ guidedStep } = {}) => {
+    const [historyCustomer,setHistoryCustomer] = useState('');
     const guided = Boolean(guidedStep);
     const form = useInquiryForm({guided});
     const workflowRef = useRef(null);
@@ -118,6 +122,8 @@ const NewInquiryPage = ({ guidedStep } = {}) => {
                     publishing={form.publishing}
                     requiredDone={form.requiredDone}
                     requiredTotal={form.requiredTotal}
+                    showErrors={Boolean(form.submissionError)}
+                    placement={form.creationLayout?.room}
                 />
             </main>
             </div>
@@ -147,7 +153,9 @@ const NewInquiryPage = ({ guidedStep } = {}) => {
                 />
             )}
 
+            {historyCustomer&&<SearchDialog initialCustomer={historyCustomer} close={()=>setHistoryCustomer('')}/>}
             <CustomerHistoryDrawer
+                onTimeline={form.fields.personalId?.trim()?()=>setHistoryCustomer(normalizePersonalNumberSearch(form.fields.personalId.trim())):undefined}
                 open={form.isHistoryOpen}
                 onClose={() => form.setIsHistoryOpen(false)}
                 inquiries={form.openCustomerInquiries}
@@ -167,6 +175,9 @@ const NewInquiryPage = ({ guidedStep } = {}) => {
 
             <ManagerAssignmentDialog state={form.assignmentRecommendation} onChoose={form.chooseRecommendedAssignment} onRetry={form.loadAssignmentRecommendation} />
 
+            {form.submissionError && <p role="alert" className="shrink-0 px-4 py-2 text-sm font-semibold text-[var(--color-danger-text)]">{form.submissionError}</p>}
+            {form.guidelinesDialog && <SubmissionGuidelinesDialog {...form.guidelinesDialog} busy={form.publishing}
+                onBack={form.closeGuidelines} onConfirm={guidelinesVersion => form.publishInquiry({ guidelinesVersion })} />}
             <PublishActions
                 sending={form.sending}
                 closureSummary={form.fields.closureSummary}

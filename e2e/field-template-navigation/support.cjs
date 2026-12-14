@@ -1,3 +1,4 @@
+const { prepareLocalBrowserSession, roomMemberships, dismissLearningOffer, openLoopbackFixture } = require('../support/local-browser-session.cjs');
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -35,7 +36,8 @@ async function setup(page, { large = false, theme = 'dark', baseline = false, ma
         parent.options = Array.from({ length: parentCount }, (_, i) => `ערך ${String(i + 1).padStart(2, '0')}${longParentNames ? ' עם שם ארוך במיוחד לבדיקת תצוגה נגישה' : ''}`);
         child.dependencyMap = Object.fromEntries(parent.options.map((option, i) => [option, [child.options[i % child.options.length]]]));
     }
-    await page.addInitScript(({ theme }) => { window.__TAMAR_AUTH__ = { getAccessToken: async () => 'isolated-browser-fixture' }; localStorage.setItem('tamar-theme-preference', theme); }, { theme });
+    await prepareLocalBrowserSession(page, { theme });
+    await dismissLearningOffer(page);
     if (baseline) await page.route('**/src/app/AppRoutes.jsx', async (route) => {
         const response = await route.fetch();
         await route.fulfill({ response, body: (await response.text()).replace('/src/pages/SettingsPage/SettingsPage.jsx', '/src/pages/SettingsPage/SettingsPage.jsx?editor-baseline') });
@@ -53,7 +55,7 @@ async function setup(page, { large = false, theme = 'dark', baseline = false, ma
         if (url.pathname === '/api/auth/me') data = {
             status: 'AUTHORIZED', user: { id: '444444444444444444444444', name: 'משתמש בדיקה', personalNumber: '1234567' },
             effectiveAccess: { systemIds: [ids.system], environmentIds: [ids.environment], subEnvironmentIds: [ids.sub], roomIds: [roomId] },
-            memberships: [{ role: manager ? 'ROOM_MANAGER' : 'ROOM_USER' }], capabilities: { manageRoom: manager }
+            memberships: roomMemberships(ids, [roomId], manager), capabilities: { manageRoom: manager }
         };
         else if (url.pathname === '/api/access-request-options') data = {
             systems: [{ id: ids.system, name: 'מערכת בדיקה' }], environments: [{ id: ids.environment, name: 'סביבה' }],
@@ -65,23 +67,16 @@ async function setup(page, { large = false, theme = 'dark', baseline = false, ma
                 if (state.delay) await new Promise((resolve) => setTimeout(resolve, state.delay));
                 if (state.fail) return route.fulfill({ status: 500, json: { success: false, error: { code: 'FIXTURE_FAILURE', message: 'שגיאת בדיקה' } } });
                 if (request.headers()['if-match'] !== `"${state.version}"`) return route.fulfill({ status: 409, json: { success: false, error: { code: 'SETTINGS_VERSION_CONFLICT' } } });
-                state.value = request.postDataJSON().value; state.version++;
+                state.value = { ...state.value, ...request.postDataJSON().value }; state.version++;
             }
-            data = { value: state.value, version: state.version };
+            data = { value: state.value, version: state.version, capabilities: { canManageRoomSettings: manager, canEditManagedFields: manager } };
         } else data = { items: [], total: 0, counts: {}, summary: {}, workload: [], pagination: { total: 0, page: 1, pages: 1 } };
         await route.fulfill({ json: { success: true, data } });
     });
     page.on('pageerror', (error) => state.errors.push(error.message));
-    await page.goto('/', { waitUntil: 'commit' });
-    await page.waitForFunction(async () => {
-        const state = (await import('/src/store/session.store.js')).useSessionStore.getState();
-        return state.authStatus === 'authenticated' && Boolean(state.selectedRoom);
-    }, { }, { timeout: 60000 });
-    await page.getByRole('button', { name: 'הגדרות מערכת', exact: true }).click();
-    await page.evaluate(async ({ theme }) => {
-        document.documentElement.classList.toggle('dark', theme === 'dark');
-        document.documentElement.dataset.theme = theme;
-    }, { theme });
+    const settings = page.getByRole('button', { name: 'הגדרות מערכת', exact: true });
+    await openLoopbackFixture(page, '/', manager ? settings : page.locator('aside'));
+    if (manager) await settings.click();
     if (manager) await expect(page.getByRole('heading', { name: 'בחרו תבנית' })).toBeVisible();
     return state;
 }

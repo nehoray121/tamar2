@@ -46,7 +46,9 @@ const detailReadLayout = load('src/features/inquiries/layout/inquiryDetailReadLa
     '../../settings/utils/retiredSystemFields.js': policy,
     './inquiryDetailLayout.js': detailLayout
 });
+const checkboxNotes = load('src/features/inquiries/domain/checkboxNotes.js');
 const tableLayout = load('src/features/inquiries/layout/inquiryTableLayout.js', {
+    '../domain/checkboxNotes.js': checkboxNotes,
     '../domain/inquirySystemControls.js': load('src/features/inquiries/domain/inquirySystemControls.js'),
     '../../settings/constants/settingsDefaults.js': defs,
     '../../settings/utils/retiredSystemFields.js': policy,
@@ -169,10 +171,10 @@ test('save failures remain failures; no false saved response', async () => {
     const { settingsRepository: r } = repository({ async saveRoomSettings() { throw new Error('VERSION_CONFLICT'); } });
     await assert.rejects(r.save('room-A', setup({}), 3), /VERSION_CONFLICT/);
 });
-test('settings API preserves room path and optimistic concurrency header', () => {
+test('settings API preserves room path and optimistic concurrency header', async () => {
     let got;
-    const api = load('src/features/settings/api/settingsApi.js', { '../../tickets/boards/api/authenticatedHttpClient.js': { authenticatedHttpClient() {} } }).createSettingsApi((...args) => { got = args; });
-    api.saveRoomSettings('room/A', { marker: 1 }, 7);
+    const api = load('src/features/settings/api/settingsApi.js', { '../../tickets/boards/api/authenticatedHttpClient.js': { authenticatedHttpClient() {}, getRequestContextVersion: () => 0 } }).createSettingsApi((...args) => { got = args; });
+    await api.saveRoomSettings('room/A', { marker: 1 }, 7);
     assert.equal(got[0], '/api/settings/rooms/room%2FA'); assert.equal(got[1].method, 'PUT'); assert.equal(got[1].headers['If-Match'], '"7"');
 });
 test('serial autosave keeps the newer mapping and updated version', async () => {
@@ -211,29 +213,44 @@ function centralModules(h) {
     const optionTiles = load('src/features/settings/components/FieldOptionTiles.jsx', {
         react, '../../../components/common/Icon.jsx': icon, './FieldEditorDialog.jsx': dialog
     });
+    const settingHelp = { __esModule: true, default: function SettingHelp() {} };
     const dependencies = load('src/features/inquiries/domain/fieldDependencies.js');
     const requiredness = load('src/features/inquiries/domain/dependentRequiredness.js', { './fieldDependencies.js': dependencies });
-    const checkbox = load('src/features/inquiries/components/CheckboxGroup.jsx', { react, '../domain/typedFieldValues.js': load('src/features/inquiries/domain/typedFieldValues.js') });
+    const typed = load('src/features/inquiries/domain/typedFieldValues.js', { './checkboxNotes.js': checkboxNotes });
+    const formFields = load('src/features/inquiries/domain/inquiryFormFields.js', {
+        '../../settings/constants/settingsDefaults.js': defs,
+        '../../settings/utils/retiredSystemFields.js': load('src/features/settings/utils/retiredSystemFields.js'),
+        './typedFieldValues.js': typed, './fieldDependencies.js': dependencies, './dependentRequiredness.js': requiredness
+    });
+    const creationLayout = load('src/features/inquiries/layout/inquiryCreationLayout.js', {
+        '../domain/inquiryFormFields.js': formFields, './inquiryLayout.js': load('src/features/inquiries/layout/inquiryLayout.js')
+    });
     const roomSelect = load('src/features/inquiries/components/RoomFieldSelect.jsx', { react, 'react-dom': { createPortal: node => node }, '../../../components/common/Icon.jsx': icon });
+    const checkbox = load('src/features/inquiries/components/CheckboxGroup.jsx', { react, '../domain/typedFieldValues.js': typed,
+        '../domain/checkboxNotes.js': checkboxNotes, './RoomFieldSelect.jsx': roomSelect });
     const room = load('src/features/inquiries/components/RoomFieldsCard.jsx', {
         react, 'react-router-dom': { Link: 'a' }, '../../../app/routing/tamarNavigation.js': load('src/app/routing/tamarNavigation.js'), './CheckboxGroup.jsx': checkbox, '../domain/fieldDependencies.js': dependencies,
-        '../domain/dependentRequiredness.js': requiredness, '../../../components/common/Icon.jsx': icon, './RoomFieldSelect.jsx': roomSelect
+        '../domain/dependentRequiredness.js': requiredness, '../../../components/common/Icon.jsx': icon, './RoomFieldSelect.jsx': roomSelect,
+        '../layout/inquiryCreationLayout.js': creationLayout, './TimePicker.jsx': { __esModule: true, default: () => null }
     });
     const dependency = load('src/features/settings/components/FieldDependencyEditor.jsx', {
         react, '../../../components/common/Icon.jsx': icon,
+        './SettingHelp.jsx': settingHelp,
         '../../inquiries/components/RoomFieldsCard.jsx': room,
         '../../inquiries/domain/fieldDependencies.js': dependencies,
         '../services/fieldEditorDraft.js': draftService, '../styles/fieldDependencyEditor.css': {}
     }, PRIVATE_EDITOR_EXPORTS);
     const central = load('src/features/settings/components/CentralFieldEditor.jsx', {
         react, '../../../components/common/Icon.jsx': icon, './FieldDependencyEditor.jsx': dependency,
+        './SettingHelp.jsx': settingHelp,
         '../services/fieldEditorDraft.js': draftService, '../constants/settingsDefaults.js': defs,
-        './FieldOptionTiles.jsx': optionTiles, '../styles/centralFieldEditor.css': {}
+        './FieldOptionTiles.jsx': optionTiles, '../styles/centralFieldEditor.css': {},
+        './CheckboxNotesSettings.jsx': { __esModule: true, default: () => null }
     });
-    return { central, dependency, dialog };
+    return { central, dependency, dialog, settingHelp };
 }
 function pageEnv() {
-    const h = hooks(), editorHooks = hooks(), { central, dependency, dialog } = centralModules(editorHooks);
+    const h = hooks(), editorHooks = hooks(), { central, dependency, dialog, settingHelp } = centralModules(editorHooks);
     let settings = legacySettingsFixture(), room = { backendId: 'room-A', name: 'A' }, writes = 0;
     const navigation = load('src/features/settings/services/settingsNavigationGuard.js');
     const draftHook = load('src/features/settings/hooks/useFieldEditorDraft.js', { react: h.React, '../services/fieldEditorDraft.js': draftService, '../services/settingsNavigationGuard.js': navigation,
@@ -246,6 +263,9 @@ function pageEnv() {
         '../../features/drafts/DraftRecoveryNotice.jsx': { __esModule: true, default() {} },
         '../../components/common/useAppDialog.js': { __esModule: true, default: () => async () => true },
         '../../features/sla/SlaSettingsCard.jsx': { __esModule: true, default() {} },
+        '../../features/settings/components/InquiryCreationLayoutEditor.jsx': { __esModule: true, default() {} },
+        '../../features/settings/components/SubmissionGuidelinesSettings.jsx': { __esModule: true, default() {} },
+        '../../features/settings/components/SettingHelp.jsx': settingHelp,
         '../../components/common/Icon.jsx': { __esModule: true, default() {} },
         '../../components/common/PortalMenu.jsx': portalMenu,
         '../../components/common/PageLoadingState.jsx': { PageErrorState() {}, PageLoadingState() {} },

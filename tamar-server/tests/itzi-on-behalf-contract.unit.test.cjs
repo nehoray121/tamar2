@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { validatePayload, fingerprint } = require('../src/modules/itzi/validation.js');
 const { sourceValues } = require('../src/modules/itzi/ItziService.js');
-const example = require('../../docs/itzi-example-request.json');
+const example = require('../docs/itzi-example-request.json');
 const body = () => ({ ...structuredClone(example), submission: { mode: 'ON_BEHALF', deviceRelationship: 'OTHER_DEVICE', diagnosticsSource: 'AFFECTED_DEVICE', sendingDevice: { hostname: 'REPORTER-PC', os: 'Reporter OS' } } });
 test('explicit on-behalf data preserves original bytes, leading zeros and canonical faulty-device field IDs', () => {
     const input = body(), frozen = JSON.stringify(input), hash = fingerprint(input);

@@ -20,6 +20,7 @@ for (const type of Object.keys(templates)) test(`TEMPLATE-NAV-01/11/12 clean exi
     await expect(editor(page).locator('h2')).toHaveText('עריכת שדה: עיר');
     await expect(editor(page)).toHaveAttribute('data-field-id', 'city');
     await expect(save(page)).toBeDisabled();
+    const routeBeforeTemplateSwitch = await page.evaluate(() => location.hash);
     await template(page, type).click(); await expectCreate(page, type);
     await expect(editor(page).getByRole('radiogroup')).toHaveCount(type === 'select' ? 1 : 0);
     if (['select', 'checkboxes'].includes(type)) {
@@ -27,7 +28,7 @@ for (const type of Object.keys(templates)) test(`TEMPLATE-NAV-01/11/12 clean exi
         await expect(editor(page).locator('.tfe-option-label')).toHaveText(['אפשרות 1', 'אפשרות 2']);
     } else await expect(editor(page).locator('[data-editor-section="options"]')).toHaveCount(0);
     expect(state.writes).toHaveLength(0);
-    expect(await page.evaluate(() => location.hash)).toBe('');
+    expect(await page.evaluate(() => location.hash)).toBe(routeBeforeTemplateSwitch);
     expect(state.errors).toEqual([]);
 });
 
@@ -48,7 +49,7 @@ for (const choice of ['keep', 'discard', 'save']) test(`TEMPLATE-NAV-0${{keep:2,
 test('TEMPLATE-NAV-05 failed Save-and-continue preserves draft and destination on retry', async ({ page }) => {
     const state = await setup(page); await choose(page, 'עיר'); await name(page).fill('שם שנשמר בניסיון שני');
     state.fail = true; await template(page, 'checkboxes').click(); await resolve(page, 'save');
-    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('אינו זמין');
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('אירעה תקלה פנימית בשרת');
     await expect(editor(page).locator('.tfe-basics input').first()).toHaveValue('שם שנשמר בניסיון שני');
     await expect(editor(page)).toHaveAttribute('data-field-id', 'city');
     state.fail = false; await resolve(page, 'save'); await expectCreate(page, 'checkboxes');
@@ -88,7 +89,8 @@ test('TEMPLATE-NAV-09/10 explicit create, double click and later Save use one ca
     await name(page).fill('שדה יחיד'); await template(page, 'select').dblclick();
     await expect(page.getByRole('dialog')).toHaveCount(0); await expect(name(page)).toHaveValue('שדה יחיד');
     state.delay = 500; await save(page).dblclick();
-    await expect(editor(page)).toHaveAttribute('data-editor-mode', 'edit');
+    await expect(editor(page)).toHaveCount(0);
+    await choose(page, 'שדה יחיד');
     await expect(editor(page).locator('h2')).toHaveText('עריכת שדה: שדה יחיד');
     const created = state.value.fields.filter(f => f.name === 'שדה יחיד'); expect(created).toHaveLength(1);
     expect(created[0].id).toMatch(/^field-select-/); expect(created[0].id).not.toBe(temporaryId);
@@ -105,12 +107,12 @@ test('create validates name and dependency, failed save retries one creation, ca
     const state = await setup(page); await template(page, 'select').click();
     await name(page).fill(' '); await save(page).click(); await expect(editor(page).getByRole('alert')).toContainText('שם לשדה');
     await name(page).fill('שדה לאחר כישלון');
-    await editor(page).getByRole('radio', { name: 'תלוי בשדה אחר', exact: true }).check();
-    await save(page).click(); await expect(editor(page).getByRole('alert')).toContainText('שדה אב');
+    await editor(page).getByRole('radio', { name: 'אפשרויות לפי שדה אחר', exact: true }).check();
+    await save(page).click(); await expect(editor(page).getByRole('alert')).toContainText('שדה משפיע');
     expect(state.writes).toHaveLength(0);
-    await editor(page).getByRole('radio', { name: 'ללא תלות', exact: true }).check();
-    state.fail = true; await save(page).click(); await expect(editor(page).getByRole('alert')).toContainText('אינו זמין');
-    state.fail = false; await save(page).click(); await expect(editor(page)).toHaveAttribute('data-editor-mode', 'edit');
+    await editor(page).getByRole('radio', { name: 'אפשרויות קבועות', exact: true }).check();
+    state.fail = true; await save(page).click(); await expect(editor(page).getByRole('alert')).toContainText('אירעה תקלה פנימית בשרת');
+    state.fail = false; await save(page).click(); await expect(editor(page)).toHaveCount(0);
     expect(state.writes[0].value.fields.at(-1).id).toBe(state.writes[1].value.fields.at(-1).id);
     expect(state.value.fields.filter(f => f.name === 'שדה לאחר כישלון')).toHaveLength(1);
     await template(page, 'text').click();
@@ -120,42 +122,42 @@ test('create validates name and dependency, failed save retries one creation, ca
 });
 
 test('TEMPLATE-NAV-13 options, dependency configuration and preview are isolated across templates', async ({ page }) => {
-    const state = await setup(page); await choose(page, 'שכונה'); await section(page, 'תצוגה מקדימה').click();
-    await editor(page).locator('.tfe-preview').getByRole('combobox', { name: 'עיר', exact: true }).selectOption('תל אביב');
+    const state = await setup(page); await choose(page, 'שכונה');
+    await editor(page).locator('.tfd-preview').getByRole('combobox', { name: 'עיר', exact: true }).selectOption('תל אביב');
     await expect(save(page)).toBeDisabled();
     await template(page, 'select').click(); await expectCreate(page, 'select');
-    await editor(page).getByRole('radio', { name: 'תלוי בשדה אחר', exact: true }).check();
-    await editor(page).locator('.tfe-parent-field select').selectOption('city');
-    await editor(page).getByRole('checkbox', { name: 'אפשרות 1', exact: true }).check();
+    await editor(page).getByRole('radio', { name: 'אפשרויות לפי שדה אחר', exact: true }).check();
+    await editor(page).getByRole('combobox', { name: /לפי איזה שדה ישתנו האפשרויות/ }).selectOption('city');
+    const rule = editor(page).locator('.tfd-rule').first();
+    await rule.getByRole('button').click();
+    await rule.getByRole('checkbox', { name: 'אפשרות 1', exact: true }).check();
     await template(page, 'text').click(); await resolve(page, 'discard'); await expectCreate(page, 'text');
-    await expect(editor(page).locator('.tfe-option, .tfe-parent-field, .tfe-preview, [role="tablist"]')).toHaveCount(0);
+    await expect(editor(page).locator('.tfe-option, .tfd-editor, .tfd-preview')).toHaveCount(0);
     await template(page, 'select').click(); await expectCreate(page, 'select');
-    await expect(editor(page).getByRole('radio', { name: 'ללא תלות', exact: true })).toBeChecked();
+    await expect(editor(page).getByRole('radio', { name: 'אפשרויות קבועות', exact: true })).toBeChecked();
     await expect(editor(page).locator('.tfe-feedback')).toBeEmpty();
-    await save(page).click(); await expect(editor(page)).toHaveAttribute('data-editor-mode', 'edit');
+    await save(page).click(); await expect(editor(page)).toHaveCount(0);
     const field = state.value.fields.at(-1);
     expect(field.options).toEqual(['אפשרות 1', 'אפשרות 2']); expect(field.parentId).toBeFalsy(); expect(field.dependencyMap).toEqual({});
     for (const key of ['answers', 'preview', 'selectedParent', 'defaultValue']) expect(field).not.toHaveProperty(key);
-    await choose(page, 'שכונה'); await section(page, 'תצוגה מקדימה').click();
-    await expect(editor(page).locator('.tfe-preview').getByRole('combobox', { name: 'עיר', exact: true })).toHaveValue('');
+    await choose(page, 'שכונה');
+    await expect(editor(page).locator('.tfd-preview').getByRole('combobox', { name: 'עיר', exact: true })).toHaveValue('');
 });
 
 test('TEMPLATE-NAV-14 application navigation and browser Back guard the dirty draft', async ({ page }) => {
-    await page.goto('/?before-editor');
     const state = await setup(page); await choose(page, 'עיר'); await name(page).fill('לא לאבד');
     await page.getByRole('button', { name: 'הגדרות תצוגה', exact: true }).click(); await resolve(page, 'keep');
     await expect(name(page)).toHaveValue('לא לאבד');
     await page.getByRole('button', { name: 'דשבורד', exact: true }).click(); await resolve(page, 'keep');
     await expect(name(page)).toHaveValue('לא לאבד');
-    const nativeDialog = page.waitForEvent('dialog');
-    // Dismissing beforeunload deliberately cancels the navigation. Playwright's
-    // navigation promise may wait for a commit that will never occur.
-    const back = page.goBack({ waitUntil: 'commit', timeout: 2000 }).catch(() => null);
-    const dialog = await nativeDialog; expect(dialog.type()).toBe('beforeunload'); await dialog.dismiss(); await back;
+    const settingsUrl = page.url();
+    await page.goBack();
+    await resolve(page, 'keep');
+    await expect(page).toHaveURL(settingsUrl);
     await expect(name(page)).toHaveValue('לא לאבד'); expect(state.writes).toHaveLength(0);
     await template(page, 'date').click(); await resolve(page, 'discard'); await expectCreate(page, 'date');
-    await page.goBack(); await expect(page).toHaveURL(/before-editor/);
-    await page.goForward(); await expect(page).not.toHaveURL(/before-editor/);
+    await page.goBack(); await expect(page).toHaveURL(/#\/dashboard/);
+    await page.goForward(); await expect(page).toHaveURL(settingsUrl);
 });
 
 for (const theme of ['light', 'dark']) for (const width of [1600, 1000]) test(`browser evidence ${theme} ${width}`, async ({ page }) => {

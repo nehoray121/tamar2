@@ -12,7 +12,7 @@ const customerEmailValidator = {
         schemaVersion: { enum: [1] }, dedupKey: { bsonType: 'string', maxLength: 160 },
         ticketId: { bsonType: 'objectId' }, storageEnvironmentId: { bsonType: 'objectId' }, systemId: { bsonType: 'objectId' },
         handlingEnvironmentId: { bsonType: 'objectId' }, handlingRoomId: { bsonType: 'objectId' },
-        eventId: { bsonType: 'string', maxLength: 160 }, eventType: { enum: ['OPENED', 'CLOSED'] },
+        eventId: { bsonType: 'string', maxLength: 160 }, eventType: { enum: ['OPENED', 'UPDATED', 'CLOSED'] },
         eventSequence: { ...numeric, minimum: 1 }, eventAt: { bsonType: 'date' }, recipient: optionalString(254),
         from: optionalString(254), replyTo: optionalString(254), deliveryMode: { enum: ['disabled', 'smtp', 'capture'] },
         snapshot: { bsonType: 'object', additionalProperties: false, required: ['customerName', 'ticketNumber', 'eventAt', 'status', 'handlingRoomName'],

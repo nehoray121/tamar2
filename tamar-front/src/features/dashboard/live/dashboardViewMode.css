@@ -26,7 +26,9 @@
 @media (max-width: 520px) {
     .tamar-dashboard-header-with-mode { gap: 6px; }
     .tamar-dashboard-header-with-mode > .tamar-claude-page-header__actions { gap: 6px; }
-    .tamar-dashboard-header-with-mode .tamar-dashboard-mode-switch button { font-size: 10px; padding-inline: 3px; }
+    .dashboard-page-v4b.dashboard-responsive .tamar-dashboard-header-with-mode { flex-wrap: wrap; }
+    .tamar-dashboard-header-with-mode > .dashboard-header-title { flex-basis: 100%; }
+    .tamar-dashboard-header-with-mode .tamar-dashboard-mode-switch button { padding-inline: 6px; }
 }
 .tamar-live-board-frame { display: block; flex: 1 1 0%; width: 100%; min-height: 0; border: 0; }
 .tamar-v22-app-main.tamar-live-dashboard-main { margin: 0 !important; padding: 0 !important; background: #06111d; }

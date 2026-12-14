@@ -16,6 +16,24 @@ async function navigate(page, view) {
     const key = { new: 'new_complaint', open: 'open_complaints', closed: 'history', intake: 'intake_requests' }[view] || view;
     await page.evaluate(async value => { const { useSessionStore } = await import('/src/store/session.store.js'); useSessionStore.getState().navigate(value); }, key);
 }
+async function navigateThroughSidebar(page, view) {
+    const links = {
+        dashboard: ['dashboard', 'דשבורד'],
+        new: ['new_complaint', 'פנייה חדשה'],
+        open: ['open_complaints', 'פניות פתוחות'],
+        closed: ['history', 'היסטוריית פניות'],
+        external: ['external', /פניות חיצוניות$/],
+        settings: ['settings', 'הגדרות מערכת']
+    };
+    const [route, name] = links[view];
+    const sidebar = page.locator('aside nav');
+    await expect(sidebar).toBeVisible();
+    const current = new RegExp('#/' + route + '(?:[/?]|$)');
+    if (!current.test(page.url())) {
+        await sidebar.getByRole('button', { name, exact: true }).click();
+    }
+    await expect(page).toHaveURL(current);
+}
 async function startAcceptanceBrowser({ output = process.env.TAMAR_ITZI_TEST_OUTPUT, fixtureOptions = {}, configure = true, report = {}, liveDashboardMode = 'OPEN_ONLY', browserPlugins = [], authMode = 'personal_number', loginMode = 'PROD', browserApiOrigin, windowsOnly = false, retainDatabase = false } = {}) {
     if (!output || !process.env.TAMAR_TEST_OWNERSHIP) throw Error('Run through run-isolated.cjs only');
     let runtime, vite, io, browser;
@@ -42,14 +60,14 @@ async function startAcceptanceBrowser({ output = process.env.TAMAR_ITZI_TEST_OUT
         if (!['chrome', 'msedge'].includes(browserChannel)) throw Error('Unsupported isolated browser channel');
         await vite.listen(); browser = await chromium.launch({ headless: true, channel: browserChannel });
         report.browserChannel = browserChannel; report.browserVersion = browser.version(); report.origin = origin;
-        async function createPage({ actor = 'manager', token = fixture.users[actor]?.token, theme = 'light', viewport = { width: 1440, height: 1000 }, roomId = fixtureApi.id(fixture.rooms[0]), go = true } = {}) {
-            const context = await browser.newContext({ viewport, locale: 'he-IL' });
+        async function createPage({ actor = 'manager', token = fixture.users[actor]?.token, theme = 'light', viewport = { width: 1440, height: 1000 }, roomId = fixtureApi.id(fixture.rooms[0]), go = true, hasTouch = false } = {}) {
+            const context = await browser.newContext({ viewport, locale: 'he-IL', hasTouch });
             const personalNumber = token ? runtime.fixtureActorNumbers.get(token) : fixture.users[actor]?.personalNumber;
             if (token && !personalNumber) throw Error('Unknown browser fixture actor; register the number explicitly');
             await context.addInitScript(({ personalNumber, displayName, theme, loginMode }) => {
                 if (window !== window.top) return;
                 localStorage.setItem('tamar-theme-preference', theme);
-                if (loginMode !== 'PROD') return;
+                if (loginMode === 'LOCAL') return;
                 // Synthetic JSOM is restricted to this isolated browser fixture.
                 // The real API enforces its configured auth mode and stored permissions.
                 const profile = { get_userProfileProperties: () => ({ UserName: window.__TAMAR_FIXTURE_PROFILE_NUMBER__ ?? personalNumber, USER_ID: 'fixture-display-login', PreferredName: displayName }) };
@@ -82,4 +100,4 @@ async function startAcceptanceBrowser({ output = process.env.TAMAR_ITZI_TEST_OUT
         return { runtime, fixture, origin, browser, io, createPage, close, output };
     } catch (error) { await close(); throw error; }
 }
-module.exports = { startAcceptanceBrowser, navigate, ok, expect, ...fixtureApi };
+module.exports = { startAcceptanceBrowser, navigate, navigateThroughSidebar, ok, expect, ...fixtureApi };

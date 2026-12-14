@@ -47,6 +47,8 @@ export function adaptLiveBoard(payload, room, pending = [], transfers = [], room
             status: row.status === 'open' ? 'פתוחה' : row.status === 'closed' ? 'סגורה' : text(row.status),
             isOpen: row.status === 'open', urgency: row.priorityKey,
             created: timestamp(row.createdAt), closed: timestamp(row.closedAt),
+            nearDeadline: row.sla?.status === 'near',
+            dueWithinAttentionWindow: row.sla?.dueWithinAttentionWindow === true,
             breached: row.sla?.status === 'breached',
             breachMinutes: row.sla?.status === 'breached' && Number.isFinite(row.sla.remainingMs) ? Math.max(0, -row.sla.remainingMs / MINUTE) : null
         })),
@@ -70,6 +72,7 @@ export function attentionItems(open, pending, now) {
         const reasons = []; let rank = 0;
         if (ticket.urgency === 'CRITICAL') { reasons.push(['קריטית', 'var(--err)']); rank = 5; }
         if (ticket.breached) { reasons.push([ticket.breachMinutes === null ? 'חריגת SLA' : 'חריגה של ' + duration(ticket.breachMinutes), 'var(--err)']); rank = Math.max(rank, 4); }
+        if (ticket.dueWithinAttentionWindow) { reasons.push(['עד שעתיים לסיום SLA', 'var(--warn)']); rank = Math.max(rank, 3); }
         if (!ticket.tech) { reasons.push(['ללא מטפל', 'var(--warn)']); rank = Math.max(rank, 2); }
         if (reasons.length) rows.push({ key: ticket.key, id: ticket.id, subject: ticket.subject, reasons, rank, since: ticket.created });
     }

@@ -20,7 +20,8 @@ async function startProductionBrowser(options = {}) {
             catch (error) { if (error.code !== 'ENOENT') throw error; }
         }
         await fs.symlink(path.join(root, 'tamar-front/node_modules'), path.join(buildRoot, 'node_modules'), 'junction');
-        await fs.writeFile(path.join(buildRoot, '.env'), 'VITE_TAMAR_LOGIN_MODE=PROD\nVITE_API_BASE_URL=https://tamar-fixture.invalid\n');
+        const apiOrigin = options.apiOrigin || 'https://tamar-fixture.invalid';
+        await fs.writeFile(path.join(buildRoot, '.env'), `VITE_TAMAR_LOGIN_MODE=PROD\nVITE_API_BASE_URL=${apiOrigin}\n`);
         // Test-only fault injection modifies the isolated build copy, never the workspace.
         if (options.transformProductionSource) await options.transformProductionSource(buildRoot);
         const childEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('VITE_')));
@@ -44,7 +45,7 @@ async function startProductionBrowser(options = {}) {
         return { ...env, origin, receipt, buildRoot,
             createPage: async ({ go = true, ...opts } = {}) => {
                 const result = await env.createPage({ ...opts, go: false });
-                await result.context.route('https://tamar-fixture.invalid/**', async route => {
+                if (!options.apiOrigin) await result.context.route(apiOrigin + '/**', async route => {
                     const url = new URL(route.request().url());
                     try { const response = await route.fetch({ url: env.runtime.baseUrl + url.pathname + url.search }); await route.fulfill({ response }); }
                     catch { await route.abort(); }

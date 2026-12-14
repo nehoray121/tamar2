@@ -1,4 +1,5 @@
 const { Server: SocketServer } = require('socket.io');
+const { randomUUID } = require('node:crypto');
 const { createSocketOptions } = require('../../config/socket.js');
 const { ROLES } = require('../../shared/auth/policy/constants.js');
 const SocketAuthorization = require('./SocketAuthorization.js');
@@ -125,10 +126,51 @@ const scheduleTokenExpiry = (socket, expiresAt, toleranceSeconds) => {
 };
 
 const initializeSocket = ({ httpServer, config, logger, services }) => {
-    const io = new SocketServer(
-        httpServer,
-        createSocketOptions(config.clientOrigins)
-    );
+    const windows = services?.auth?.windowsSessionService;
+    const personalNumberSession = services?.auth?.personalNumberSessionService;
+    const options = createSocketOptions(config.clientOrigins);
+    if (windows) {
+        delete options.cors;
+        options.transports = ['polling'];
+    }
+    const io = new SocketServer(httpServer, options);
+
+    // A polling session ID is transport state. Each poll and POST must still
+    // present a fresh IIS proof for the principal that opened that session.
+    const engineIdentities = new Map();
+    const windowsSockets = new Map();
+    if (windows) {
+        const { assertWindowsRequestOrigin } = require('../../shared/auth/windowsTransport.js');
+        io.engine.use(async (request, response, next) => {
+            request.id = randomUUID();
+            response.setHeader('X-Request-Id', request.id);
+            response.setHeader('Cache-Control', 'no-store');
+            try {
+                assertWindowsRequestOrigin(request, config.clientOrigins);
+                request.windowsAuth = await windows.fromHttp(request);
+                const sid = request._query.sid;
+                const established = engineIdentities.get(sid);
+                if (sid && (!established || established.sessionId !== request.windowsAuth.sessionId
+                    || established.sid !== request.windowsAuth.sid
+                    || established.personalNumber !== request.windowsAuth.personalNumber)) throw new Error('Windows transport identity mismatch');
+                const connected = sid && windowsSockets.get(sid);
+                if (connected && request.windowsAuth.tokenExpiresAt > connected.data.auth.tokenExpiresAt) {
+                    connected.data.auth = request.windowsAuth;
+                    clearTimeout(connected.data.tokenExpiryTimer);
+                    scheduleTokenExpiry(connected, request.windowsAuth.tokenExpiresAt, 0);
+                }
+                next();
+            } catch (error) {
+                logger.warn('socket.windows_request_denied', { requestId: request.id, reason: error.code || 'WINDOWS_TRANSPORT_IDENTITY_MISMATCH' });
+                response.writeHead(error.statusCode || 403, { 'Content-Type': 'application/json' });
+                response.end(JSON.stringify({ code: error.code || 'WINDOWS_TRANSPORT_IDENTITY_MISMATCH' }));
+            }
+        });
+        io.engine.on('connection', transport => {
+            engineIdentities.set(transport.id, transport.request.windowsAuth);
+            transport.once('close', () => engineIdentities.delete(transport.id));
+        });
+    }
 
     const socketAuthorization = new SocketAuthorization({
         io, scopeResolver: services?.scopeResolver, organizationRoomsForAccess
@@ -146,8 +188,14 @@ const initializeSocket = ({ httpServer, config, logger, services }) => {
         io.use(async (socket, next) => {
             try {
                 let auth;
-                if (services.auth.personalNumberIdentityService) {
+                if (windows) {
+                    auth = socket.request.windowsAuth;
+                } else if (personalNumberSession) {
+                    auth = await personalNumberSession.fromSocket(socket);
+                } else if (services.auth.personalNumberIdentityService) {
                     auth = services.auth.personalNumberIdentityService.fromSocket(socket);
+                } else if (services.auth.sharePointSessionService) {
+                    auth = services.auth.sharePointSessionService.fromSocket(socket);
                 } else {
                     if (!services.auth.accessTokenVerifier || !services.auth.claimsMapper) throw new Error('No verified identity provider');
                     const token = services.auth.accessTokenVerifier.extractFromSocket(socket);
@@ -180,8 +228,9 @@ const initializeSocket = ({ httpServer, config, logger, services }) => {
                 // committed while this handshake joined rooms.
                 const currentUser = await services.auth.authenticatedIdentityService.resolveUser(auth);
                 if (user && (!currentUser?.isActive || String(currentUser._id) !== String(user._id))) throw new Error('disabled');
-                if (!services.auth.personalNumberIdentityService) {
-                    scheduleTokenExpiry(socket, auth.tokenExpiresAt, config.auth.clockToleranceSeconds);
+                if (windows || !services.auth.personalNumberIdentityService) {
+                    scheduleTokenExpiry(socket, auth.tokenExpiresAt,
+                        windows || personalNumberSession || services.auth.sharePointSessionService ? 0 : config.auth.clockToleranceSeconds);
                 }
                 next();
             } catch (error) {
@@ -196,12 +245,14 @@ const initializeSocket = ({ httpServer, config, logger, services }) => {
     }
 
     io.on('connection', (socket) => {
+        if (windows) windowsSockets.set(socket.conn.id, socket);
         logger.info('socket.connected', {
             socketId: socket.id,
             userId: socket.data.userId
         });
 
         socket.on('disconnect', (reason) => {
+            if (windows) windowsSockets.delete(socket.conn.id);
             if (socket.data.tokenExpiryTimer) {
                 clearTimeout(socket.data.tokenExpiryTimer);
                 socket.data.tokenExpiryTimer = null;

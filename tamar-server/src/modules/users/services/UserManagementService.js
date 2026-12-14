@@ -34,6 +34,11 @@ const escapedRegex = (value) => String(value).replace(
     '\\$&'
 );
 const sameId = (left, right) => String(left ?? '') === String(right ?? '');
+const validatePersonalNumber = (personalNumber) => {
+    if (!isUserIdentifier(personalNumber)) throw new AppError({ statusCode: 422, code: 'USER_PERSONAL_NUMBER_INVALID',
+        message: 'יש להזין מזהה משתמש.',
+        fieldErrors: { personalNumber: 'יש להזין מזהה משתמש שאינו ריק.' } });
+};
 
 class UserManagementService {
     constructor(dependencies) {
@@ -459,11 +464,8 @@ class UserManagementService {
 
     async create(actorUserId, input) {
         await this.actorAccess(actorUserId);
-        const invalidTargetNumber = () => new AppError({ statusCode: 422, code: 'USER_PERSONAL_NUMBER_INVALID',
-            message: 'יש להזין מזהה משתמש.',
-            fieldErrors: { personalNumber: 'יש להזין מזהה משתמש שאינו ריק.' } });
-        if (!isUserIdentifier(input.personalNumber)) throw invalidTargetNumber();
         const personalNumber = input.personalNumber;
+        validatePersonalNumber(personalNumber);
         let result;
         try {
             result = await withUserLifecycleTransaction(async (session) => {
@@ -595,6 +597,17 @@ class UserManagementService {
         return this.publishPermissions(
             await this.get(actorUserId, targetUserId)
         );
+    }
+
+    async addRoomMembershipByPersonalNumber(actorUserId, input) {
+        validatePersonalNumber(input.personalNumber);
+        const result = await withUserLifecycleTransaction(async (session) => {
+            const membership = await this.membershipService.assignRoomRoleByPersonalNumberInTransaction({
+                ...input, actorUserId
+            }, { session });
+            return this.get(actorUserId, membership.userId, { session });
+        });
+        return this.publishPermissions(result);
     }
 
     async removeMembership(

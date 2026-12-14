@@ -15,7 +15,13 @@ function text(value, max, field, required = true) {
 function headerKey(body, header) {
     if (typeof body?.externalRequestId !== 'string' || !UUID.test(body.externalRequestId) || header !== body.externalRequestId) fail(400, 'INVALID_IDEMPOTENCY_KEY', 'Idempotency-Key must match the lowercase UUID externalRequestId');
 }
-function validatePayload(body, header, { legacyReplay = false } = {}) {
+// IT-Zi PhoneFormat.Format groups Israeli numbers for display. Validate the
+// ticket value without changing the frozen intake body used for replay.
+function ticketPhone(value) {
+    return typeof value === 'string' && /^(?:0[23489]|0[57][0-9])-[0-9]{3}-[0-9]{4}$/.test(value)
+        ? value.replaceAll('-', '') : value;
+}
+function validatePayload(body, header, { legacyReplay = false, client4123 = false } = {}) {
     const payloadKeys = (value, allowed, label) => keys(value, allowed, label, 422);
     payloadKeys(body, ['schemaVersion', 'externalRequestId', 'ou', 'environmentName', 'subject', 'description', 'priority', 'reportedAt', 'requester', 'device', 'diagnostics', 'submission']);
     headerKey(body, header);
@@ -31,11 +37,15 @@ function validatePayload(body, header, { legacyReplay = false } = {}) {
     if (body.requester !== undefined) {
         payloadKeys(body.requester, ['claimedPersonalNumber', 'displayName', 'phone'], 'requester');
         const p = body.requester.claimedPersonalNumber;
-        const historicalNumber = legacyReplay && typeof p === 'string' && /^\d{1,32}$/.test(p);
-        const intakeNumber = typeof p === 'string' && /^\s*[A-Za-z0-9]{1,10}\s*$/u.test(p);
-        if (p !== undefined && !intakeNumber && !historicalNumber) fail(422, 'INVALID_ITZI_FIELD', 'claimedPersonalNumber must contain 1-10 ASCII letters or digits', { 'requester.claimedPersonalNumber': 'Expected 1-10 ASCII letters or digits; leading zeros and letter case are preserved' });
+        const historicalNumber = legacyReplay && typeof p === 'string' && /^[A-Za-z0-9]{1,32}$/.test(p);
+        const intakeNumber = typeof p === 'string' && (client4123 ? /^\s*[A-Za-z0-9]{1,32}\s*$/u : /^\s*[A-Za-z0-9]{1,10}\s*$/u).test(p);
+        const numberLength = client4123 ? 32 : 10;
+        if (p !== undefined && !intakeNumber && !historicalNumber) {
+            fail(422, 'INVALID_ITZI_FIELD', 'claimedPersonalNumber must contain 1-' + numberLength + ' ASCII letters or digits',
+                { 'requester.claimedPersonalNumber': 'Expected 1-' + numberLength + ' ASCII letters or digits; leading zeros and letter case are preserved' });
+        }
         text(body.requester.displayName, 200, 'requester.displayName', false);
-        if (body.requester.phone !== undefined) text(body.requester.phone, legacyReplay ? 32 : 10, 'requester.phone');
+        if (body.requester.phone !== undefined) text(ticketPhone(body.requester.phone), legacyReplay || client4123 ? 32 : 10, 'requester.phone');
     }
     if (body.device !== undefined) {
         payloadKeys(body.device, ['hostname', 'os', 'appVersion'], 'device');
@@ -89,4 +99,4 @@ function query(input = {}, publicMode = false) {
 }
 const pagination = (page, limit, totalItems) => ({ page, limit, totalItems, totalPages: Math.ceil(totalItems / limit), hasNextPage: page * limit < totalItems, hasPreviousPage: page > 1 });
 const regex = value => new RegExp(value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'), 'iu');
-module.exports = { fail, keys, text, plain, objectId, version, query, pagination, regex, headerKey, validatePayload, fingerprint, canonical };
+module.exports = { UUID, fail, keys, text, plain, objectId, version, query, pagination, regex, headerKey, validatePayload, fingerprint, canonical, ticketPhone };

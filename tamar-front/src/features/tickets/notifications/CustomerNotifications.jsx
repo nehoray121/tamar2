@@ -24,6 +24,8 @@ export function CustomerNotificationsView({ notifications = [], status = 'ready'
                             {notification.recipientMasked && <bdi dir="ltr">{notification.recipientMasked}</bdi>}
                             <span>ניסיונות שליחה: {Number(notification.attemptCount) || 0}</span>
                             {notification.acceptedAt && <span>התקבלה בשרת: {customerNotificationTime(notification.acceptedAt)}</span>}
+                            {notification.nextAttemptAt && customerNotificationState(notification) === 'RETRY'
+                                && <span>ניסיון נוסף החל מ־{customerNotificationTime(notification.nextAttemptAt)}</span>}
                             {customerNotificationCanRetry(notification) && <button type="button" disabled={Boolean(retrying)} onClick={() => onRetry?.(notification.id)} className="inquiry-control rounded-lg px-2 py-1 font-bold">{retrying === notification.id ? 'מעדכן…' : 'ניסיון נוסף'}</button>}
                         </div>
                         {['UNKNOWN', 'OUTCOME_UNKNOWN'].includes(customerNotificationState(notification)) && <p className="mt-1 text-[11px] inquiry-muted-text">ייתכן שההודעה התקבלה בשרת. נדרשת בדיקה לפני שליחה נוספת.</p>}

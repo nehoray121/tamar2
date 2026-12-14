@@ -1,3 +1,4 @@
+const { prepareLocalBrowserSession, roomMemberships, dismissLearningOffer, openLoopbackFixture } = require('../support/local-browser-session.cjs');
 const { expect } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,10 +8,14 @@ const ids = { system: '111111111111111111111111', environment: '2222222222222222
 const output = path.resolve('artifacts/field-input-audit');
 fs.mkdirSync(output, { recursive: true });
 
-async function setup(page, { large = false, theme = 'dark', baseline = false, manager = true, types = false, chain = false, parentCount, longParentNames = false, secondRoom = false } = {}) {
+async function setup(page, { large = false, theme = 'dark', baseline = false, manager = true, types = false, chain = false, parentCount, longParentNames = false, secondRoom = false, legacyFields = false } = {}) {
     const roomIds = secondRoom ? [roomId, 'bbbbbbbbbbbbbbbbbbbbbbbb'] : [roomId];
-    const { createDefaultSettings } = await import('../../tamar-front/src/features/settings/constants/settingsDefaults.js');
+    const { createDefaultSettings, createDefaultSections, legacyInquiryFields } = await import('../../tamar-front/src/features/settings/constants/settingsDefaults.js');
     const state = { value: createDefaultSettings(), version: 4, writes: [], fail: false, delay: 0, requests: [], errors: [] };
+    if (legacyFields || chain || large || parentCount !== undefined) {
+        state.value.fields = structuredClone(legacyInquiryFields);
+        state.value.sections = createDefaultSections(state.value.fields);
+    }
     if (chain) {
         Object.assign(state.value.fields.find((field) => field.id === 'city'), { type: 'multiselect', parentId: 'network', dependencyMap: { 'סודי': ['תל אביב', 'חיפה'], 'גלוי': ['ירושלים'] } });
         state.value.fields.find((field) => field.id === 'neighborhood').type = 'multiselect';
@@ -34,7 +39,8 @@ async function setup(page, { large = false, theme = 'dark', baseline = false, ma
         parent.options = Array.from({ length: parentCount }, (_, i) => `ערך ${String(i + 1).padStart(2, '0')}${longParentNames ? ' עם שם ארוך במיוחד לבדיקת תצוגה נגישה' : ''}`);
         child.dependencyMap = Object.fromEntries(parent.options.map((option, i) => [option, [child.options[i % child.options.length]]]));
     }
-    await page.addInitScript(({ theme }) => { window.__TAMAR_AUTH__ = { getAccessToken: async () => 'isolated-browser-fixture' }; localStorage.setItem('tamar-theme-preference', theme); }, { theme });
+    await prepareLocalBrowserSession(page, { theme });
+    await dismissLearningOffer(page);
     if (baseline) await page.route('**/src/app/AppRoutes.jsx', async (route) => {
         const response = await route.fetch();
         await route.fulfill({ response, body: (await response.text()).replace('/src/pages/SettingsPage/SettingsPage.jsx', '/src/pages/SettingsPage/SettingsPage.jsx?editor-baseline') });
@@ -53,7 +59,7 @@ async function setup(page, { large = false, theme = 'dark', baseline = false, ma
         if (url.pathname === '/api/auth/me') data = {
             status: 'AUTHORIZED', user: { id: '444444444444444444444444', name: 'משתמש בדיקה', personalNumber: '1234567' },
             effectiveAccess: { systemIds: [ids.system], environmentIds: [ids.environment], subEnvironmentIds: [ids.sub], roomIds },
-            memberships: [{ role: manager ? 'ROOM_MANAGER' : 'ROOM_USER' }], capabilities: { manageRoom: manager }
+            memberships: roomMemberships(ids, roomIds, manager), capabilities: { manageRoom: manager }
         };
         else if (url.pathname === '/api/access-request-options') data = {
             systems: [{ id: ids.system, name: 'מערכת בדיקה' }], environments: [{ id: ids.environment, name: 'סביבה' }],
@@ -65,22 +71,23 @@ async function setup(page, { large = false, theme = 'dark', baseline = false, ma
                 if (state.delay) await new Promise((resolve) => setTimeout(resolve, state.delay));
                 if (state.fail) return route.fulfill({ status: 500, json: { success: false, error: { code: 'FIXTURE_FAILURE', message: 'שגיאת בדיקה' } } });
                 if (request.headers()['if-match'] !== `"${state.version}"`) return route.fulfill({ status: 409, json: { success: false, error: { code: 'SETTINGS_VERSION_CONFLICT' } } });
-                state.value = request.postDataJSON().value; state.version++;
+                state.value = { ...state.value, ...request.postDataJSON().value }; state.version++;
             }
-            data = { value: state.value, version: state.version };
+            data = { value: state.value, version: state.version, capabilities: { canManageRoomSettings: manager, canEditManagedFields: manager } };
         } else data = { items: [], total: 0, counts: {}, summary: {}, workload: [], pagination: { total: 0, page: 1, pages: 1 } };
         await route.fulfill({ json: { success: true, data } });
     });
     page.on('pageerror', (error) => state.errors.push(error.message));
-    await page.goto('/');
-    await page.waitForFunction(async () => (await import('/src/store/session.store.js')).useSessionStore.getState().authStatus === 'authenticated');
-    await page.evaluate(async ({ theme, secondRoom, roomId }) => {
-        const store = (await import('/src/store/session.store.js')).useSessionStore;
-        if (secondRoom) await store.getState().selectRoom(store.getState().organizationHierarchy.rooms.find(room => room.id === roomId));
-        store.getState().navigate('settings');
-        document.documentElement.classList.toggle('dark', theme === 'dark');
-        document.documentElement.dataset.theme = theme;
-    }, { theme, secondRoom, roomId });
+    const settings = page.getByRole('button', { name: 'הגדרות מערכת', exact: true });
+    if (secondRoom) {
+        const room = page.getByTestId('organization-entity-card').filter({
+            has: page.getByRole('heading', { name: 'Room A', exact: true })
+        });
+        const openRoom = room.getByTestId('organization-entity-open');
+        await openLoopbackFixture(page, '/', openRoom);
+        await openRoom.click();
+    } else await openLoopbackFixture(page, '/', settings);
+    await settings.click();
     if (manager) await expect(page.getByRole('heading', { name: 'בחרו תבנית' })).toBeVisible();
     return state;
 }

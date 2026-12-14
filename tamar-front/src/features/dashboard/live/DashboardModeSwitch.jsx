@@ -4,9 +4,12 @@ export default function DashboardModeSwitch({ mode, onChange, initialPosition })
     const change = (event, next) => {
         // The alert temporarily hosts the control; it must not replace the
         // shared header anchor when returning to the dashboard from an alert.
-        if (event.currentTarget.closest('.tamar-live-toast-mode')) { onChange(next); return; }
-        const rect = event.currentTarget.parentElement.getBoundingClientRect();
         const doc = event.currentTarget.ownerDocument;
+        if (event.currentTarget.closest('.tamar-live-toast-mode') || doc.defaultView.matchMedia('(max-width: 900px)').matches) {
+            onChange(next);
+            return;
+        }
+        const rect = event.currentTarget.parentElement.getBoundingClientRect();
         const reference = doc.querySelector('.tamar-mode-layout-reference');
         onChange(next, { x: rect.x, y: rect.y - (reference?.getBoundingClientRect().top || 0), width: rect.width, height: rect.height });
     };

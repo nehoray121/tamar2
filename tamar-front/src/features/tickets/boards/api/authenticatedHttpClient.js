@@ -5,14 +5,52 @@ import { BoardApiError, personalNumberErrorMessage, toBoardApiError } from './bo
 
 let configuredTokenProvider = null;
 let tokenProviderGeneration = 0;
+export const getRequestContextVersion = () => tokenProviderGeneration;
 let tokenProviderSuspended = false;
 let lastAccessToken = null;
 let authenticationMode = 'personal-number';
 let actorPersonalNumber = null;
-const credentialHeaderNames = new Set(['authorization', 'x-tamar-personal-number', 'x-tamar-personal-number-encoded']);
+const credentialHeaderNames = new Set(['authorization', 'x-tamar-access-token', 'x-tamar-personal-number', 'x-tamar-personal-number-encoded', 'x-tamar-windows-proof', 'x-tamar-request']);
+
+export const usesWindowsRequestContext = () => authenticationMode === 'windows';
+
+// Only the server can issue this session. Keep it out of storage and the UI store.
+let windowsToken = null;
+let renewalTimer;
+export const getWindowsSessionToken = () => windowsToken;
+const clearWindowsSession = () => {
+    clearTimeout(renewalTimer);
+    windowsToken = null;
+};
+export const acceptWindowsSession = ({ accessToken, expiresIn, refreshable, actorId, user, status }, previousToken) => {
+    if (!usesWindowsRequestContext() || tokenProviderSuspended || windowsToken !== previousToken
+        || typeof accessToken !== 'string' || !/^[\w-]+\.[\w-]+\.[\w-]+$/u.test(accessToken)
+        || !Number.isSafeInteger(expiresIn) || expiresIn <= 0 || typeof refreshable !== 'boolean'
+        || !actorId || (status !== 'ACCESS_REQUEST_PENDING' && actorId !== user?.id)) {
+        throw new BoardApiError({ code: 'WINDOWS_AUTHENTICATION_REQUIRED', status: 401 });
+    }
+    clearWindowsSession();
+    windowsToken = accessToken;
+    if (typeof window !== 'undefined') {
+        renewalTimer = setTimeout(() => window.dispatchEvent(new Event('tamar:socket-auth-expired')),
+            expiresIn * (refreshable ? 800 : 1000));
+    }
+};
+
+export const configureWindowsContext = active => {
+    if (usesWindowsRequestContext() && tokenProviderSuspended === !active) return;
+    clearWindowsSession();
+    tokenProviderGeneration += 1;
+    authenticationMode = 'windows';
+    actorPersonalNumber = null;
+    configuredTokenProvider = null;
+    lastAccessToken = null;
+    tokenProviderSuspended = !active;
+};
 
 export const configureAccessTokenProvider = (provider) => {
     if (provider !== null && typeof provider !== 'function') throw new TypeError('Access Token provider must be a function');
+    clearWindowsSession();
     if (provider !== configuredTokenProvider || tokenProviderSuspended) { tokenProviderGeneration += 1; lastAccessToken = null; }
     configuredTokenProvider = provider;
     authenticationMode = 'bearer';
@@ -26,6 +64,7 @@ export const configurePersonalNumberContext = (personalNumber) => {
         throw new BoardApiError({ code: 'PERSONAL_NUMBER_INVALID', message: personalNumberErrorMessage('PERSONAL_NUMBER_INVALID') });
     }
     if (authenticationMode === 'personal-number' && personalNumber !== null && actorPersonalNumber === personalNumber && !tokenProviderSuspended) return;
+    clearWindowsSession();
     tokenProviderGeneration += 1;
     authenticationMode = 'personal-number';
     actorPersonalNumber = personalNumber;
@@ -36,6 +75,7 @@ export const configurePersonalNumberContext = (personalNumber) => {
 
 export const configureOrganizationalContext = (personalNumber) => {
     if (authenticationMode === 'organizational' && actorPersonalNumber === personalNumber && !tokenProviderSuspended) return;
+    clearWindowsSession();
     tokenProviderGeneration += 1;
     authenticationMode = 'organizational';
     actorPersonalNumber = personalNumber;
@@ -45,7 +85,7 @@ export const configureOrganizationalContext = (personalNumber) => {
 };
 
 // Clearing the client context fences pending requests in either explicit mode.
-export const suspendAccessTokenProvider = () => { tokenProviderGeneration += 1; tokenProviderSuspended = true; lastAccessToken = null; actorPersonalNumber = null; };
+export const suspendAccessTokenProvider = () => { clearWindowsSession(); tokenProviderGeneration += 1; tokenProviderSuspended = true; lastAccessToken = null; actorPersonalNumber = null; };
 export const resumeAccessTokenProvider = () => { tokenProviderGeneration += 1; tokenProviderSuspended = false; };
 
 const captureTokenContext = () => ({
@@ -83,9 +123,9 @@ const currentPersonalNumber = () => {
 
 export const getSocketAuthentication = async () => {
     const context = captureTokenContext();
-    if (context.mode === 'organizational') {
+    if (context.mode === 'organizational' || context.mode === 'windows') {
         if (tokenProviderSuspended) throw new BoardApiError({ code: 'AUTH_TOKEN_UNAVAILABLE', message: 'החיבור לתמר הסתיים.' });
-        return {};
+        return windowsToken ? { accessToken: windowsToken } : {};
     }
     const credentials = authenticationMode === 'personal-number'
         ? { personalNumber: currentPersonalNumber() } : { accessToken: await getAccessToken() };
@@ -107,14 +147,14 @@ export const createAuthenticatedHttpClient = ({
     const tokenContext = tokenProvider === null || tokenProvider === getAccessToken ? captureTokenContext() : null;
     const personalMode = tokenProvider === null && authenticationMode === 'personal-number';
     const organizationalMode = tokenProvider === null && authenticationMode === 'organizational';
+    const windowsMode = tokenProvider === null && usesWindowsRequestContext();
     let credentialHeaders;
     try {
         if (personalMode) {
             credentialHeaders = userIdentifierHeaders(currentPersonalNumber());
-        } else if (organizationalMode && !tokenProviderSuspended) {
-            // The authenticated connection must be established by the server
-            // infrastructure. The browser supplies no identity credential.
-            credentialHeaders = {};
+        } else if ((organizationalMode || windowsMode) && !tokenProviderSuspended) {
+            credentialHeaders = windowsMode && windowsToken && path !== '/api/auth/renew'
+                ? { 'X-Tamar-Access-Token': windowsToken } : {};
         } else {
             const token = await (tokenProvider || getAccessToken)();
             if (typeof token !== 'string' || !token.trim()) {
@@ -140,11 +180,13 @@ export const createAuthenticatedHttpClient = ({
         response = await fetchImpl(`${String(baseUrl ?? getApiBaseUrl()).replace(/\/$/u, '')}${path}`, {
             method,
             signal,
+            ...(windowsMode ? { credentials: 'include', redirect: 'error', mode: 'same-origin' } : {}),
             headers: {
                 Accept: responseType === 'html' ? 'text/html' : responseType === 'file' ? 'application/octet-stream' : 'application/json',
                 ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
                 ...requestHeaders,
-                ...credentialHeaders
+                ...credentialHeaders,
+                ...(windowsMode && !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase()) ? { 'X-Tamar-Request': '1' } : {})
             },
             ...(rawBody !== undefined ? { body: rawBody } : body === undefined ? {} : { body: JSON.stringify(body) })
         });
@@ -220,7 +262,7 @@ export const authenticatedHttpClient = createAuthenticatedHttpClient();
 // stale ordinary requests still fail the generation checks above.
 export const revokeCurrentAccessSession = () => {
     if (authenticationMode === 'personal-number') return Promise.resolve({ serverSessionEnded: false, identityAssurance: 'client-asserted' });
-    if (authenticationMode === 'organizational') return Promise.resolve({ serverSessionEnded: false });
+    if (authenticationMode === 'organizational' || usesWindowsRequestContext()) return Promise.resolve({ serverSessionEnded: false });
     const token = lastAccessToken;
     lastAccessToken = null;
     if (!token) return Promise.resolve({ serverSessionEnded: true });

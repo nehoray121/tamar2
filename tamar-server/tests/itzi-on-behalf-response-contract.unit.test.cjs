@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const { validateResponse } = require('../../e2e/itzi/http-audit-contract.cjs');
-const contract = JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../docs/itzi-openapi.json'),'utf8'));
+const contract = JSON.parse(fs.readFileSync(path.resolve(__dirname,'../docs/itzi-openapi.json'),'utf8'));
 // Pure schema tests, not an HTTP or database execution. Use the actual source
 // property schema from the published Intake DTO, including local references.
 const validate = (schema,value) => validateResponse('GET','/schema-probe',200,value,{components:contract.components,paths:{'/schema-probe':{get:{responses:{200:{content:{'application/json':{schema}}}}}}}});

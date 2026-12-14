@@ -10,7 +10,7 @@ import { useUserManagement } from '../../features/users/hooks/useUserManagement.
 import { useUserManagementCapabilities } from '../../features/users/hooks/useUserManagementCapabilities.js';
 import { ROLE_KEYS, roleLabels } from '../../features/users/constants/userRoles.js';
 import { useSessionStore } from '../../store/session.store.js';
-import { personalNumberHint, validateUserCreation } from '../../features/users/services/userCreationValidation.js';
+import { personalNumberHint, validateRoomMembership, validateUserCreation } from '../../features/users/services/userCreationValidation.js';
 import { notifySuccess } from '../../features/notifications/notificationBus.js';
 import DeleteUserDialog from './DeleteUserDialog.jsx';
 import { registerSettingsNavigationGuard } from '../../features/settings/services/settingsNavigationGuard.js';
@@ -562,11 +562,14 @@ const CreateUserForm = ({
 
     useEffect(() => { if (!role && roleOptions[0]?.id) setRole(roleOptions[0].id); }, [role, roleOptions]);
 
-    const handleCreate = async (event) => {
-        event?.preventDefault();
+    const submitUser = async (assignExisting) => {
         if (submissionPending.current) return;
         const canonicalScope = buildScope(role, scope, api.options);
-        const errors = validateUserCreation({ personalNumber, displayName, role, scope: canonicalScope }, api.options.identity);
+        const payload = { personalNumber, role, scope: canonicalScope };
+        const errors = assignExisting ? validateRoomMembership(payload) : validateUserCreation({ ...payload, displayName });
+        if (assignExisting && ![ROLE_KEYS.ROOM_MANAGER, ROLE_KEYS.ROOM_USER].includes(role)) {
+            errors.scope = 'לשיוך משתמש קיים יש לבחור תפקיד בחדר.';
+        }
         setFieldErrors(errors);
         setError('');
         if (Object.keys(errors).length) {
@@ -576,11 +579,13 @@ const CreateUserForm = ({
         setSubmitting(true);
         onSubmittingChange?.(true);
         try {
-            const user = await api.createUser({ personalNumber, displayName: displayName.trim(), role, scope: canonicalScope });
+            const user = assignExisting
+                ? await api.addRoomMembershipByPersonalNumber(payload)
+                : await api.createUser({ ...payload, displayName: displayName.trim() });
             onCreated?.(user);
-        } catch (createError) {
-            setError(createError?.message || 'לא ניתן ליצור את המשתמש.');
-            setFieldErrors(createError?.fieldErrors || {});
+        } catch (failure) {
+            setError(failure?.message || (assignExisting ? 'לא ניתן לשייך את המשתמש לחדר.' : 'לא ניתן ליצור את המשתמש.'));
+            setFieldErrors(failure?.fieldErrors || {});
         } finally {
             submissionPending.current = false;
             setSubmitting(false);
@@ -592,7 +597,7 @@ const CreateUserForm = ({
     const scopeError = fieldErrors.scope || fieldErrors.role || Object.entries(fieldErrors).find(([key]) => key.startsWith('scope.'))?.[1];
 
     return (
-        <form noValidate onSubmit={handleCreate} className="user-management-surface flex min-h-0 flex-1 flex-col" aria-label="יצירת משתמש חדש" aria-busy={submitting}>
+        <form noValidate onSubmit={(event) => { event.preventDefault(); void submitUser(false); }} className="user-management-surface flex min-h-0 flex-1 flex-col" aria-label="יצירת משתמש חדש" aria-busy={submitting}>
             <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
             <fieldset disabled={submitting} className="min-w-0 space-y-3 px-1 py-1">
                 <div className="grid gap-3 md:grid-cols-2">
@@ -614,8 +619,11 @@ const CreateUserForm = ({
                 {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 dark:border-red-400/25 dark:bg-red-500/10 dark:text-red-300">{error}</div>}
             </fieldset>
             </div>
-            <div className="mt-3 flex shrink-0 items-center justify-between gap-3 border-t border-[var(--color-border)] px-1 pt-3">
+            <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)] px-1 pt-3">
                 <button type="button" disabled={submitting} onClick={onCancel} className="inquiry-control inline-flex h-11 items-center justify-center rounded-xl px-5 text-[13px] font-black disabled:opacity-60">ביטול</button>
+                {capabilities.canManageMemberships && (
+                    <button type="button" disabled={submitting} onClick={() => void submitUser(true)} className="inquiry-control inline-flex h-11 items-center justify-center rounded-xl px-5 text-[13px] font-black disabled:opacity-60">שייך משתמש קיים לחדר</button>
+                )}
                 <button type="submit" disabled={submitting || !capabilities.canCreateUsers} className="inline-flex h-11 items-center justify-center rounded-xl bg-[var(--color-primary)] px-5 text-[13px] font-black text-[var(--user-action-text)] disabled:cursor-not-allowed disabled:opacity-60">{submitting ? 'שומר...' : 'צור משתמש'}</button>
             </div>
         </form>
@@ -1191,7 +1199,7 @@ const UserManagementPage = () => {
             </header>
             {api.searched && api.query && !api.filteredUsers.length && (
                 <div className="mb-4 rounded-2xl border border-dashed border-blue-200 bg-blue-50 px-4 py-3 text-sm font-black text-blue-700">
-                    לא נמצא משתמש קיים עבור {api.query}. ניתן ליצור משתמש חדש.
+                    לא נמצאו תוצאות בתחום ההרשאה שלך עבור {api.query}. בטופס ניתן ליצור משתמש או לשייך משתמש קיים לחדר.
                 </div>
             )}            {api.error && (
                 <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-black text-red-700">

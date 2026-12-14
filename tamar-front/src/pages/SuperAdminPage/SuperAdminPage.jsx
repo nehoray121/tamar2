@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import './controlCenterResponsive.css';
+import ManagementCenter from '../../features/superAdmin/ManagementCenter.jsx';
 import { superAdminService } from '../../features/superAdmin/services/superAdminService.js';
 import { formatCalendarDate, israelToday } from '../../features/superAdmin/services/metricPresentation.js';
 import { useSuperAdminScope } from '../../features/superAdmin/hooks/useSuperAdminScope.js';
@@ -188,4 +189,9 @@ const data = runtime.data;
     );
 };
 
-export default SuperAdminPage;
+export default function ControlCenterPage(props = {}) {
+    const navigation = useSuperAdminScope(props.guidedScope,props.guidedTab);
+    if (props.guidedScope) return <SuperAdminPage {...props}/>;
+    return <ManagementCenter navigation={navigation} admin={props.isSuperAdmin}
+        legacy={<SuperAdminPage {...props}/>}/>;
+}

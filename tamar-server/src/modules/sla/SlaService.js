@@ -57,7 +57,7 @@ class SlaService {
         try { await this.settingsService.authorize(userId, roomId, { write: true }); canManage = true; }
         catch (error) { if (error.statusCode !== 403) throw error; }
         const context = await this.settingsContext(roomId);
-        const policy = await this.readPolicy(roomId);
+        const policy = await this.readPolicy(roomId, null, lineage.environment._id);
         const runtimeModel = canManage ? await require('../../infrastructure/database/modelFactory.js')
             .modelForEnvironment('TamarSlaRuntime', lineage.environment._id) : null;
         const runtime = runtimeModel ? await runtimeModel.findOne({ _id: 'sla-worker-v1', recordKind: 'SLA_WORKER' }).lean().exec() : null;
@@ -87,9 +87,9 @@ class SlaService {
             settingsVersion: context.version, evaluatedAt: now.toISOString(), policy: candidate };
     }
     async preview(userId, roomId, input) {
-        await this.settingsService.authorize(userId, roomId, { write: true });
+        const { environment } = await this.settingsService.authorize(userId, roomId, { write: true });
         const context = await this.settingsContext(roomId);
-        const previous = await this.readPolicy(roomId);
+        const previous = await this.readPolicy(roomId, null, environment._id);
         const candidate = core.normalizePolicy(input, context.value);
         return this.buildPreview(roomId, candidate, context, previous, new Date());
     }
@@ -102,7 +102,7 @@ class SlaService {
         }
         const result = await this.transactionRunner.run(async session => {
             const started = Date.now(); const now = new Date();
-            const previous = await this.lockPolicy(roomId, session);
+            const previous = await this.lockPolicy(roomId, session, environment._id);
             const context = await this.settingsContext(roomId, session);
             if (previous.version !== input.expectedVersion || context.version !== input.settingsVersion) throw conflict('המדיניות או השדות השתנו. יש לטעון מחדש ולהציג תצוגה מקדימה חדשה.');
             const candidate = core.normalizePolicy(input.policy, context.value);
@@ -132,9 +132,11 @@ class SlaService {
                 }
                 await flush();
             } finally { await cursor.close(); }
-            await SlaPolicy.updateOne({ _id: roomId, version: previous.version }, {
+            const model = await this.policyModel(environment._id, session);
+            const written = await model.updateOne({ _id: roomId, version: previous.version }, {
                 $set: { policy: candidate, version: next.version, updatedBy: userId }
             }, { session, runValidators: true }).exec();
+            if (written.matchedCount !== 1) throw conflict('המדיניות השתנתה במהלך השמירה. יש לבצע תצוגה מקדימה חדשה.');
             await SlaEvent.create([{ _id: core.hash(['room', String(roomId), next.version]), roomId,
                 kind: 'POLICY_CHANGED', policyVersion: next.version, actorId: userId, processedAt: now,
                 details: { before: core.policyInput(previous), after: candidate, affectedOpen: applied } }], { session });

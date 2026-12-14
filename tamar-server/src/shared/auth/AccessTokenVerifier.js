@@ -62,6 +62,10 @@ class AccessTokenVerifier {
 
     extractFromSocket(socket) {
         if (socket.handshake?.query?.token || socket.handshake?.query?.accessToken) throw authenticationError('INVALID_ACCESS_TOKEN', null, 'socket_query_token');
+        if (this.config.mode === 'sharepoint') {
+            // The gateway applies the REST credential contract to the Engine.IO HTTP handshake.
+            return this.extractFromHttpRequest(socket.request);
+        }
         const token = socket.handshake?.auth?.accessToken;
         if (typeof token !== 'string' || !token || /\s/.test(token) || token.length > this.config.tokenMaxLength) {
             throw authenticationError('AUTHENTICATION_REQUIRED', null, 'socket_token_missing_or_invalid');
@@ -119,3 +123,4 @@ class AccessTokenVerifier {
 
 module.exports = AccessTokenVerifier;
 module.exports.extractBearerToken = extractBearerToken;
+module.exports.loadJose = loadJose;

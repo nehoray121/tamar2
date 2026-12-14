@@ -13,7 +13,7 @@ const RECORD_KINDS = Object.freeze({
     organizationNodes: ['SUB_ENVIRONMENT', 'ROOM'],
     events: ['TICKET_HISTORY', 'ASSIGNMENT', 'TRANSFER', 'SLA_EVENT', 'ADMINISTRATIVE'],
     userBoardState: ['ROOM_BOARD_ITEM'],
-    managementRuntime: ['TICKET_SEQUENCE', 'NUMBER_RESERVATION', 'PROVISIONING', 'MIGRATION', 'MIGRATED_SLA_COORDINATION'],
+    managementRuntime: ['CC_PULSE', 'CC_VISIT', 'CC_REPORT', 'TICKET_SEQUENCE', 'NUMBER_RESERVATION', 'PROVISIONING', 'MIGRATION', 'MIGRATED_SLA_COORDINATION'],
     environmentRuntime: ['SLA_WORKER', 'CUSTOMER_EMAIL']
 });
 function validatorFor(scope, collection) {
@@ -44,6 +44,11 @@ function validatorFor(scope, collection) {
 }
 const baseIndexes = {
     management: {
+        runtime: [
+            {key:{recordKind:1,owner:1,at:-1},name:'management_owner_time'},
+            {key:{recordKind:1,nextAt:1},name:'management_due_reports'},
+            {key:{ccExpiresAt:1},name:'management_pulse_expiry',expireAfterSeconds:0}
+        ],
         ticketDirectory: [
             { key: { creationRequestKey: 1 }, name: 'uniq_directory_creation_request', unique: true, partialFilterExpression: { creationRequestKey: { $type: 'string' } } },
             { key: { ticketNumber: 1 }, name: 'uniq_directory_ticket_number', unique: true },

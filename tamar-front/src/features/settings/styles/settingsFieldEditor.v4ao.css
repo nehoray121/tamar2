@@ -283,7 +283,18 @@
     .tamar-settings-side-list { flex: 1 1 0; overflow: auto; overscroll-behavior: contain; }
     .tamar-settings-editor-empty-v1,
     .tamar-settings-editor-empty-v1 > div { height: 100%; min-height: 0; }
-    .tamar-settings-editor-region > .tamar-central-field-editor { height: 100%; }
-    .tamar-settings-editor-region > .tamar-central-field-editor .tfe-body { flex: 1 1 0; overflow: auto; }
+    .tamar-settings-editor-region > .tamar-central-field-editor {
+      min-height: 100%;
+      > .tfe-body { flex: 1 0 auto; }
+
+      /* A single expanded checkbox section flows with the settings page. */
+      &:is(
+        :not([data-field-type="checkboxes"]),
+        :has([data-editor-section="options"] .tfe-section-toggle[aria-expanded="true"]):has([data-editor-section="checkbox-notes"] .tfe-section-toggle[aria-expanded="true"])
+      ) {
+        height: 100%;
+        > .tfe-body { flex: 1 1 0; overflow: auto; }
+      }
+    }
   }
 }

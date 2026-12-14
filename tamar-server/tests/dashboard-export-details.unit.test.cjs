@@ -62,7 +62,7 @@ test('analytics export enriches the same authorized facet without changing count
     const dependencies = {
         '../tickets/models/Ticket.js': {aggregate(pipeline) {
             captured.push(pipeline);
-            return {option(){return this},async exec(){return pipeline.find(stage => stage.$facet)?.$facet?.trend ? [{metrics:[{total:1,open:1,closed:0}],trend:[{_id:'2026-10',total:1,items:[ticket]}],categoryTrend:[{_id:'קריטית',total:1,items:[ticket]}]}] : [{}]}};
+            return {option(){return this},async exec(){return pipeline.find(stage => stage.$facet)?.$facet?.trend ? [{metrics:[{total:1,open:1,closed:0}],inquiries:[ticket],trend:[{_id:'2026-10',total:1,items:[ticket._id]}],categoryTrend:[{_id:'קריטית',total:1,items:[ticket._id]}]}] : [{}]}};
         }},
         '../sla/slaAnalytics.js': {...localRequire('../sla/slaAnalytics.js'),summary:async()=>({})},
         './centralUserSummaries.js': {attachWorkloadSummaries:async()=>[]},
@@ -78,6 +78,8 @@ test('analytics export enriches the same authorized facet without changing count
     assert.deepEqual(JSON.parse(JSON.stringify(enriched.metrics)),JSON.parse(JSON.stringify(original.metrics)));
     assert.equal(original.exportSchema,undefined);
     assert.equal(original.trend[0].items[0].exportValues,undefined);
+    assert.equal(enriched.trend[0].items[0], enriched.categoryTrend[0].items[0]);
+    assert.notEqual(original.trend[0].items[0], enriched.trend[0].items[0]);
     assert.deepEqual(enriched.trend[0].items[0].exportValues,{phone:'0500123456'});
     assert.equal(enriched.trend[0].items[0].priorityLabel,'קריטית');
     assert.ok(!JSON.stringify(enriched).includes('PRIVATE'));
@@ -85,9 +87,52 @@ test('analytics export enriches the same authorized facet without changing count
     assert.deepEqual(Array.from(schemaCalls[0].ids).filter(Boolean),['r1']);
     assert.equal(schemaCalls[0].access,access);
     assert.deepEqual(JSON.parse(JSON.stringify(captured[0][0])),JSON.parse(JSON.stringify(captured[2][0])));
-    assert.equal(captured[0].find(stage => stage.$facet).$facet.trend[0].$group.items.$push.fieldValues,undefined);
-    assert.equal(captured[2].find(stage => stage.$facet).$facet.trend[0].$group.items.$push.fieldValues,'$fieldValues');
+    const facets = [captured[0], captured[2]].map(pipeline => pipeline.find(stage => stage.$facet).$facet);
+    for (const facet of facets) assert.equal(facet.trend[0].$group.items.$push, '$_id');
+    assert.equal(facets[0].inquiries.at(-1).$project.fieldValues,undefined);
+    assert.equal(facets[1].inquiries.at(-1).$project.fieldValues,1);
+    assert.deepEqual(enriched.categoryTrend[0].items[0].exportValues,{phone:'0500123456'});
     assert.equal(captured.length,4); // Existing dashboard and attention queries only.
+});
+
+test('large dashboard reads keep the authorized filter, original order and a two-batch bound', async () => {
+    const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
+    const file = path.resolve(__dirname, '../src/modules/analytics/AnalyticsService.js');
+    const localRequire = require('node:module').createRequire(file);
+    const match = {currentRoomId:'room-1'}, ids = Array.from({length:4101}, (_, i) => String(i));
+    let pending = 0, peak = 0, reads = 0;
+    const tickets = {
+        aggregate(pipeline) {
+            const details = pipeline.some(stage => stage.$facet?.trend);
+            return {option(){return this}, async exec() {
+                return details ? [{inquiries:[], trend:[{items:ids}], categoryTrend:[]}] : [{}];
+            }};
+        },
+        find(filter) {
+            assert.equal(filter.$and[0], match);
+            const requested = filter.$and[1]._id.$in;
+            return {select(){return this},lean(){return this},async exec(){
+                reads++;
+                peak = Math.max(peak, ++pending);
+                await new Promise(resolve => setImmediate(resolve));
+                pending--;
+                return requested.slice().reverse().map(_id => ({_id, status:'OPEN', currentRoomId:'room-1'}));
+            }};
+        }
+    };
+    const dependencies = {
+        '../tickets/models/Ticket.js': tickets,
+        '../sla/slaAnalytics.js': {...localRequire('../sla/slaAnalytics.js'),summary:async()=>({})},
+        './centralUserSummaries.js': {attachWorkloadSummaries:async()=>[]}
+    };
+    const sandbox = {module:{exports:{}}, require:id=>Object.hasOwn(dependencies,id)?dependencies[id]:localRequire(id)};
+    vm.runInNewContext(fs.readFileSync(file,'utf8'),sandbox,{filename:file});
+    const service = new sandbox.module.exports({historyRepository:{withTicketActors:async()=>[]}});
+    service.resolveMatch = async()=>({match,access:{isActive:true}});
+    const result = await service.aggregate('user');
+    assert.equal(peak,2);
+    assert.equal(reads,3);
+    assert.deepEqual(Array.from(result.trend[0].items, item => item.ticketId), ids);
 });
 
 test('export request uses actual scope resolution and denies inactive or foreign rooms before aggregation', async () => {

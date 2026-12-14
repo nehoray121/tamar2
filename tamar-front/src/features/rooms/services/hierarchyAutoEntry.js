@@ -48,7 +48,7 @@ export const findValidatedSelection = (hierarchy, selection = {}) => {
     return { environment, subEnvironment, room, ...(directoryRoom ? { directoryRoom } : {}) };
 };
 
-export const resolveSingleChoiceEntry = (hierarchy, requested = {}, capabilities = {}) => {
+export const resolveSingleChoiceEntry = (hierarchy, requested = {}, capabilities = {}, { preserveCreationDirectory = false } = {}) => {
     const { environments, subEnvironments, rooms } = getEntryHierarchy(hierarchy);
     const explicit = ['environments', 'directory', 'room'].includes(requested?.intent);
     let { environment, subEnvironment, room } = findValidatedSelection(hierarchy, explicit
@@ -58,19 +58,30 @@ export const resolveSingleChoiceEntry = (hierarchy, requested = {}, capabilities
     if (explicit) {
         return { environment, subEnvironment, room };
     }
-    if (!environment && environments.length === 1) environment = environments[0];
+    const roomEnvironmentIds = new Set(rooms.map((item) => item.environmentId));
+    const choices = roomEnvironmentIds.size ? environments.filter((item) => roomEnvironmentIds.has(item.id)) : environments;
+    if (!environment && choices.length === 1) environment = choices[0];
     if (!environment) return { environment: null, subEnvironment: null, room: null };
     const children = subEnvironments.filter((item) => item.environmentId === environment.id);
-    const canCreate = children.some((sub) => canCreateRoomFor({
+    const canCreate = preserveCreationDirectory && (children.some((sub) => canCreateRoomFor({
         selectedEnvironment: environment, subEnvironment: sub, capabilities
     })) || Boolean(capabilities?.canCreateRoom && canCreateSubEnvironmentFor({
         selectedEnvironment: environment, capabilities
-    }));
+    })));
     const roomChoices = rooms.filter((item) => item.environmentId === environment.id);
     if (roomChoices.length === 1 && !canCreate) {
         room = roomChoices[0];
         subEnvironment = children.find((item) => item.id === room.subEnvironmentId);
         return { environment, subEnvironment, room };
+    }
+    const roomParentIds = new Set(roomChoices.map((item) => item.subEnvironmentId));
+    if (!preserveCreationDirectory && roomParentIds.size > 0) {
+        return {
+            environment,
+            subEnvironment: roomParentIds.size === 1 ? children.find((item) => roomParentIds.has(item.id)) : null,
+            room: null,
+            ...(roomParentIds.size > 1 ? { directoryView: 'sub_envs' } : {})
+        };
     }
     return { environment, subEnvironment: null, room: null };
 };

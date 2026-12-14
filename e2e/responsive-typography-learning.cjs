@@ -1,0 +1,8 @@
+const fs=require('fs'),path=require('path'),assert=require('assert/strict');const {chromium,expect}=require('@playwright/test');
+const out=path.resolve('Tamar-Typography-Evidence/learning');fs.mkdirSync(out,{recursive:true});process.env.TAMAR_RESPONSIVE_OUTPUT=out;const H=require('./responsive-viewport/helpers.cjs'),{inspect}=require('./responsive-viewport/surface-audit.cjs');
+(async()=>{const browser=await chromium.launch({channel:'chrome'}),report={synthetic:true,cases:[]};try{
+ for(const theme of ['light','dark']){const p=await browser.newPage();await p.route('**/api/learning/tour?*',route=>route.fulfill({json:{success:true,data:{version:2,steps:[{id:'welcome',view:'dashboard',anchor:'dashboard-title',title:'הדרכה — עבודה עם מערכת תמר',text:'מאתרים פנייה, בודקים את המידע ומעדכנים את הטיפול. שילוב עברית ו־Exchange 365. '.repeat(3)}],progress:{stepId:'welcome',finished:false,revision:1}}}}));await H.open(p,{width:1366,height:768,theme,populated:true});await p.getByRole('button',{name:'הדרכה',exact:true}).click();await expect(p.locator('.guide-panel h2')).toHaveText('הדרכה — עבודה עם מערכת תמר');
+  for(const [width,height]of [[1366,768],[1440,900],[1920,1080],[2560,1440],[3840,2160],[1366,600]]){await p.setViewportSize({width,height});await p.waitForTimeout(300);const audit=await inspect(p.locator('.guide-panel'));assert.deepEqual(audit.failures,[]);const id=`learning-${width}-${theme}`;await p.screenshot({path:path.join(out,id+'.png')});report.cases.push({id,failures:audit.failures});}
+  await p.close();
+ }
+}finally{await browser.close();fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2));}})().catch(e=>{console.error(e);process.exitCode=1});

@@ -4,6 +4,8 @@ import { canDepend, editOption } from '../services/fieldEditorDraft.js';
 import { fieldTemplates } from '../constants/settingsDefaults.js';
 import FieldDependencyEditor from './FieldDependencyEditor.jsx';
 import FieldOptionTiles from './FieldOptionTiles.jsx';
+import SettingHelp from './SettingHelp.jsx';
+import CheckboxNotesSettings from './CheckboxNotesSettings.jsx';
 import '../styles/centralFieldEditor.css';
 
 const missingParent = 'יש לבחור שדה משפיע או לבחור באפשרויות קבועות.';
@@ -52,7 +54,10 @@ export default function CentralFieldEditor({ editor, onDelete, renderTypeSetting
     };
     return <article className="tamar-central-field-editor inquiry-panel" aria-labelledby="tfe-title" aria-busy={editor.saving} dir="rtl"
         data-editor-mode={editor.mode} data-field-type={field.type} data-field-id={field.id}>
-        <header className="tfe-header"><div><h2 id="tfe-title">{editor.mode === 'create' ? 'יצירת שדה חדש' : `עריכת שדה: ${field.name}`}</h2><p className="tfe-help">{typeLabel}</p></div>
+        <header className="tfe-header"><div><div className="tamar-setting-heading">
+            <h2 id="tfe-title">{editor.mode === 'create' ? 'יצירת שדה חדש' : `עריכת שדה: ${field.name}`}</h2>
+            <SettingHelp label="עורך השדה">כאן עורכים את השם, הטקסט המנחה והאפשרויות של השדה.</SettingHelp>
+        </div><p className="tfe-help">{typeLabel}</p></div>
             <label className="tfe-required"><input type="checkbox" checked={Boolean(field.required)} disabled={editor.saving || managed || field.locked && field.required}
                 onChange={(event) => editor.change({ ...field, required: event.target.checked })} /><span>שדה חובה</span></label></header>
         <div className="tfe-body">{managed && <p role="note" className="px-3 py-2 text-xs text-[var(--color-text-secondary)]">שדה IT‑Zi מוגן ממחיקה. {readOnlyManaged ? 'עריכת ההגדרה זמינה למנהל־על מורשה.' : 'ניתן לערוך שם ותצוגה תוך שמירת המיפוי.'}</p>}<fieldset className="tfe-editable" disabled={editor.saving || readOnlyManaged}>
@@ -61,12 +66,15 @@ export default function CentralFieldEditor({ editor, onDelete, renderTypeSetting
             {choice && <Section id="options" title="אפשרויות בחירה" extra={String(field.options?.length || 0)} open={optionsOpen} onToggle={() => setOptionsOpen(open => !open)}>
                 <FieldOptionTiles field={field} onOperation={changeOption} onPendingChange={editor.setInputPending} draftState={editor.ui?.options} onDraftStateChange={options => editor.setUi({ options })} />
             </Section>}
+            {field.type === 'checkboxes' && <CheckboxNotesSettings field={field} onChange={editor.change} />}
             {canDepend(field) && <FieldDependencyEditor field={field} fields={fields} dependent={dependent} onModeChange={changeMode}
                 onChange={next => {
                     editor.setValidationError(next.parentId ? '' : missingParent);
                     editor.change(next);
                 }} />}
-            {field.type === 'link' && <section className="tfe-type-settings"><h3>הגדרות קישור</h3>{renderTypeSettings(field, editor.change)}</section>}
+            {field.type === 'link' && <section className="tfe-type-settings"><div className="tamar-setting-heading"><h3>הגדרות קישור</h3>
+                <SettingHelp label="הגדרות קישור">בחרו לאן יוביל הקישור ואיך הוא יוצג בפנייה.</SettingHelp>
+            </div>{renderTypeSettings(field, editor.change)}</section>}
         </fieldset></div>
         <footer className="tfe-footer"><button type="button" className="tfe-button tfe-delete" disabled={editor.saving || field.locked} onClick={() => onDelete(field)} title={field.locked ? 'שדה מוגן ואינו ניתן למחיקה' : undefined}><Icon name="trash" className="h-4 w-4" />{editor.mode === 'create' ? 'ביטול יצירת שדה' : 'מחיקת שדה'}</button>
             <span className="tfe-feedback" role="status">{editor.saving ? 'שומר…' : editor.dirty ? 'שינויים שלא נשמרו' : editor.saved ? 'השינויים נשמרו' : ''}</span>

@@ -1,6 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const candidate=require('./settings.cjs').candidate;
 const {chromium,expect}=require(path.join(candidate,'node_modules/@playwright/test'));
+const {waitForLocalBrowserSession,openLoopbackFixture}=require('../support/local-browser-session.cjs');
 const origin=process.env.TAMAR_FIXTURE_ORIGIN||'http://127.0.0.1:5195';
 const ids={system:'111111111111111111111111',environment:'222222222222222222222222',sub:'333333333333333333333333',room:'aaaaaaaaaaaaaaaaaaaaaaaa',user:'444444444444444444444444'};
 const room={id:ids.room,name:'חדר סינתטי',systemId:ids.system,environmentId:ids.environment,subEnvironmentId:ids.sub};
@@ -17,7 +18,7 @@ async function setup(browser,{view='access_requests',requester=false,role='ENVIR
  if(fields){state.settings.fields.push(...fields.map(f=>({active:true,visible:true,showInNewInquiry:true,...f})));state.settings.sections=[{id:'room',title:'שדות חדר',fields:state.settings.fields.map(f=>({id:f.id,visible:true,width:'חצי רוחב'}))}];}
  if(configure)await configure(state);
  let appOrigin=origin,httpServer;
- await context.addInitScript(({theme})=>{window.__TAMAR_AUTH__={getAccessToken:async()=>'synthetic-mocked-ui-only'};localStorage.setItem('tamar-theme-preference',theme)}, {theme});
+ await context.addInitScript(({theme,localMode})=>{if(!localMode)window.__TAMAR_AUTH__={getAccessToken:async()=>'synthetic-mocked-ui-only'};localStorage.setItem('tamar-theme-preference',theme)}, {theme,localMode});
  // No real WebSocket is opened. Speak a minimal Engine.IO/Socket.IO protocol in memory.
  await context.routeWebSocket(/.*/,ws=>{
   if(!new URL(ws.url()).pathname.startsWith('/socket.io/')){ws.send(JSON.stringify({type:'connected'}));return;}
@@ -28,23 +29,24 @@ async function setup(browser,{view='access_requests',requester=false,role='ENVIR
  const handleRoute=async route=>{
   const request=route.request(),url=new URL(request.url()),method=request.method();
   if(state.sharePointResponder && url.pathname.endsWith('/_api/web/currentuser')) { state.requests.push({method,path:url.pathname,query:url.search,sharePoint:true}); return state.sharePointResponder(route, url); }
-  if(localMode&&url.pathname.startsWith('/session/')){state.requests.push({method,path:url.pathname,query:''});if(url.pathname.endsWith('/logout'))state.mockSession=false;else if(url.pathname.endsWith('/login'))state.mockSession=true;return route.fulfill({json:url.pathname.endsWith('/logout')?{ok:true}:{accessToken:'synthetic-mock-access',sessionToken:'synthetic-mock-session'}});}
   if(!url.pathname.startsWith('/api/')){
-   if(localMode&&['/src/features/auth/runtimeAuthentication.js','/src/features/auth/local/localDevelopmentAuth.js'].includes(url.pathname)){
-    const response=await fetch(origin+url.pathname),source=await response.text();
-    const body=source.replace('"VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN": "false"','"VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN": "true"').replace('import.meta.env = {',`import.meta.env = {"VITE_TAMAR_LOCAL_AUTH_URL":${JSON.stringify(appOrigin)},`);
-    return route.fulfill({contentType:'text/javascript',body});
-   }
    if(url.hostname==='fonts.googleapis.com')return route.fulfill({contentType:'text/css',body:'/* Offline synthetic UI: system font fallback. */'});
    if(url.origin===appOrigin&&method==='GET'&&!url.pathname.startsWith('/socket.io/'))return route.continue();
    state.unknown.push({method,path:url.pathname,kind:'blocked-external-or-non-API-write'});return route.abort('blockedbyclient');
   }
   state.requests.push({method,path:url.pathname,query:url.search});
-  if(method!=='GET'&&method!=='HEAD')state.writes.push({method,path:url.pathname,body:request.postDataJSON()});
+  if(url.pathname==='/api/control-center/pulse'&&method==='POST'){
+   const {tab,roomId,end}=request.postDataJSON();
+   const allowed=typeof tab==='string'&&Boolean(tab)&&(end==='1'||!roomId||state.auth.effectiveAccess.roomIds.includes(roomId));
+   return route.fulfill({status:allowed?200:403,json:allowed?{success:true,data:{at:'2026-10-12T08:00:00Z'}}:{success:false,error:{code:'PULSE_SCOPE_DENIED'}}});
+  }
+  if(method!=='GET'&&method!=='HEAD'&&url.pathname!=='/api/auth/me')state.writes.push({method,path:url.pathname,body:request.postDataJSON()});
   const reply=(data,status=200)=>route.fulfill({status,json:{success:status<400,...(status<400?{data}:{error:data})}});
   for(const override of state.overrides){const result=await override({url,method,request,reply,state});if(result===true)return;}
   let data;
-  if(url.pathname==='/api/auth/me')data=state.auth;
+ if(url.pathname==='/api/auth/me')data=state.auth;
+  else if(url.pathname==='/api/health/ready')data={status:'ready',database:'connected'};
+  else if(url.pathname===`/api/itzi/rooms/${ids.room}/availability`)data={enabled:false,pendingCount:0};
   else if(url.pathname==='/api/access-request-options')data=state.options;
   else if(url.pathname==='/api/access-requests/me')data=state.mine;
   else if(url.pathname==='/api/access-requests'&&method==='GET'){const p=Number(url.searchParams.get('page')||1),limit=Number(url.searchParams.get('limit')||50);data={items:state.queue.slice((p-1)*limit,p*limit),total:state.queue.length,page:p,limit};}
@@ -71,7 +73,7 @@ async function setup(browser,{view='access_requests',requester=false,role='ENVIR
   // alone go to the isolated Vite origin; API requests never leave this service.
   httpServer=require('node:http').createServer(async(req,res)=>{try{
    const url=new URL(req.url,'http://127.0.0.1');
-   if(url.pathname.startsWith('/api/')||(localMode&&url.pathname.startsWith('/session/'))){let raw='';for await(const chunk of req)raw+=chunk;
+   if(url.pathname.startsWith('/api/')){let raw='';for await(const chunk of req)raw+=chunk;
     await handleRoute({request:()=>({url:()=>appOrigin+req.url,method:()=>req.method,postDataJSON:()=>raw?JSON.parse(raw):null,headers:()=>req.headers}),fulfill:async({status=200,json,body,contentType})=>{res.writeHead(status,{'Content-Type':contentType||'application/json','Access-Control-Allow-Origin':'*'});res.end(json?JSON.stringify(json):body||'');},abort:async()=>{res.destroy();}});return;
    }
    if(req.method!=='GET'){res.writeHead(403);res.end();return;}
@@ -80,15 +82,22 @@ async function setup(browser,{view='access_requests',requester=false,role='ENVIR
   await new Promise(resolve=>httpServer.listen(0,'127.0.0.1',resolve));appOrigin=`http://127.0.0.1:${httpServer.address().port}`;
   const originalClose=context.close.bind(context);context.close=async()=>{await originalClose();httpServer.closeAllConnections();await new Promise(resolve=>httpServer.close(resolve));};
  }
- await context.route('**/*',route=>{const u=new URL(route.request().url());return httpTransport&&u.origin===appOrigin&&(u.pathname.startsWith('/api/')||(localMode&&u.pathname.startsWith('/session/')))?route.continue():handleRoute(route);});
+ await context.route('**/*',route=>{const u=new URL(route.request().url());return httpTransport&&u.origin===appOrigin&&u.pathname.startsWith('/api/')?route.continue():handleRoute(route);});
  page.on('pageerror',e=>state.errors.push(e.message));page.on('console',m=>{if(['error','warning'].includes(m.type()))state.console.push({type:m.type(),text:m.text()})});
  page.on('requestfailed',r=>state.failed.push({method:r.method(),path:new URL(r.url()).pathname,error:r.failure()?.errorText}));
  page.on('response',r=>{if(r.status()>=400)state.httpErrors.push({status:r.status(),path:new URL(r.url()).pathname})});
- await page.goto(appOrigin,{waitUntil:'domcontentloaded'});
- if(localMode){await page.locator('input[name="local-development-personal-number"]').fill('9090909');await page.locator('form button[type="submit"]').click();}
- await page.waitForFunction(async()=> (await import('/src/store/session.store.js')).useSessionStore.getState().authStatus==='authenticated');
+ if(localMode){
+  const personalNumber=page.locator('input[name="local-development-personal-number"]');
+  await openLoopbackFixture(page,appOrigin,personalNumber);
+  await personalNumber.fill('9090909');
+  await page.locator('form button[type="submit"]').click();
+  await waitForLocalBrowserSession(page);
+ }else {
+  await page.goto(appOrigin,{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(async()=> (await import('/src/store/session.store.js')).useSessionStore.getState().authStatus==='authenticated');
+ }
  if(view==='hierarchy')await expect(page.getByPlaceholder('חיפוש לפי שם...')).toBeVisible();
- if(!requester&&view!=='hierarchy'){await expect(page.locator('.tamar-v22-sidebar')).toBeAttached();await navigate(page,view);}
+ if(!requester&&view!=='hierarchy'&&(!localMode||view!=='dashboard')){await expect(page.locator('.tamar-v22-sidebar')).toBeAttached();await navigate(page,view);}
  return {page,context,state,origin:appOrigin};
 }
 async function navigate(page,view){await page.evaluate(async view=>(await import('/src/store/session.store.js')).useSessionStore.getState().navigate(view),view);}

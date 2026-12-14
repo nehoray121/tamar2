@@ -296,7 +296,11 @@ async function run() {
                 await section('settings', async () => { await go('settings'); await visible(heading(page, 'בחרו תבנית')); await capture(page, theme, 'settings', pageMain(page)); });
                 await section('field-editor', async () => {
                     await page.locator('[data-template-type="text"]').click();
-                    await capture(page, theme, 'field-editor', page.locator('.tamar-central-field-editor'));
+                    const editor = page.locator('.tamar-central-field-editor');
+                    await capture(page, theme, 'field-editor', editor);
+                    await editor.getByRole('textbox', { name: 'שם השדה', exact: true }).fill('טיוטת בדיקה זמנית');
+                    await page.getByRole('button', { name: 'ביטול יצירת שדה', exact: true }).click();
+                    await page.getByRole('button', { name: 'ביטול השינויים והמשך', exact: true }).click();
                     await go('dashboard');
                 });
                 await section('settings-general', async () => {
@@ -312,8 +316,11 @@ async function run() {
                         await page.keyboard.press('Shift+Tab');
                         await expect(move).toBeFocused();
                         assert.ok(await move.evaluate(element => element.matches(':focus-visible') && getComputedStyle(element).outlineStyle !== 'none'));
+                        const saved = page.waitForResponse(response => response.request().method() === 'PUT'
+                            && new URL(response.url()).pathname.startsWith('/api/settings/rooms/'));
                         await move.press('Enter');
                         await expect(summaries.first()).toContainText(second.split('\n')[0]);
+                        assert.equal((await saved).status(), 200);
                     }
                 });
                 await section('ticket-configuration', async () => {
@@ -331,12 +338,14 @@ async function run() {
                 await section('control', async () => {
                     await go('super_admin','super-admin'); await visible(heading(page, 'מרכז שליטה מערכתי'));
                     for (const [index, tab] of ['סקירה כללית','ביצועים ותפעול','מבנה ארגוני','משתמשים והרשאות','בקרת מערכת','יומן שינויים'].entries()) {
+                        if (tab === 'מבנה ארגוני') await button(page, 'ניהול והגדרות').click();
                         await page.getByRole('navigation', { name: 'טאבי מרכז שליטה' }).getByRole('button', { name: tab, exact: true }).click();
                         await capture(page, theme, 'control-' + index, page.locator('.tamar-control-center-page'), [[1920,1080],[1366,768],[390,844]]);
                     }
                 });
                 await section('organization-forms', async () => {
                     await go('super_admin','super-admin');
+                    await button(page, 'ניהול והגדרות').click();
                     await button(page, 'מבנה ארגוני').click();
                     const search = page.getByPlaceholder('חיפוש בעץ...');
                     const modal = page.getByRole('dialog').filter({ has: page.getByTestId('organization-create-name') });

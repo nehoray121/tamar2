@@ -29,7 +29,7 @@ export const createDashboardApi = (request = authenticatedHttpClient, { timeoutM
         // The drilldown owns its inline error and retry action.
         return request(`/api/dashboard/kpi-items${toQuery(params)}`, { signal: options.signal, notifyOnError: false });
     },
-    async getDashboard({ includeExportDetails, ...params } = {}, { signal } = {}) {
+    async getDashboard({ paged, includeExportDetails, ...params } = {}, { signal } = {}) {
         // Older running servers ignore media parameters but reject unknown
         // query keys. Negotiate richer data without breaking ordinary charts.
         const controller = new AbortController();
@@ -47,7 +47,7 @@ export const createDashboardApi = (request = authenticatedHttpClient, { timeoutM
             const response = await Promise.race([boundary, request(`/api/dashboard${toQuery(params)}`, {
                 signal: controller.signal,
                 notifyOnError: false,
-                ...(includeExportDetails ? { headers: { Accept: 'application/json; tamar-export-details=1' } } : {})
+                ...(includeExportDetails ? { headers: { Accept: 'application/json; tamar-export-details=1' + (paged ? '; tamar-paged=1' : '') } } : {})
             })]);
             validateDashboardData(response.data);
             return response;

@@ -41,6 +41,7 @@ const intakeSchema = new mongoose.Schema({
     integrationClientId: { type: O, required: true, immutable: true }, externalRequestId: { type: String, required: true, immutable: true },
     source: { type: String, enum: ['ITZI'], required: true, immutable: true },
     rawPayload: { type: mongoose.Schema.Types.Mixed, required: true, immutable: true }, payloadFingerprint: { type: String, required: true, immutable: true },
+    windowsOwnerKey: { type: String, match: /^[a-f0-9]{64}$/, immutable: true },
     receivedAt: { type: Date, required: true, immutable: true }, reportedAt: { type: Date, immutable: true },
     systemId: { type: O, required: true, immutable: true }, environmentId: { type: O, required: true, immutable: true },
     roomId: { type: O, default: null }, subEnvironmentId: { type: O, default: null }, routingVersion: { type: Number, required: true },
@@ -75,6 +76,7 @@ const selfCloseReceipt = new mongoose.Schema({
 const linkSchema = new mongoose.Schema({
     systemId: { type: O, required: true, immutable: true }, environmentId: { type: O, required: true, immutable: true },
     integrationClientId: { type: O, required: true, immutable: true }, intakeRequestId: { type: O, immutable: true },
+    windowsOwnerKey: { type: String, match: /^[a-f0-9]{64}$/, immutable: true },
     ticketId: { type: O, required: true, immutable: true }, identityBinding: { type: identity, immutable: true },
     requesterBinding: { type: identity, default: undefined },
     publicSubject: { type: String, required: true }, publicDescription: { type: String, required: true },
@@ -90,6 +92,7 @@ linkSchema.pre('validate', function () {
 linkSchema.index({ intakeRequestId: 1 }, { name: 'uniq_itzi_intake_ticket_link', unique: true, partialFilterExpression: { source: 'ITZI' } });
 linkSchema.index({ ticketId: 1 }, { name: 'uniq_itzi_ticket_origin', unique: true });
 linkSchema.index({ integrationClientId: 1, 'identityBinding.key': 1, isPublic: 1, createdAt: -1, _id: -1 }, { name: 'itzi_public_subject' });
+linkSchema.index({ integrationClientId: 1, windowsOwnerKey: 1, isPublic: 1, createdAt: -1, _id: -1 }, { name: 'itzi_windows_public_owner' });
 const Link = registerModel('ItziIntegrationTicketLink', linkSchema, { database: 'environment', collection: 'integrationTicketLinks', route: 'environment' });
 
 const categorySchema = new mongoose.Schema({
@@ -100,4 +103,15 @@ const categorySchema = new mongoose.Schema({
 }, options);
 categorySchema.index({ roomId: 1, normalizedName: 1 }, { name: 'uniq_itzi_room_category', unique: true, partialFilterExpression: { isActive: true } });
 const Category = registerModel('ItziIntakeCategory', categorySchema, { database: 'environment', collection: 'intakeCategories', route: 'room' });
-module.exports = { Client, Directory, Routing, Intake, Link, Category };
+const commandReceiptSchema = new mongoose.Schema({
+    recordKind: { type: String, required: true, immutable: true, enum: ['ITZI_WINDOWS_COMMAND_RECEIPT'] },
+    integrationClientId: { type: O, required: true, immutable: true },
+    ownerKey: { type: String, required: true, immutable: true },
+    commandId: { type: String, required: true, immutable: true },
+    progressWritten: { type: Boolean, immutable: true },
+    fingerprint: { type: String, required: true, immutable: true },
+    response: { type: mongoose.Schema.Types.Mixed, required: true, immutable: true }
+}, options);
+commandReceiptSchema.index({ integrationClientId: 1, ownerKey: 1, commandId: 1 }, { unique: true, name: 'uniq_itzi_windows_command', partialFilterExpression: { recordKind: 'ITZI_WINDOWS_COMMAND_RECEIPT' } });
+const CommandReceipt = registerModel('ItziWindowsCommandReceipt', commandReceiptSchema, { database: 'management', collection: 'auditEvents', recordKind: 'ITZI_WINDOWS_COMMAND_RECEIPT' });
+module.exports = { Client, Directory, Routing, Intake, Link, Category, CommandReceipt };

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 
 const initialStyle = { position: 'fixed', top: 0, left: 0, zIndex: 9999 };
 
-const PortalMenu = ({ anchorRef, open, onClose, children }) => {
+const PortalMenu = ({ anchorRef, open, onClose, offset = 8, children }) => {
     const menuRef = useRef(null);
     const [style, setStyle] = useState(initialStyle);
 
@@ -20,11 +20,11 @@ const PortalMenu = ({ anchorRef, open, onClose, children }) => {
             const anchorRect = anchorRef.current.getBoundingClientRect();
             const menuRect = menuRef.current.getBoundingClientRect();
 
-            let top = anchorRect.bottom + 8;
+            let top = anchorRect.bottom + offset;
             let left = anchorRect.right - menuRect.width;
 
-            if (top + menuRect.height > window.innerHeight - 16 && anchorRect.top - menuRect.height - 8 > 16) {
-                top = anchorRect.top - menuRect.height - 8;
+            if (top + menuRect.height > window.innerHeight - 16 && anchorRect.top - menuRect.height - offset > 16) {
+                top = anchorRect.top - menuRect.height - offset;
             }
 
             // If neither side fits, keep the menu inside the viewport gutter.
@@ -54,8 +54,10 @@ const PortalMenu = ({ anchorRef, open, onClose, children }) => {
 
         window.addEventListener('resize', updatePosition);
         window.addEventListener('scroll', updatePosition, true);
-        document.addEventListener('keydown', handleEscape);
-        document.addEventListener('mousedown', handleClickOutside);
+        if (onClose) {
+            document.addEventListener('keydown', handleEscape);
+            document.addEventListener('mousedown', handleClickOutside);
+        }
 
         return () => {
             window.removeEventListener('resize', updatePosition);
@@ -63,7 +65,7 @@ const PortalMenu = ({ anchorRef, open, onClose, children }) => {
             document.removeEventListener('keydown', handleEscape);
             document.removeEventListener('mousedown', handleClickOutside);
         };
-    }, [open, anchorRef, onClose]);
+    }, [open, anchorRef, onClose, offset]);
 
     if (!open) return null;
 

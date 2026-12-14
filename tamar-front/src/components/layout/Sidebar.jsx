@@ -1,4 +1,5 @@
 import React from 'react';
+import GlobalSearch from '../../features/superAdmin/GlobalSearch.jsx';
 import Icon from '../common/TamarIcon.jsx';
 import ThemeControl from '../../features/theme/ThemeControl.jsx';
 
@@ -154,7 +155,8 @@ const Sidebar = ({
     onNavigate,
     variant = 'default',
     onReturnToEnvironment,
-    currentUser
+    currentUser,
+    selectedRoomId
 }) => {
     const standardNavItems = Array.isArray(navItems)
         ? navItems.filter((item) => item.id !== 'hierarchy')
@@ -171,6 +173,7 @@ const Sidebar = ({
                 }
             />
 
+            <GlobalSearch key={currentUser?.id} roomId={selectedRoomId} userId={currentUser?.id} />
             {variant === 'superAdmin' ? (
                 <SuperAdminSidebarContent
                     onReturnToEnvironment={

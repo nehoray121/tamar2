@@ -1,0 +1,201 @@
+.tamar-creation-modal-open { overflow: hidden; }
+
+.tamar-creation-editor.inquiry-page-surface {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  box-sizing: border-box;
+  inline-size: min(1296px, calc(100% - clamp(40px, 10vw, 160px)));
+  block-size: min(660px, calc(100dvh - 40px));
+  max-inline-size: none;
+  max-block-size: none;
+  overflow: visible;
+  color: var(--color-text-primary);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  box-shadow: 0 16px 52px rgba(12, 20, 46, .26);
+}
+
+.tamar-creation-editor::backdrop { background: rgba(18, 25, 52, .43); }
+.tamar-creation-editor[open] { display: flex; flex-direction: column; }
+.tamar-creation-header, .tamar-creation-footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px;
+}
+.tamar-creation-header { border-block-end: 1px solid var(--color-border); }
+.tamar-creation-editor .tamar-creation-header h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-display);
+  font-size: var(--type-title);
+  font-weight: 800;
+  line-height: 1.25;
+}
+.tamar-creation-header button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--size-compact-control);
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.tamar-creation-header svg, .tamar-creation-footer svg { inline-size: var(--size-icon); block-size: var(--size-icon); }
+.tamar-creation-footer { border-block-start: 1px solid var(--color-border); }
+.tamar-creation-footer div { display: flex; gap: 10px; }
+.tamar-creation-editor .tamar-creation-footer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: var(--size-compact-control);
+  padding-inline: 14px;
+  font-size: var(--type-body);
+  font-weight: 700;
+}
+.tamar-creation-footer .tamar-creation-save {
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  min-inline-size: min(144px, 40vw);
+}
+.tamar-creation-message { margin: 0; padding: 6px 16px; border-block-start: 1px solid var(--color-border); }
+
+.tamar-creation-editor .inquiry-workspace__scroll {
+  margin: 0;
+  padding: 8px 16px;
+  border: 0;
+  scrollbar-width: thin;
+}
+.tamar-creation-editor .inquiry-room-form > .inquiry-panel { border: 1px solid var(--color-border-strong); border-radius: 14px; }
+.tamar-creation-editor .inquiry-room-form {
+  flex: 1 1 auto;
+  grid-template-rows: minmax(min-content, 1fr);
+}
+.tamar-creation-editor .inquiry-room-form > .inquiry-room-card { min-block-size: 150px; }
+.tamar-creation-editor .inquiry-room-card__body {
+  flex: 1 1 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.tamar-creation-editor .system-fields-card__header h2,
+.tamar-creation-editor .inquiry-room-card__heading { display: flex; align-items: center; gap: 8px; }
+.tamar-creation-editor :is(.system-fields-card__header h2, .inquiry-room-card__title) {
+  font-family: var(--font-display);
+  font-size: var(--type-section);
+  font-weight: 750;
+}
+.tamar-creation-editor .system-fields-card__header svg,
+.tamar-creation-editor .inquiry-room-card__heading svg { inline-size: var(--size-icon); block-size: var(--size-icon); }
+.tamar-creation-editor .system-fields-card__creator {
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-muted);
+}
+.tamar-creation-editor .system-fields-card__creator > div { margin-inline-start: auto; }
+.tamar-creation-editor .system-fields-card__creator button { opacity: 1; }
+.tamar-creation-editor .system-fields-card__body { gap: 6px; }
+.tamar-creation-system-field {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+}
+.tamar-creation-system-field > svg { color: var(--color-text-muted); inline-size: 15px; block-size: 15px; }
+.tamar-creation-system-field [data-inquiry-system-field] label + button { display: none; }
+.tamar-creation-editor [data-creation-preview] { display: flex; justify-content: space-between; }
+.tamar-creation-editor [data-creation-preview] .inquiry-room-card__required { flex: 0 1 auto; block-size: 30px; }
+
+.tamar-creation-preview-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 26px;
+  padding-inline: 8px;
+  white-space: nowrap;
+  font-size: var(--type-label);
+  font-weight: 700;
+}
+.tamar-creation-preview-button svg { inline-size: var(--size-icon-small); block-size: var(--size-icon-small); }
+
+.tamar-creation-field {
+  --tamar-creation-tool-space: 126px;
+  position: relative;
+  min-inline-size: 0;
+}
+.tamar-creation-field[data-visibility-control] { --tamar-creation-tool-space: 148px; }
+.tamar-creation-field[data-hidden-in-form] .tamar-creation-field-preview { opacity: .64; }
+.tamar-creation-tools .tamar-creation-visibility[aria-pressed="false"] { color: var(--color-text-muted); }
+.tamar-creation-field .inquiry-room-field > .inquiry-room-field__label,
+.tamar-creation-field legend { max-inline-size: calc(100% - var(--tamar-creation-tool-space)); overflow-wrap: anywhere; }
+.tamar-creation-editor [data-layout-field="treatment"] textarea { resize: none; }
+.tamar-creation-tools {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0;
+  inset-inline-end: 2px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.tamar-creation-tools:has(details[open]) { z-index: 4; }
+.tamar-creation-tools :is(button, summary, .tamar-creation-lock) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 19px;
+  block-size: 19px;
+  border-radius: 5px;
+  padding: 0;
+}
+.tamar-creation-tools .tamar-creation-width summary, .tamar-creation-tools .tamar-creation-lock {
+  inline-size: max-content;
+  padding-inline: 5px;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: grab;
+}
+.tamar-creation-tools .tamar-creation-width summary { block-size: 22px; list-style: none; color: var(--color-primary); background: var(--color-primary-soft); }
+.tamar-creation-tools svg { inline-size: var(--size-icon-small); block-size: var(--size-icon-small); }
+.tamar-creation-tools button:disabled { opacity: .45; }
+.tamar-creation-tools .tamar-creation-delete { color: var(--color-danger-text); }
+.tamar-creation-lock { color: var(--color-text-muted); background: var(--color-surface-muted); }
+.tamar-creation-width select {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: 100%;
+  min-block-size: var(--size-compact-control);
+  padding-inline: 4px;
+  border-radius: 6px;
+}
+@media (max-width: 767px) {
+  .tamar-creation-editor .inquiry-room-form { grid-template-rows: auto minmax(min-content, 1fr); }
+}
+@media (max-width: 480px) {
+  .tamar-creation-editor.inquiry-page-surface { inline-size: calc(100% - 20px); block-size: calc(100dvh - 20px); }
+  .tamar-creation-header, .tamar-creation-footer { padding: 6px 10px; }
+  .tamar-creation-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  .tamar-creation-footer div { gap: 5px; }
+  .tamar-creation-editor .tamar-creation-footer button { gap: 4px; min-inline-size: 0; padding-inline: 7px; font-size: var(--type-label); }
+  .tamar-creation-footer > button { justify-self: start; max-inline-size: 100%; }
+  .tamar-creation-footer svg { flex: 0 0 14px; inline-size: 14px; block-size: 14px; }
+  .tamar-creation-editor .inquiry-workspace__scroll { padding: 10px; }
+}
+@container inquiry-room (min-width: 440px) {
+  :is([data-field-width="חצי רוחב"], [data-field-width="שליש רוחב"]) .tamar-creation-tools summary span { display: none; }
+  :is([data-field-width="חצי רוחב"], [data-field-width="שליש רוחב"]) .tamar-creation-field:not([data-layout-field="treatment"]) {
+    --tamar-creation-tool-space: 90px;
+  }
+  :is([data-field-width="חצי רוחב"], [data-field-width="שליש רוחב"]) .tamar-creation-field[data-visibility-control] {
+    --tamar-creation-tool-space: 112px;
+  }
+}

@@ -1,6 +1,6 @@
 import { getApiBaseUrl } from '../../../../config/runtimeConfiguration.js';
 import { io } from 'socket.io-client';
-import { getSocketAuthentication } from '../api/authenticatedHttpClient.js';
+import { getSocketAuthentication, usesWindowsRequestContext } from '../api/authenticatedHttpClient.js';
 import { BOARD_TYPES } from '../domain/boardTypes.js';
 import { LOCAL_TRANSFER_RESOLVED_EVENT } from './localTransferResolution.js';
 
@@ -16,6 +16,7 @@ const WORKFLOW_EVENTS = [
     'ticket:updated',
     'ticket:closed',
     'ticket:reopened',
+    'ticket:deleted',
     'transfer:initiated',
     'transfer:accepted',
     'transfer:cancelled'
@@ -56,6 +57,7 @@ const workflowBoardTypes = Object.freeze({
     'ticket:updated': new Set(Object.values(BOARD_TYPES)),
     'ticket:closed': new Set(Object.values(BOARD_TYPES)),
     'ticket:reopened': new Set(Object.values(BOARD_TYPES)),
+    'ticket:deleted': new Set(Object.values(BOARD_TYPES)),
     'transfer:initiated': new Set([
         BOARD_TYPES.OPEN,
         BOARD_TYPES.EXTERNAL_SENT,
@@ -85,10 +87,11 @@ export const refreshSubscribedData = ({ periodic = false } = {}) => {
 };
 
 export const retryInactiveSocket = () => {
-    if (subscriptions.size && socket && !socket.active && !socket.connected) socket.connect();
+    if (!windowsTransportDenied && subscriptions.size && socket && !socket.active && !socket.connected) socket.connect();
 };
 let accessGeneration = 0;
 let authExpiryNotified = false;
+let windowsTransportDenied = false;
 
 const dispatchAuthExpired = (detail = {}) => {
     if (authExpiryNotified) return;
@@ -110,13 +113,15 @@ const dispatchAuthExpired = (detail = {}) => {
 const getSocket = () => {
     if (socket) return socket;
 
+    const windows = usesWindowsRequestContext();
     let authenticationAttempt = 0;
     const activeSocket = io(getApiBaseUrl(), {
         autoConnect: false,
-        transports: ['websocket', 'polling'],
-        tryAllTransports: true,
+        transports: windows ? ['polling'] : ['websocket', 'polling'],
+        tryAllTransports: !windows,
+        ...(windows ? { withCredentials: true, extraHeaders: { 'X-Tamar-Request': '1' } } : {}),
         reconnection: true,
-        reconnectionAttempts: Infinity,
+        reconnectionAttempts: windows ? 4 : Infinity,
         reconnectionDelay: 1000,
         reconnectionDelayMax: 30000,
         auth: async (callback) => {
@@ -126,6 +131,7 @@ const getSocket = () => {
             try {
                 credentials = await getSocketAuthentication();
             } catch {
+                if (windows) return;
                 credentials = {};
             }
             // Socket.IO sends CONNECT when this callback runs, even if the
@@ -138,6 +144,7 @@ const getSocket = () => {
         }
     });
     socket = activeSocket;
+
 
     activeSocket.on('connect', () => {
         if (socket !== activeSocket) return;
@@ -165,6 +172,12 @@ const getSocket = () => {
 
     activeSocket.on('connect_error', (error) => {
         if (socket !== activeSocket || subscriptions.size === 0) return;
+        if (windows && [401, 403].includes(Number(error?.description ?? error?.context?.status))) {
+            windowsTransportDenied = true;
+            activeSocket.disconnect();
+            dispatchAuthExpired({ reason: 'authentication-required' });
+            return;
+        }
         if (
             error?.message === 'AUTHENTICATION_REQUIRED'
             || error?.data?.code === 'AUTHENTICATION_REQUIRED'
@@ -372,6 +385,14 @@ const createDebouncedSubscription = ({
     };
 };
 
+export const subscribeTicketPageInvalidation = invalidate => createSubscription({
+    eventHandlers: new Map([
+        ...[...WORKFLOW_EVENTS, ...SETTINGS_EVENTS, ...ASSIGNMENT_EVENTS].map(event => [event, payload => invalidate(payloadRoomIds(payload))]),
+        ...BOARD_EVENTS.map(event => [event, payload => invalidate(payloadRoomIds(payload), payload?.boardType)])
+    ]),
+    onReconnect: () => invalidate()
+});
+
 export const subscribeBoardRealtime = ({
     roomId,
     boardType,
@@ -423,6 +444,9 @@ export const subscribeBoardRealtime = ({
             }
         });
     });
+    for (const event of [...SETTINGS_EVENTS, ...ASSIGNMENT_EVENTS]) {
+        eventHandlers.set(event, payload => { if (workflowMatchesRoom(payload, roomId)) schedule(event); });
+    }
 
     const onLocalResolution = ({ detail }) => eventHandlers.get(detail?.eventType)?.(detail);
     const stopLocalResolution = () => {
@@ -643,7 +667,7 @@ export const subscribeSystemRealtime = ({
 
 // Intake events carry identifiers only. Every consumer reloads through an
 // authorized HTTP read before displaying data from the changed destination.
-export const subscribeItziRealtime = ({ roomId, environmentId, onInvalidate, onConnectionChange }) => {
+export const subscribeItziRealtime = ({ roomId, environmentId, onInvalidate, onConnectionChange, pollWhenDisconnected = true }) => {
     let disposed = false;
     const matches = payload => (!payload?.roomId || !roomId || String(payload.roomId) === String(roomId))
         && (!payload?.environmentId || !environmentId || String(payload.environmentId) === String(environmentId));
@@ -651,7 +675,7 @@ export const subscribeItziRealtime = ({ roomId, environmentId, onInvalidate, onC
     if (typeof window !== 'undefined') window.addEventListener('tamar:itzi-invalidated', local);
     const unsubscribe = createDebouncedSubscription({
         eventNames: ['itzi:changed', 'permissions:updated', 'user-management:updated', 'settings:updated'],
-        pollWhenDisconnected: true,
+        pollWhenDisconnected,
         matches, onInvalidate, onConnectionChange,
         onDispose: () => {
             disposed = true;
@@ -667,6 +691,7 @@ export const subscribeItziRealtime = ({ roomId, environmentId, onInvalidate, onC
 export const refreshBoardSocketAccess = () => {
     const activeSocket = socket;
     if (!activeSocket || subscriptions.size === 0) return;
+    windowsTransportDenied = false;
     const generation = ++accessGeneration;
     // Also stop an in-flight connection/retry so refresh requests fresh auth.
     activeSocket.disconnect();
@@ -696,6 +721,7 @@ export const closeBoardSocket = () => {
         activeSocket.disconnect();
     }
     authExpiryNotified = false;
+    windowsTransportDenied = false;
 };
 
 export const SOCKET_AUTH_EXPIRED_EVENT = AUTH_EXPIRED_EVENT;

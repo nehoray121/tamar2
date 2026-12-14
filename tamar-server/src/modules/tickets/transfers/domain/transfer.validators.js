@@ -55,11 +55,12 @@ const parseTransferTargetRoom = (request, _response, next) => {
 };
 const parseInitiateTransfer = (request, _response, next) => {
     try {
-        assertExactKeys(request.body, ['destinationRoomId', 'reason', 'fieldValues']);
+        assertExactKeys(request.body, ['destinationRoomId', 'reason', 'fieldValues', 'guidelinesVersion']);
         request.transferInput = {
             destinationRoomId: requireObjectId(request.body.destinationRoomId, 'destinationRoomId'),
             reason: strictReason(request.body.reason, 'reason', 'INVALID_TRANSFER_REASON'),
-            fieldValues: require('../../domain/fieldValues.js').sanitizeFieldValues(request.body.fieldValues)
+            fieldValues: require('../../domain/fieldValues.js').sanitizeFieldValues(request.body.fieldValues),
+            guidelinesVersion: require('../../../settings/services/submissionGuidelines.js').readGuidelinesVersion(request.body.guidelinesVersion)
         };
         next();
     } catch (error) { next(error); }

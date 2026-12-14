@@ -69,12 +69,12 @@ scope grant; neither packaging nor migration enables it or assigns OU values aut
 5. Set `MONGODB_URI` to the approved replica set, including replicaSet, credentials and organizational TLS/CA
    parameters as appropriate. Keep `MONGODB_DATABASE=tamar_management`; this is the entry database, not a
    replacement for the approved multi-database topology. Obtain host, version, setName, TLS and privileges first.
-6. Use AUTH_MODE=sharepoint to start the production service. Confirm a trusted server-side identity source before releasing sign-in.
+6. Use `AUTH_MODE=sharepoint` and configure the approved gateway with `SHAREPOINT_IDENTITY_SOURCE=gateway` and the existing `SSO_*` settings before releasing sign-in.
    The existing development-only personal-number mode is refused under `NODE_ENV=production`.
 7. Preserve the existing private `IDENTITY_SIGNING_KEY`.
 8. Fill `getSharePointCurrentUser()` in the frontend. The browser submits only the profile's personal number.
    Production sign-in remains blocked until server-side verification is available.
-9. Run `npm run check:deployment`. It checks configuration and module loading. It reports SHAREPOINT_IDENTITY_NOT_VERIFIED for a SharePoint deployment until the trusted path exists.
+9. Run `npm run check:deployment` to check configuration and module loading. SharePoint mode without the gateway setting reports `SHAREPOINT_IDENTITY_NOT_VERIFIED`. Verify the real user credential on REST and Socket.IO through the deployed gateway.
 10. **Only after separate deployment/cutover and security approvals**, supervise `npm start` with the
     organization's service manager, backend package as working directory, NODE_ENV=production and graceful
     SIGTERM/SIGINT handling. Allow at least 15 seconds before forced termination; the API's shutdown budget is 10 seconds.

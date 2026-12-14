@@ -1,0 +1,54 @@
+.tamar-setting-heading {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  gap: 4px;
+}
+
+.tamar-setting-heading > .tamar-setting-help {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  inline-size: 24px;
+  block-size: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  color: var(--color-text-secondary);
+  background: transparent;
+  cursor: pointer;
+}
+
+.tamar-setting-help svg {
+  inline-size: var(--size-icon-small, 14px);
+  block-size: var(--size-icon-small, 14px);
+}
+
+.tamar-setting-heading > .tamar-setting-help:is(:hover, [aria-expanded='true']) {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.tamar-setting-help:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.tamar-setting-help-bubble {
+  display: block;
+  inline-size: max-content;
+  max-inline-size: min(260px, calc(100vw - 32px));
+  max-block-size: calc(100vh - 32px);
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 10px;
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-elevated, 0 6px 18px #0003);
+  text-align: start;
+  font-size: var(--type-label, 13px);
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}

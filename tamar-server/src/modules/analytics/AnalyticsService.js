@@ -113,6 +113,33 @@ const dashboardCategoryPipeline = (groupField, summaryShape) => {
     ];
 };
 
+// A $facet result is a single BSON document. Keep IDs in the groups and
+// reuse the recent rows before fetching any remaining authorized details.
+const DASHBOARD_BATCH = 2000;
+// Keep at most two independent reads in flight per dashboard. Wait for both
+// before scheduling more so a failed request cannot leave a queue of reads.
+async function readDashboardBatches(items, read) {
+    for (let i = 0; i < items.length; i += DASHBOARD_BATCH * 2) {
+        const first = read(items.slice(i, i + DASHBOARD_BATCH));
+        const next = i + DASHBOARD_BATCH;
+        const second = next < items.length ? read(items.slice(next, next + DASHBOARD_BATCH)) : undefined;
+        await Promise.all([first, second]);
+    }
+}
+
+async function loadDashboardItems(facet, match, projection) {
+    const rows = new Map(facet.inquiries.map(row => [String(row._id), row]));
+    const missing = facet.trend.flatMap(group => group.items).filter(id => !rows.has(String(id)));
+    await readDashboardBatches(missing, async ids => {
+        const batch = await Ticket.find({ $and: [match, { _id: { $in: ids } }] })
+            .select(projection).lean().exec();
+        for (const row of batch) rows.set(String(row._id), row);
+    });
+    for (const group of [...facet.trend, ...facet.categoryTrend]) {
+        group.items = group.items.map(id => rows.get(String(id))).filter(Boolean);
+    }
+}
+
 class AnalyticsService {
     constructor({ organization, scopeResolver, userManagementService, historyRepository }) {
         Object.assign(this, { organization, scopeResolver, userManagementService, historyRepository });
@@ -181,25 +208,23 @@ class AnalyticsService {
             currentRoomId: 1, originalRoomId: 1, createdBy: 1, closedBy: 1, closedByExternal: 1, version: 1, activeAssigneeIds: 1, createdAt: 1, updatedAt: 1, closedAt: 1, sla: 1,
             ...(query.includeExportDetails ? { fieldValues: 1 } : {})
         };
-        const summaryShape = Object.fromEntries(
-            Object.keys(summaryProjection).map((field) => [field, `$${field}`])
-        );
-        const categoryTrendPipeline = dashboardCategoryPipeline(query.groupField, summaryShape);
+        const categoryTrendPipeline = dashboardCategoryPipeline(query.groupField, '$_id');
         const openedInPeriod = summaryOnly ? [{ $match: { createdAt: periodDate(query) } }] : [];
         const closedInPeriod = [{ $match: { status: 'CLOSED', closedAt: summaryOnly ? periodDate(query) : { $ne: null } } }];
         const detailFacets = summaryOnly ? {} : {
             trend: [
-                { $group: { _id: periodExpression(grouping), total: { $sum: 1 }, items: { $push: summaryShape } } },
+                { $group: { _id: periodExpression(grouping), total: { $sum: 1 }, items: { $push: '$_id' } } },
                 { $sort: { _id: 1 } }
             ],
             categoryTrend: categoryTrendPipeline,
             inquiries: [{ $sort: { createdAt: -1 } }, { $limit: 250 }, { $project: summaryProjection }]
         };
+        const batchedOrigins = !summaryOnly && query.allowPaged && query.source === 'all';
         const metricDefinition = metricsGroup(now);
         if (summaryOnly) delete metricDefinition.averageHandlingMs;
         const [facet = {}] = await Ticket.aggregate([
             { $match: match },
-            ...sourceStages(query.source, { classify: true }),
+            ...sourceStages(query.source, { classify: !batchedOrigins }),
             { $facet: {
                 metrics: [{ $group: metricDefinition }],
                 ...detailFacets,
@@ -240,6 +265,30 @@ class AnalyticsService {
                 roomLoad: [{ $match: { status: 'OPEN', activeTransferId: null } }, { $group: { _id: '$currentRoomId', value: { $sum: 1 } } }, { $sort: { value: -1 } }]
             } }
         ]).exec();
+        if (batchedOrigins && facet.metrics?.length) {
+            // Bound the join to IDs already selected by the exact authorized match.
+            // A transfer can leave the immutable origin in a different database.
+            const { definitions, modelsForQuery } = require('../../infrastructure/database/modelFactory.js');
+            const stores = await modelsForQuery(definitions.get('Ticket'), match);
+            const linked = new Set();
+            await readDashboardBatches(facet.trend.flatMap(group => group.items), async ids => {
+                for (const store of stores) {
+                    const links = await store.db.db.collection('integrationTicketLinks').find(
+                        { ticketId: { $in: ids }, source: 'ITZI' },
+                        { projection: { _id: 0, ticketId: 1 }, maxTimeMS: 5000 }
+                    ).toArray();
+                    for (const link of links) linked.add(String(link.ticketId));
+                }
+            });
+            facet.metrics[0].appInquiries = linked.size;
+        }
+        // Large interactive charts fetch details in authorized pages. Exports and
+        // the TV client retain the full, explicitly requested representation.
+        const paged = !summaryOnly && query.allowPaged && facet.metrics?.[0]?.total > 20000;
+        if (paged) {
+            for (const group of [...facet.trend, ...facet.categoryTrend]) group.items = [];
+        }
+        if (!paged && !summaryOnly && facet.trend?.length) await loadDashboardItems(facet, match, summaryProjection);
         const metricsRow = facet.metrics?.[0] || {};
         const handling = facet.handling?.[0];
         const averageMs = summaryOnly ? (handling?.count ? handling.elapsed / handling.count : null) : metricsRow.averageHandlingMs;
@@ -256,12 +305,27 @@ class AnalyticsService {
         const slaScopeMatch = administrativeSystemIds
             ? { $and: [slaScope.match, { systemId: { $in: administrativeSystemIds.map(oid) } }] }
             : slaScope.match;
+        if (!summaryOnly && (query.dateFrom || query.dateTo)) {
+            // A chart of closures is not a cohort of tickets opened in the same
+            // period. Retain the cohort only for the inventory and its export.
+            const closingMatch = { $and: [slaScopeMatch, {status:'CLOSED',closedAt:periodDate(query)}] };
+            if (query.slaStatus) closingMatch.$and.push(slaCore.slaMatch(query.slaStatus, now));
+            facet.closedTrend = await Ticket.aggregate([
+                {$match: closingMatch}, ...sourceStages(query.source),
+                {$group:{_id:{$dateToString:{format:'%Y-%m-%d',date:'$closedAt',timezone:'Asia/Jerusalem'}},value:{$sum:1}}},
+                {$sort:{_id:1}}
+            ]).exec();
+        }
         const [attentionFacet = {}] = summaryOnly ? [] : await Ticket.aggregate(slaAnalytics.attentionPipeline(slaScopeMatch, query, now, summaryProjection, 1, 100)).option({ maxTimeMS: 10000 }).exec();
         facet.attention = attentionFacet.items || [];
         facet.attentionCount = attentionFacet.count || [];
         const allSummaries = [...(facet.inquiries || []), ...(facet.attention || []), ...(facet.trend || []).flatMap((entry) => entry.items || [])];
-        const actors = summaryOnly ? [] : await this.historyRepository.withTicketActors([...new Map(allSummaries.map(item => [String(item._id), item])).values()]);
-        const actorsById = new Map(actors.map(ticket => [String(ticket._id), ticket]));
+        const unique = [...new Map(allSummaries.map(item => [String(item._id), item])).values()];
+        const actorsById = new Map();
+        await readDashboardBatches(unique, async tickets => {
+            const actors = await this.historyRepository.withTicketActors(tickets);
+            for (const actor of actors) actorsById.set(String(actor._id), actor);
+        });
         const userIds = [...new Set(allSummaries.flatMap(item => item.activeAssigneeIds || []).filter(Boolean).map(String))].map(oid);
         const users = userIds.length ? await User.find({ _id: { $in: userIds } }).select('_id displayName').lean().exec() : [];
         const names = new Map(users.map((user) => [String(user._id), user.displayName]));
@@ -269,7 +333,7 @@ class AnalyticsService {
             query.roomId, ...(facet.trend || []).flatMap(entry => (entry.items || []).map(ticket => ticket.currentRoomId))
         ], access) : undefined;
         const exportRooms = new Map((exportSchema?.rooms || []).map(room => [room.id, room]));
-        const toInquiry = (ticket) => ({
+        const projectInquiry = (ticket) => ({
             id: ticket.ticketNumber || String(ticket._id), ticketId: String(ticket._id),
             requester: actorsById.get(String(ticket._id))?.creator.displayName || 'פרטי המבצע לא נשמרו',
             closedByName: actorsById.get(String(ticket._id))?.closureActor?.displayName || null,
@@ -285,6 +349,13 @@ class AnalyticsService {
             sla: slaCore.toSlaDto(ticket, now),
             ...(exportSchema ? { exportValues: projectExportValues(ticket, exportRooms.get(String(ticket.currentRoomId))?.fields || []) } : {})
         });
+        // Trend, category and recent lists can share the very same authorized
+        // row. Reuse its projection only for this request and this row object.
+        const projections = new WeakMap();
+        const toInquiry = ticket => {
+            if (!projections.has(ticket)) projections.set(ticket, projectInquiry(ticket));
+            return projections.get(ticket);
+        };
         const activityByDate = new Map();
         (facet.openedTrend || []).forEach((item) => activityByDate.set(item._id, { label: item._id, opened: item.value, closed: 0 }));
         (facet.closedTrend || []).forEach((item) => activityByDate.set(item._id, { ...(activityByDate.get(item._id) || { label: item._id, opened: 0 }), closed: item.value }));
@@ -297,6 +368,7 @@ class AnalyticsService {
 
         const sla = await slaAnalytics.summary(slaScopeMatch, query, now);
         return {
+            ...(paged ? { paged: true } : {}),
             sla,
             sourceCapability: resolved.sourceCapability,
             source: query.source,
@@ -319,6 +391,13 @@ class AnalyticsService {
     async kpiDrilldown(userId, query, selection, page, limit, evaluatedAt, search = '') {
         const now = evaluatedAt || new Date();
         const expression = metricExpression(selection, now);
+        const category = query.bucket && query.groupField
+            ? dashboardCategoryPipeline(query.groupField, '$_id').slice(0, -2) : [];
+        if (query.bucket && !query.groupField) {
+            category.push({ $match: { $expr: { $eq: [periodExpression(query.grouping), { $literal: query.bucket }] } } });
+        } else if (query.bucket) {
+            category.push({ $match: { __dashboardGroupLabel: query.bucket } });
+        }
         const { match: scopeMatch, source } = await this.resolveMatch(userId, query);
         const conditions = [scopeMatch, { $expr: expression }];
         if (query.slaStatus) conditions.push(slaCore.slaMatch(query.slaStatus, now));
@@ -327,9 +406,9 @@ class AnalyticsService {
             conditions.push({ $or: ['ticketNumber', 'subject', 'description'].map(key => ({ [key]: { $regex: text, $options: 'i' } })) });
         }
         const [result = {}] = await Ticket.aggregate([
-            { $match: scopeMatch }, ...sourceStages(source, { classify: true }),
-            { $match: { $and: conditions } }, { $sort: { createdAt: -1, _id: 1 } },
-            { $facet: { items: [{ $skip: (page - 1) * limit }, { $limit: limit }, { $project: { ticketNumber: 1, subject: 1, description: 1, status: 1, priority: 1, currentRoomId: 1, createdAt: 1, closedAt: 1, sla: 1, createdBy: 1, closedBy: 1, closedByExternal: 1, version: 1, activeAssigneeIds: 1 } }], count: [{ $count: 'count' }] } }
+            { $match: scopeMatch }, ...sourceStages(source, { classify: selection === 'appInquiries' }),
+            { $match: { $and: conditions } }, ...category,
+            { $facet: { items: [{ $sort: { createdAt: -1, _id: 1 } }, { $skip: (page - 1) * limit }, { $limit: limit }, { $project: { ticketNumber: 1, subject: 1, description: 1, status: 1, priority: 1, currentRoomId: 1, createdAt: 1, closedAt: 1, sla: 1, createdBy: 1, closedBy: 1, closedByExternal: 1, version: 1, activeAssigneeIds: 1 } }], count: [{ $count: 'count' }] } }
         ]).option({ maxTimeMS: 10000 }).exec();
         const totalItems = result.count?.[0]?.count || 0;
         const items = await this.historyRepository.withTicketActors(result.items || []);

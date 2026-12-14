@@ -6,9 +6,11 @@ const { removeRetiredSystemFields } = require('./retiredSystemFields.js');
 const { ensureInquiryDetailLayout } = require('./inquiryDetailLayout.js');
 const { validateInquiryDetailSections, assertInquiryDetailUpdate } = require('./inquiryDetailPresentation.js');
 const { ensureInquiryTableLayout } = require('./inquiryTableLayout.js');
+const { activeSubmissionGuidelines, saveSubmissionGuidelines } = require('./submissionGuidelines.js');
+const { normalizeInquiryCreationLayout, saveInquiryCreationLayout, restoreCustomIncidentFields } = require('./inquiryCreationLayout.js');
 
 const creationFieldKeys = ['id', 'type', 'name', 'key', 'role', 'required', 'width', 'options', 'parentId', 'dependencyMap',
-    'defaultValue', 'minLength', 'maxLength', 'minDate', 'maxDate', 'placeholder', 'helpText'];
+    'defaultValue', 'minLength', 'maxLength', 'minDate', 'maxDate', 'placeholder', 'helpText', 'checkboxNotes'];
 const pick = (value, keys) => Object.fromEntries(keys.filter(key => value?.[key] !== undefined).map(key => [key, value[key]]));
 
 const MAX_SETTINGS_BYTES = 256 * 1024;
@@ -100,7 +102,7 @@ class SettingsService {
             });
         }
 
-        return { ...lineage, settingsCapabilities: { canEditManagedFields: isSuperAdmin } };
+        return { ...lineage, settingsCapabilities: { canEditManagedFields: isSuperAdmin, canManageRoomSettings: isSuperAdmin || canManageRoom } };
     }
 
     async get(userId, roomId) {
@@ -111,26 +113,28 @@ class SettingsService {
             namespace: 'room-settings'
         }).lean().exec();
 
-        return setting
-            ? {
-                capabilities: lineage.settingsCapabilities,
-                value: ensureInquiryTableLayout(ensureInquiryDetailLayout(removeRetiredSystemFields(setting.value))),
-                version: setting.version,
-                updatedAt: setting.updatedAt
-            }
-            : {
+        if (!setting) {
+            return {
                 capabilities: lineage.settingsCapabilities,
                 value: ensureInquiryDetailLayout(createDefaultRoomSettings(roomId)),
                 version: 0,
                 updatedAt: null
             };
+        }
+        const value = restoreCustomIncidentFields(removeRetiredSystemFields(setting.value));
+        return {
+            capabilities: lineage.settingsCapabilities,
+            value: normalizeInquiryCreationLayout(ensureInquiryTableLayout(ensureInquiryDetailLayout(value))),
+            version: setting.version,
+            updatedAt: setting.updatedAt
+        };
     }
 
     // The caller authorizes the source and resolves the operational target before reading its form.
     async getCreationForm(roomId, { session } = {}) {
         const setting = await OrganizationSetting.findOne({ scopeType: 'ROOM', scopeId: roomId, namespace: 'room-settings' })
             .session(session || null).lean().exec();
-        const value = removeRetiredSystemFields(setting?.value || createDefaultRoomSettings(roomId));
+        const value = normalizeInquiryCreationLayout(restoreCustomIncidentFields(removeRetiredSystemFields(setting?.value || createDefaultRoomSettings(roomId))));
         const general = pick(value.general, ['defaultPriority']);
         if (value.general?.incidentDescription) {
             general.incidentDescription = pick(value.general.incidentDescription, ['label', 'placeholder', 'helpText', 'required']);
@@ -144,10 +148,14 @@ class SettingsService {
             .filter(field => field.active !== false && field.visible !== false && field.showInNewInquiry !== false)
             .map(field => ({
                 ...pick(field, creationFieldKeys),
+                ...(field.id === 'treatment' && { type: 'longtext', options: [], maxLength: 20000 }),
                 ...(field.type === 'link' && { linkConfig: pick(field.linkConfig,
                     ['label', 'url', 'description', 'targetType', 'displayStyle', 'openInNewTab']) })
             }));
-        return { value: { roomId: String(roomId), fields, general }, version: setting?.version || 0 };
+        const submissionGuidelines = activeSubmissionGuidelines(roomId, value);
+        return { value: { roomId: String(roomId), fields, general,
+            ...(value.inquiryCreationLayout && { inquiryCreationLayout: value.inquiryCreationLayout }),
+            ...(submissionGuidelines && { submissionGuidelines }) }, version: setting?.version || 0 };
     }
 
     async save(userId, roomId, expectedVersion, value) {
@@ -165,7 +173,7 @@ class SettingsService {
         const lineage = await this.authorize(userId, roomId, { write: true });
         const detailOnly = Object.hasOwn(value, 'inquiryDetailSections') && Object.keys(value).length === 1;
         const normalizedValue = detailOnly ? value
-            : ensureInquiryTableLayout(ensureInquiryDetailLayout(removeRetiredSystemFields(value)));
+            : ensureInquiryTableLayout(ensureInquiryDetailLayout(restoreCustomIncidentFields(removeRetiredSystemFields(value))));
         if (!detailOnly) validateInquiryDetailSections(value);
         if (normalizedValue.dashboardKpiIds !== undefined) {
             const ids = normalizedValue.dashboardKpiIds;
@@ -193,7 +201,7 @@ class SettingsService {
             : normalizedValue;
         const valueToSave = detailOnly
             ? { ...(previous?.value || ensureInquiryDetailLayout(createDefaultRoomSettings(roomId))), ...value }
-            : preserved;
+            : saveInquiryCreationLayout(saveSubmissionGuidelines(preserved, previous?.value), previous?.value);
         if (detailOnly) {
             validateInquiryDetailSections(valueToSave);
             if (Buffer.byteLength(JSON.stringify(valueToSave), 'utf8') > MAX_SETTINGS_BYTES) {
@@ -265,7 +273,7 @@ class SettingsService {
 
         return {
             capabilities: lineage.settingsCapabilities,
-            value: setting.value,
+            value: normalizeInquiryCreationLayout(restoreCustomIncidentFields(setting.value)),
             version: setting.version,
             updatedAt: setting.updatedAt
         };

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ticketsApi } from '../api/ticketsApi.js';
 import { missingActor } from './TicketActors.jsx';
+import { formatCheckboxNotes, hasCheckboxNotesValue } from '../../inquiries/domain/checkboxNotes.js';
 
 const labels = {
     TICKET_CREATED: 'פתיחת פנייה', TICKET_UPDATED: 'עריכת פנייה', TICKET_CLOSED: 'סגירת פנייה',
@@ -8,7 +9,19 @@ const labels = {
     TICKET_TRANSFER_INITIATED: 'שליחה לחדר', TICKET_TRANSFER_ACCEPTED: 'קבלת פנייה', TICKET_TRANSFER_CANCELLED: 'ביטול העברה'
 };
 
-export default function TicketActionHistory({ ticketId }) {
+const noteChanges = entry => {
+    const change = entry.changes?.fieldValues;
+    const before = change?.before || {};
+    const after = change?.after || {};
+    return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap(id => {
+        if (!hasCheckboxNotesValue(before[id]) && !hasCheckboxNotesValue(after[id])) return [];
+        const old = formatCheckboxNotes(before[id]).join(', ');
+        const next = formatCheckboxNotes(after[id]).join(', ');
+        return old !== next ? [{ id, old, next }] : [];
+    });
+};
+
+export default function TicketActionHistory({ ticketId, fields = [] }) {
     const [open, setOpen] = useState(false);
     const [page, setPage] = useState(1);
     const [revision, setRevision] = useState(0);
@@ -31,6 +44,9 @@ export default function TicketActionHistory({ ticketId }) {
                     <strong>{labels[entry.eventType] || entry.eventType}</strong>
                     <span dir="auto" className="min-w-0">{entry.actor?.displayName || missingActor}</span>
                     <time dateTime={entry.createdAt} className="min-w-0 tabular-nums"><bdi>{new Date(entry.createdAt).toLocaleString('he-IL')}</bdi></time>
+                    {noteChanges(entry).map(({ id, old, next }) => <p key={id} className="w-full" dir="auto">
+                        <strong>{fields.find(field => field.id === id)?.name || id}</strong> · {old || '—'} ← {next || '—'}
+                    </p>)}
                 </li>)}</ol>
                 {page > 1 && <button onClick={() => setPage(page - 1)}>הקודם</button>}
                 {state.pagination?.hasNext && <button onClick={() => setPage(page + 1)}>הבא</button>}

@@ -5,10 +5,17 @@ const { test, expect } = require('@playwright/test');
 const ExcelJS = require('../../scripts/frontend-dependencies.cjs')('exceljs');
 const JSZip = require('../../scripts/frontend-dependencies.cjs')('jszip');
 const H = require('../responsive-viewport/mock-harness.cjs');
+const { dismissLearningOffer } = require('../support/local-browser-session.cjs');
 const createAnalyticsController = require('../../tamar-server/src/api/controllers/AnalyticsController.js');
 const output = path.resolve(process.env.TAMAR_EXCEL_OUTPUT || 'artifacts/dashboard-excel-integration-20261014');
 
 async function setup(browser, page, { size = 72, categoryCount = 6, theme = 'light', legacy = false } = {}) {
+    await dismissLearningOffer(page);
+    await page.addInitScript(() => {
+        const createObjectUrl = URL.createObjectURL;
+        window.__exportMimes = [];
+        URL.createObjectURL = function(blob) { window.__exportMimes.push(blob.type); return createObjectUrl.call(this, blob); };
+    });
     const { makeExportFixture } = await import(pathToFileURL(path.resolve('tamar-front/tests/fixtures/dashboardExportFixture.mjs')));
     const source = makeExportFixture({ size, categoryCount });
     let delay = 0;
@@ -40,15 +47,6 @@ async function setup(browser, page, { size = 72, categoryCount = 6, theme = 'lig
             return true;
         });
     } });
-    await page.waitForFunction(() => window.__TAMAR_RESPONSIVE_TRANSITIONS__?.some(item => item.reason === 'fixture-selection-end'));
-    await page.evaluate(async () => {
-        const store = (await import('/src/store/session.store.js')).useSessionStore;
-        store.getState().selectRoom(store.getState().organizationHierarchy.rooms[0]);
-        store.getState().navigate('dashboard');
-        const original = URL.createObjectURL;
-        window.__exportMimes = [];
-        URL.createObjectURL = function(blob) { window.__exportMimes.push(blob.type); return original.call(this, blob); };
-    });
     await expect(page.locator('.tamar-period-trend-v2')).toBeVisible();
     // The shared fixture server bootstraps Light at its root URL. Select the
     // requested theme through the real control before validating the export.
@@ -112,7 +110,7 @@ function checkCounts(result, unique, memberships, categoryCount) {
 for (const theme of ['light', 'dark']) test(`actual controls: period pages, overlapping distribution, filters and ${theme} theme`, async ({ browser, page }) => {
     const f = await setup(browser, page, { theme });
     await page.locator('.tamar-period-trend-v2').getByRole('button', { name: 'הרחב', exact: true }).click();
-    const periodButton = page.getByRole('button', { name: 'ייצוא ל־Excel', exact: true });
+    const periodButton = page.getByRole('button', { name: 'הורדת הנתונים ל־Excel', exact: true });
     await page.locator('.dashboard-chart-v4a').getByRole('button', { name: 'הבא', exact: true }).click();
     const period = await exported(page, periodButton, theme === 'light' ? 'period' : 'period-dark');
     checkCounts(period, 72, 72, 18);
@@ -120,7 +118,7 @@ for (const theme of ['light', 'dark']) test(`actual controls: period pages, over
     await page.getByRole('button', { name: 'מזער', exact: true }).click();
     await page.locator('.tamar-claude-dashboard-card:has(.tamar-claude-donut)').getByRole('button', { name: 'הרחב', exact: true }).click();
     await page.getByRole('combobox', { name: 'קטגוריה', exact: true }).selectOption('tags');
-    const donutButton = page.getByRole('button', { name: 'ייצוא התפלגות ל־Excel', exact: true });
+    const donutButton = page.getByRole('button', { name: 'הורדת נתוני ההתפלגות ל־Excel', exact: true });
     const distribution = await exported(page, donutButton, theme === 'light' ? 'distribution' : 'distribution-dark');
     checkCounts(distribution, 72, 96, 6);
     expect(distribution.chart).toContain('<c:doughnutChart>');
@@ -151,11 +149,13 @@ for (const theme of ['light', 'dark']) test(`actual controls: period pages, over
     expect(empty.chart).toContain('<c:pieChart>');
     await expect(page.locator('.tamar-claude-donut__segment')).toHaveCount(0);
     await page.getByRole('combobox', { name: 'סוג תרשים', exact: true }).selectOption('doughnut');
-    await expect(page.locator('.tamar-claude-donut')).toHaveAttribute('data-chart-type', 'doughnut');
-    await expect(page.locator('.tamar-claude-donut__center')).toBeVisible();
+    await expect(page.locator('.dashboard-pie-empty')).toHaveText('אין פניות להצגה');
     const switchedBack = await exported(page, donutButton, `switch-back-${theme}`);
     checkCounts(switchedBack, 0, 0, 0);
     expect(switchedBack.chart).toContain('<c:doughnutChart>');
+    await page.getByLabel('מתאריך', { exact: true }).fill('');
+    await expect(page.locator('.tamar-claude-donut')).toHaveAttribute('data-chart-type', 'doughnut');
+    await expect(page.locator('.tamar-claude-donut__center')).toBeVisible();
     expect(f.state.writes).toEqual([]);
     expect(f.state.unknown).toEqual([]);
     expect(f.state.errors).toEqual([]);
@@ -165,7 +165,7 @@ for (const theme of ['light', 'dark']) test(`all 18 categories beyond donut cap,
     const f = await setup(browser, page, { size: 360, categoryCount: 18, theme });
     const filename = name => theme === 'light' ? name : `${name}-dark`;
     await page.locator('.tamar-claude-dashboard-card:has(.tamar-claude-donut)').getByRole('button', { name: 'הרחב', exact: true }).click();
-    const button = page.getByRole('button', { name: 'ייצוא התפלגות ל־Excel' });
+    const button = page.getByRole('button', { name: 'הורדת נתוני ההתפלגות ל־Excel' });
     const priorities = await exported(page, button, filename('priority-keys'));
     checkCounts(priorities, 360, 360, 4);
     await page.getByRole('combobox', { name: 'סוג תרשים', exact: true }).selectOption('pie');
@@ -180,7 +180,7 @@ for (const theme of ['light', 'dark']) test(`all 18 categories beyond donut cap,
     await page.getByRole('button', { name: 'מזער', exact: true }).click();
     await page.locator('.tamar-period-trend-v2').getByRole('button', { name: 'הרחב', exact: true }).click();
     await page.getByRole('combobox', { name: 'מיון', exact: true }).selectOption('asc');
-    const categoryColumns = await exported(page, page.getByRole('button', { name: 'ייצוא ל־Excel', exact: true }), filename('category-columns'));
+    const categoryColumns = await exported(page, page.getByRole('button', { name: 'הורדת הנתונים ל־Excel', exact: true }), filename('category-columns'));
     checkCounts(categoryColumns, 360, 480, 19);
     expect(categoryColumns.workbook.getWorksheet('סיכום').getCell('B6').value).toBe(0);
     expect(f.state.writes).toEqual([]);
@@ -190,7 +190,7 @@ for (const theme of ['light', 'dark']) test(`all 18 categories beyond donut cap,
 test('daily, weekly, range and SLA filters use the selected response', async ({ browser, page }) => {
     const f = await setup(browser, page);
     await page.locator('.tamar-period-trend-v2').getByRole('button', { name: 'הרחב', exact: true }).click();
-    const button = page.getByRole('button', { name: 'ייצוא ל־Excel', exact: true });
+    const button = page.getByRole('button', { name: 'הורדת הנתונים ל־Excel', exact: true });
     for (const [grouping, label] of [['daily', 'יומי'], ['weekly', 'שבועי']]) {
         await page.getByRole('button', { name: label, exact: true }).click();
         const result = await exported(page, button, grouping);
@@ -218,7 +218,7 @@ test('a filter change during lazy loading cannot mix export snapshots', async ({
         started(); await gate; await route.continue();
     });
     const download = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'ייצוא ל־Excel', exact: true }).click();
+    await page.getByRole('button', { name: 'הורדת הנתונים ל־Excel', exact: true }).click();
     await intercepted;
     await page.getByLabel('מתאריך', { exact: true }).fill('2026-01-01');
     release();
@@ -240,7 +240,7 @@ test('permission changes while preparing a workbook cancel the download', async 
     });
     let downloads = 0;
     page.on('download', () => { downloads++; });
-    await page.getByRole('button', { name: 'ייצוא ל־Excel', exact: true }).click();
+    await page.getByRole('button', { name: 'הורדת הנתונים ל־Excel', exact: true }).click();
     await intercepted;
     await page.evaluate(async () => {
         const store = (await import('/src/store/session.store.js')).useSessionStore;
@@ -255,7 +255,7 @@ test('permission changes while preparing a workbook cancel the download', async 
 test('permission changes before clicking require a fresh authorized response', async ({ browser, page }) => {
     const f = await setup(browser, page);
     await page.locator('.tamar-period-trend-v2').getByRole('button', { name: 'הרחב', exact: true }).click();
-    const button = page.getByRole('button', { name: 'ייצוא ל־Excel', exact: true });
+    const button = page.getByRole('button', { name: 'הורדת הנתונים ל־Excel', exact: true });
     await expect(button).toBeEnabled();
     f.setDelay(600);
     await page.evaluate(async () => {
@@ -267,12 +267,30 @@ test('permission changes before clicking require a fresh authorized response', a
     expect(f.state.writes).toEqual([]);
 });
 
-test('Light and Dark exports use identical workbook and chart styling', async () => {
-    for (const name of ['distribution', 'period', 'pie']) {
-        const light = await JSZip.loadAsync(await fs.readFile(path.join(output, 'samples', name + '.xlsx')));
-        const dark = await JSZip.loadAsync(await fs.readFile(path.join(output, 'samples', name + '-dark.xlsx')));
+test('Light and Dark exports use identical workbook and chart styling', async ({ browser }) => {
+    async function capture(theme) {
+        const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'he-IL' });
+        try {
+            await setup(browser, page, { theme });
+            await page.locator('.tamar-period-trend-v2').getByRole('button', { name: 'הרחב', exact: true }).click();
+            const period = await exported(page, page.getByRole('button', { name: 'הורדת הנתונים ל־Excel', exact: true }), `parity-period-${theme}`);
+            await page.getByRole('button', { name: 'מזער', exact: true }).click();
+            await page.locator('.tamar-claude-dashboard-card:has(.tamar-claude-donut)').getByRole('button', { name: 'הרחב', exact: true }).click();
+            await page.getByRole('combobox', { name: 'קטגוריה', exact: true }).selectOption('tags');
+            const button = page.getByRole('button', { name: 'הורדת נתוני ההתפלגות ל־Excel', exact: true });
+            const distribution = await exported(page, button, `parity-distribution-${theme}`);
+            await page.getByRole('combobox', { name: 'סוג תרשים', exact: true }).selectOption('pie');
+            const pie = await exported(page, button, `parity-pie-${theme}`);
+            return [period.zip, distribution.zip, pie.zip];
+        } finally {
+            await page.close();
+        }
+    }
+    const light = await capture('light');
+    const dark = await capture('dark');
+    for (const [index, zip] of light.entries()) {
         for (const part of ['xl/styles.xml', 'xl/charts/chart1.xml', 'xl/drawings/drawing1.xml']) {
-            expect(await light.file(part).async('string')).toBe(await dark.file(part).async('string'));
+            expect(await zip.file(part).async('string')).toBe(await dark[index].file(part).async('string'));
         }
     }
 });
@@ -281,7 +299,7 @@ for (const theme of ['light', 'dark']) test(`single-period export keeps one real
     const f = await setup(browser,page,{size:1,categoryCount:1,theme});
     const filename = name => theme === 'light' ? name : `${name}-dark`;
     await page.locator('.tamar-period-trend-v2').getByRole('button',{name:'הרחב',exact:true}).click();
-    const result = await exported(page,page.getByRole('button',{name:'ייצוא ל־Excel',exact:true}),filename('single-period'));
+    const result = await exported(page,page.getByRole('button',{name:'הורדת הנתונים ל־Excel',exact:true}),filename('single-period'));
     checkCounts(result,1,1,1);
     expect(result.chart).toContain('<c:majorUnit val="1"');
     expect(result.chart).toContain('<c:gapWidth val="500"');
@@ -290,7 +308,7 @@ for (const theme of ['light', 'dark']) test(`single-period export keeps one real
     await page.getByRole('combobox', { name: 'סוג תרשים', exact: true }).selectOption('pie');
     await expect(page.locator('circle.tamar-claude-donut__segment')).toHaveCount(1);
     await expect(page.locator('circle.tamar-claude-donut__segment')).not.toHaveAttribute('fill', 'none');
-    const pie = await exported(page, page.getByRole('button', { name: 'ייצוא התפלגות ל־Excel', exact: true }), filename('single-pie'));
+    const pie = await exported(page, page.getByRole('button', { name: 'הורדת נתוני ההתפלגות ל־Excel', exact: true }), filename('single-pie'));
     checkCounts(pie, 1, 1, 1);
     expect(pie.chart).toContain('<c:pieChart>');
     await page.getByRole('button', { name: 'מזער', exact: true }).click();
@@ -301,14 +319,14 @@ for (const theme of ['light', 'dark']) test(`single-period export keeps one real
 test('an older running server keeps the dashboard usable and export disabled without a compatibility notice', async ({browser,page}) => {
     const f=await setup(browser,page,{legacy:true});
     await page.locator('.tamar-period-trend-v2').getByRole('button',{name:'הרחב',exact:true}).click();
-    await expect(page.getByRole('button',{name:'ייצוא ל־Excel',exact:true})).toBeDisabled();
+    await expect(page.getByRole('button',{name:'הורדת הנתונים ל־Excel',exact:true})).toBeDisabled();
     await expect(page.getByText('לוח הבקרה זמין. לייצוא Excel מפורט נדרש שרת מעודכן התומך בפרטי פניות.', { exact: true })).toHaveCount(0);
     await expect(page.locator('.dashboard-chart-v4a')).toBeVisible();
     await page.getByRole('button', { name: 'מזער', exact: true }).click();
     await page.locator('.tamar-claude-dashboard-card:has(.tamar-claude-donut)').getByRole('button', { name: 'הרחב', exact: true }).click();
     await page.getByRole('combobox', { name: 'סוג תרשים', exact: true }).selectOption('pie');
     await expect(page.locator('.tamar-claude-donut')).toHaveAttribute('data-chart-type', 'pie');
-    await expect(page.getByRole('button', { name: 'ייצוא התפלגות ל־Excel', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'הורדת נתוני ההתפלגות ל־Excel', exact: true })).toBeDisabled();
     expect(f.state.writes).toEqual([]);
     expect(f.state.errors).toEqual([]);
 });
@@ -324,7 +342,7 @@ test('changing chart type during lazy loading preserves the clicked Pie snapshot
         started(); await gate; await route.continue();
     });
     const download = page.waitForEvent('download');
-    const button = page.getByRole('button', { name: 'ייצוא התפלגות ל־Excel', exact: true });
+    const button = page.getByRole('button', { name: 'הורדת נתוני ההתפלגות ל־Excel', exact: true });
     await button.click();
     await intercepted;
     await page.getByRole('combobox', { name: 'סוג תרשים', exact: true }).selectOption('doughnut');
@@ -476,7 +494,7 @@ for (const width of [390, 420, 768, 769, 1208]) for (const theme of ['light', 'd
                 state.targets.push(titleTarget); expect(titleTarget.glyphProof.glyphs.length).toBeGreaterThan(0); expect(titleTarget.glyphProof.failures).toEqual([]);
                 await page.screenshot({ path: path.join(output, `${id}-${currentWidth}-${chartType}-header.png`), fullPage: false });
                 const actions = page.locator('.tamar-claude-urgency-header-actions'), controls = actions.locator('select,input,button'), pills = page.locator('.tamar-claude-urgency-header-actions > *'); await expect(controls).toHaveCount(7); await expect(pills).toHaveCount(7);
-                const namedControls = [actions.getByRole('combobox', { name: 'סוג תרשים', exact: true }), actions.getByRole('button', { name: 'ייצוא התפלגות ל־Excel', exact: true }), actions.getByRole('combobox', { name: 'סינון SLA', exact: true }), actions.getByLabel('מתאריך', { exact: true }), actions.getByLabel('עד', { exact: true }), actions.getByRole('combobox', { name: 'קטגוריה', exact: true }), actions.getByRole('button', { name: 'מזער', exact: true })];
+                const namedControls = [actions.getByRole('combobox', { name: 'סוג תרשים', exact: true }), actions.getByRole('button', { name: 'הורדת נתוני ההתפלגות ל־Excel', exact: true }), actions.getByRole('combobox', { name: 'סינון SLA', exact: true }), actions.getByLabel('מתאריך', { exact: true }), actions.getByLabel('עד', { exact: true }), actions.getByRole('combobox', { name: 'קטגוריה', exact: true }), actions.getByRole('button', { name: 'מזער', exact: true })];
                 for (let index = 0; index < 7; index++) {
                     await expect(namedControls[index]).toHaveCount(1);
                     const pillTarget = { target: `full-filter-pill-${index}`, proof: await reachExpandedTargetWithWheel(page, pills.nth(index)), glyphProof: await expandedHeaderGlyphs(pills.nth(index), true) };

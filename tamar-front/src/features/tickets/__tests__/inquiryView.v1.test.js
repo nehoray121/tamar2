@@ -96,9 +96,13 @@ test('viewer and confirmations share body-level layers in the correct order', as
     for (const text of [modal, close, reopen]) { assert.match(text, /return createPortal\(/); assert.match(text, /document.body\s*\)/); }
     assert.match(modal, /z-\[90\]/); assert.match(close, /z-\[100\]/); assert.match(reopen, /z-\[110\]/);
 });
-test('read-only cards are escaped text, not controls or injected HTML', async () => {
+test('read-only cards use escaped text and allow only disabled checkbox indicators', async () => {
     const cards = await source('pages/TicketListPage/InquiryDetailReadView.jsx');
-    assert.doesNotMatch(cards, /dangerouslySetInnerHTML|<input|<select|<textarea/);
+    assert.doesNotMatch(cards, /dangerouslySetInnerHTML|<select|<textarea/);
+    const inputs = [...cards.matchAll(/<input\b[^>]*>/g)];
+    assert.equal(inputs.length, 1);
+    assert.match(inputs[0][0], /type="checkbox"/);
+    assert.match(inputs[0][0], /\sdisabled\s/);
     assert.match(cards, /detailDisplayValue\(field, value\)/); assert.match(cards, /section.title/);
 });
 test('scoped read-view CSS wraps long values and retains one body scroller', async () => {

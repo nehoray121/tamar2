@@ -14,12 +14,14 @@ const parseGroupField = (value) => {
 };
 
 const parseDate = (value, field, endOfDay = false, localCalendar = false) => {
-    if (!value) return undefined;
-    if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) {
+    if (value === undefined || value === '') return undefined;
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) {
         throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: `${field} must use YYYY-MM-DD` });
     }
     const date = localCalendar ? startOfLocalDay(value, endOfDay) : new Date(`${value}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`);
-    if (!date || Number.isNaN(date.getTime())) throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: `${field} is invalid` });
+    if (!date || Number.isNaN(date.getTime()) || (!localCalendar && date.toISOString().slice(0, 10) !== value)) {
+        throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: `${field} is invalid` });
+    }
     return localCalendar && endOfDay ? new Date(date.getTime() - 1) : date;
 };
 
@@ -57,24 +59,30 @@ const parseQuery = (query, { localCalendar = false } = {}) => {
 
 function createAnalyticsController({ analyticsService, liveDashboardMode = 'OPEN_ONLY' }) {
     return {
+        management: handle => async (request, response) => {
+            response.setHeader('Cache-Control', 'private, no-store');
+            const data = await handle(request.user._id, request.body);
+            response.json({ success: true, data });
+        },
         dashboard: async (request, response) => {
             const accept = String(request.get?.('Accept') || request.headers?.accept || '');
             const exportDetails = /(?:^|[;,]\s*)tamar-export-details=1(?:\s*[;,]|\s*$)/i.test(accept);
-            const data = await analyticsService.aggregate(request.user._id, parseQuery({
+            const data = await analyticsService.aggregate(request.user._id, { ...parseQuery({
                 ...request.query,
                 ...(exportDetails ? { includeExportDetails: 'true' } : {})
-            }));
+            }, {localCalendar:true}), allowPaged: /tamar-paged=1/i.test(accept) });
             response.setHeader('Cache-Control', 'no-store');
             response.json({ success: true, data: { ...data, liveDashboardMode } });
         },
 
         kpiItems: async (request, response) => {
-            const { selection, page, limit, evaluatedAt, search, ...scopeQuery } = request.query;
+            const { selection, page, limit, evaluatedAt, search, bucket, ...scopeQuery } = request.query;
             const at = evaluatedAt === undefined ? undefined : new Date(evaluatedAt);
             if (evaluatedAt !== undefined && (typeof evaluatedAt !== 'string' || !Number.isFinite(at.getTime()))) {
                 throw new AppError({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'evaluatedAt must be a timestamp' });
             }
-            const data = await analyticsService.kpiDrilldown(request.user._id, parseQuery(scopeQuery),
+            const data = await analyticsService.kpiDrilldown(request.user._id, { ...parseQuery(scopeQuery, {localCalendar:true}),
+                ...(bucket !== undefined ? { bucket: requireString(bucket, 'bucket', { maxLength: 500 }) } : {}) },
                 requireString(selection, 'selection', { maxLength: 40 }),
                 parsePositiveInteger(page, 'page', 1, 100000), parsePositiveInteger(limit, 'limit', 25, 100), at,
                 search === undefined ? '' : requireString(search, 'search', { maxLength: 200 }));
@@ -84,7 +92,7 @@ function createAnalyticsController({ analyticsService, liveDashboardMode = 'OPEN
 
         slaItems: async (request, response) => {
             const { selection, page, limit, ...scopeQuery } = request.query;
-            const data = await analyticsService.slaDrilldown(request.user._id, parseQuery(scopeQuery), selection,
+            const data = await analyticsService.slaDrilldown(request.user._id, parseQuery(scopeQuery, {localCalendar:true}), selection,
                 parsePositiveInteger(page, 'page', 1, 100000), parsePositiveInteger(limit, 'limit', 25, 100));
             response.setHeader('Cache-Control', 'no-store');
             response.json({ success: true, data });

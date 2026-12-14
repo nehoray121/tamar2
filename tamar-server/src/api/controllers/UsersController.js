@@ -120,6 +120,16 @@ function createUsersController({ userManagementService }) {
             response.json({ success: true, data: result });
         },
 
+        addRoomMembershipByPersonalNumber: async (request, response) => {
+            assertExactKeys(request.body, ['personalNumber', 'role', 'scope']);
+            const result = await userManagementService.addRoomMembershipByPersonalNumber(request.user._id, {
+                personalNumber: request.body.personalNumber,
+                role: requireEnum(request.body.role, 'role', ROLE_VALUES),
+                scope: parseScope(request.body.scope)
+            });
+            response.json({ success: true, data: result });
+        },
+
         removeMembership: async (request, response) => {
             assertExactKeys(request.body || {}, ['reason']);
             const result = await userManagementService.removeMembership(

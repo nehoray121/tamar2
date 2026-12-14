@@ -46,6 +46,10 @@ export const userManagementService = {
         return adaptResponse(await usersApi.create(payload)).data;
     },
 
+    async addRoomMembershipByPersonalNumber(payload) {
+        return adaptResponse(await usersApi.addRoomMembershipByPersonalNumber(payload)).data;
+    },
+
     async deletionPreview(userId) {
         return (await usersApi.deletionPreview(userId)).data;
     },

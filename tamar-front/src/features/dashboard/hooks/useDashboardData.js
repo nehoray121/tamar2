@@ -4,6 +4,7 @@ import { useSessionStore } from '../../../store/session.store.js';
 import { dashboardApi } from '../api/dashboardApi.js';
 import { subscribeBoardRealtime, subscribeItziRealtime } from '../../tickets/boards/realtime/boardSocket.js';
 import { settingsRepository } from '../../settings/services/settingsRepository.js';
+import { ticketCacheScope, ticketPageCache, ticketPageKey } from '../../tickets/boards/api/ticketPageCache.js';
 import { dashboardQueryKey } from '../export/dashboardExportSnapshot.js';
 import { categoryColor } from '../utils/dashboardDistribution.js';
 
@@ -59,6 +60,7 @@ export function useDashboardData() {
     const authStatus = useSessionStore((state) => state.authStatus);
     const userId = useSessionStore((state) => state.currentUser?.id);
     const memberships = useSessionStore((state) => state.memberships);
+    const readScope = useSessionStore(ticketCacheScope);
     const environmentId = useSessionStore(state => state.selectedEnvironment?.id);
     const scopeKey = `${userId || ''}:${environmentId || ''}:${selectedRoom?.id || ''}`;
     const [filterState, setFilterState] = useState(defaultFilters);
@@ -68,6 +70,7 @@ export function useDashboardData() {
         return { ...(typeof update === 'function' ? update(current) : update), scopeKey };
     }), [scopeKey]);
     const [categoryFields, setCategoryFields] = useState([]);
+    const [roomPaging, setRoomPaging] = useState(null);
     const [state, setState] = useState({ status: 'idle', data: emptyData, error: '' });
     const requestSequence = useRef(0);
     const activeRequest = useRef(null);
@@ -79,24 +82,35 @@ export function useDashboardData() {
     useEffect(() => {
         if (authStatus !== 'authenticated' || !selectedRoom?.id) {
             setCategoryFields([]);
+            setRoomPaging(null);
             return undefined;
         }
-        let alive = true;
-        settingsRepository.load(selectedRoom.id).then((result) => {
-            if (!alive) return;
+        const controller = new AbortController();
+        const roomId = selectedRoom.backendId || selectedRoom.id;
+        const key = readScope ? ticketPageKey(readScope, roomId, 'room-settings', {}) : null;
+        ticketPageCache.load(key, signal => settingsRepository.load(roomId, { signal }), { signal: controller.signal }).then((result) => {
+            if (controller.signal.aborted) return;
             setCategoryFields(normalizeCategoryFields(result.settings?.fields || []));
+            setRoomPaging({ roomId: selectedRoom.id, limit: Number(result.settings.general?.inquiriesPerPage) || 7 });
         }).catch(() => {
-            if (alive) setCategoryFields([]);
+            if (!controller.signal.aborted) setCategoryFields([]);
         });
-        return () => { alive = false; };
-    }, [authStatus, selectedRoom?.id]);
+        return () => controller.abort();
+    }, [authStatus, selectedRoom?.id, selectedRoom?.backendId, readScope]);
 
     const load = useCallback(async () => {
         if (authStatus !== 'authenticated') return;
+        const current = activeRequest.current;
+        if (current && !current.controller.signal.aborted && current.scopeKey === scopeKey
+            && current.queryKey === queryKey && current.memberships === memberships) {
+            current.refreshQueued = true;
+            return;
+        }
         const sequence = ++requestSequence.current;
-        activeRequest.current?.abort();
+        current?.controller.abort();
         const controller = new AbortController();
-        activeRequest.current = controller;
+        const request = { controller, scopeKey, queryKey, memberships, refreshQueued: false };
+        activeRequest.current = request;
         const { signal } = controller;
         // Rapid filter changes can overlap a refresh. Keep the current scope's
         // controls mounted so keyboard focus survives; currentData below still
@@ -106,7 +120,7 @@ export function useDashboardData() {
         try {
             const response = await dashboardApi.getDashboard({
                 roomId: selectedRoom?.id || undefined,
-                includeExportDetails: true,
+                includeExportDetails: true, paged: true,
                 dateFrom: filters.dateFrom,
                 dateTo: filters.dateTo,
                 grouping: filters.grouping,
@@ -119,7 +133,7 @@ export function useDashboardData() {
             if (!payload.sourceCapability?.eligible && filters.source !== 'all') setFilters(current => ({ ...current, source: 'all' }));
             // The existing trend response already contains the complete authorized population.
             // Reuse it by reference instead of transmitting a second, unbounded inquiries copy.
-            const inquiries = Array.isArray(payload.trend)
+            const inquiries = !payload.paged && Array.isArray(payload.trend)
                 ? [...new Map(payload.trend.flatMap(group => group.items || []).map(item => [item.ticketId || item.id, item])).values()]
                 : payload.inquiries || [];
             setState({ status: 'ready', data: { ...payload, inquiries }, scopeKey, queryKey, exportMemberships: memberships, error: '' });
@@ -128,14 +142,25 @@ export function useDashboardData() {
             setState({ status: 'error', data: emptyData, scopeKey, queryKey,
                 error: error?.message || 'לא ניתן לטעון את נתוני לוח הבקרה.' });
         } finally {
-            if (activeRequest.current === controller) activeRequest.current = null;
+            if (activeRequest.current === request) {
+                activeRequest.current = null;
+                // Several realtime events during one read need only one follow-up.
+                if (request.refreshQueued && !signal.aborted && liveScope.current === scopeKey) {
+                    void liveLoad.current();
+                }
+            }
         }
     }, [authStatus, selectedRoom?.id, scopeKey, filters.dateFrom, filters.dateTo, filters.grouping, filters.category, filters.slaStatus, filters.source, queryKey, memberships, setFilters]);
     const liveLoad = useRef(load); liveLoad.current = load;
 
     useEffect(() => {
         load();
-        return () => { activeRequest.current?.abort(); requestSequence.current += 1; };
+        return () => {
+            const request = activeRequest.current;
+            activeRequest.current = null;
+            requestSequence.current += 1;
+            request?.controller.abort();
+        };
     }, [load]);
 
     useEffect(() => {
@@ -179,6 +204,7 @@ export function useDashboardData() {
 
     return {
         ...state,
+        ticketPageSize: roomPaging?.roomId === selectedRoom?.id ? roomPaging?.limit : undefined,
         status: state.scopeKey !== scopeKey ? 'loading'
             : state.queryKey !== queryKey && state.status !== 'error' ? 'refreshing' : state.status,
         isCurrent: state.queryKey === queryKey && state.exportMemberships === memberships,

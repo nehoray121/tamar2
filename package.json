@@ -15,7 +15,7 @@
     "preview": "npm --prefix tamar-front run preview --",
     "test": "npm --prefix tamar-front test --",
     "test:front": "npm --prefix tamar-front test --",
-    "test:shared": "node --test --test-concurrency=1 tests/*.test.*",
+    "test:shared": "node --test --test-concurrency=1 tests",
     "test:server": "npm --prefix tamar-server test --",
     "test:inquiry-layout": "npm --prefix tamar-front run test:inquiry-layout --",
     "test:e2e:phase9v": "playwright test --config=playwright.phase9v.config.cjs",

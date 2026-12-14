@@ -1,0 +1,15 @@
+const fs=require('fs'),path=require('path'),os=require('os'),assert=require('assert/strict');const {chromium,expect}=require('@playwright/test');
+const out=path.resolve('Tamar-Typography-Evidence/diagnostics');fs.mkdirSync(out,{recursive:true});process.env.TAMAR_RESPONSIVE_OUTPUT=out;const H=require('./responsive-viewport/helpers.cjs');
+(async()=>{
+ const report={cases:[]},browser=await chromium.launch({channel:'chrome'});
+ try{for(const dpr of [1,1.25,1.5,2]){const context=await browser.newContext({deviceScaleFactor:dpr,viewport:{width:1920,height:1080}});const page=await context.newPage();await H.open(page,{theme:'light',populated:true});const m=await page.evaluate(()=>({dpr:devicePixelRatio,width:innerWidth,body:getComputedStyle(document.body).fontSize,title:getComputedStyle(document.querySelector('h1')).fontSize}));report.cases.push({id:'emulated-DPR-'+dpr,...m});await context.close();}assert.equal(new Set(report.cases.map(x=>x.body)).size,1);assert.equal(new Set(report.cases.map(x=>x.title)).size,1);}finally{await browser.close();}
+ const context=await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(),'tamar-underline-review-')),{channel:'chrome',headless:false,viewport:null,args:['--window-size=1500,1000']});
+ try{
+  const prefs=await context.newPage();await prefs.goto('chrome://settings/appearance');
+  for(const theme of ['light','dark']){
+   await prefs.locator('#zoomLevel').selectOption('1');const p=await context.newPage();await H.open(p,{theme,populated:true,view:'settings'});await p.getByRole('button',{name:'הגדרות פנייה',exact:true}).waitFor();const base=await p.evaluate(()=>devicePixelRatio);await prefs.locator('#zoomLevel').selectOption('1.25');await expect.poll(async()=>await p.evaluate(()=>devicePixelRatio)/base).toBeCloseTo(1.25,2);
+   const evidence=await p.getByRole('button',{name:'הגדרות פנייה',exact:true}).evaluate(e=>{const b=e.getBoundingClientRect(),walker=document.createTreeWalker(e,NodeFilter.SHOW_TEXT),text=[];for(let n=walker.nextNode();n;n=walker.nextNode()){if(!n.textContent.trim())continue;const r=document.createRange();r.selectNodeContents(n);const t=r.getBoundingClientRect();text.push({text:n.textContent,top:t.top,bottom:t.bottom,inside:t.top>=b.top-1&&t.bottom<=b.bottom+1})}return {button:{top:b.top,bottom:b.bottom},text,decoration:[...e.querySelectorAll('span')].map(s=>({text:s.textContent,position:getComputedStyle(s).position,top:s.getBoundingClientRect().top,bottom:s.getBoundingClientRect().bottom}))}});
+   assert.ok(evidence.text.every(x=>x.inside));assert.ok(evidence.decoration.every(x=>!x.text));report.cases.push({id:'125%-settings-underline-'+theme,...evidence,result:'Text fits. Original audit included the empty absolute underline at bottom:-1px plus fractional pixel rounding.'});await p.screenshot({path:path.join(out,'settings-125-'+theme+'.png')});await p.close();
+  }
+ }finally{await context.close();fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2));}
+})().catch(e=>{console.error(e);process.exitCode=1});

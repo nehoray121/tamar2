@@ -10,6 +10,10 @@ function createAnalyticsRoutes({ authenticateAccessToken, requireActiveUser, req
     router.get('/dashboard/kpi-items', ...protectedRoute, asyncHandler(controller.kpiItems));
     router.get('/dashboard/sla-items', ...protectedRoute, asyncHandler(controller.slaItems));
     router.get('/control-center', ...protectedRoute, asyncHandler(controller.controlCenter));
+    const management = require('../../modules/analytics/managementCenter.js').handlers(analyticsService);
+    for (const [name, handle] of Object.entries(management)) {
+        router.post('/control-center/' + name, ...protectedRoute, asyncHandler(controller.management(handle)));
+    }
     return router;
 }
 

@@ -19,6 +19,9 @@ const ICONS = {
         ['path', { d: 'M18 8a6 6 0 00-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9' }],
         ['path', { d: 'M10 21h4' }]
     ],
+    fileText: [
+        ['path', { d: 'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6' }]
+    ],
 inbox: [
         ['path', { d: 'M4 8h16v11a1 1 0 01-1 1H5a1 1 0 01-1-1V8z' }],
         ['path', { d: 'M4 8l3-5h10l3 5' }],

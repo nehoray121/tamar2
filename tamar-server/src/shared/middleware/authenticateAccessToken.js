@@ -1,10 +1,18 @@
 const AppError = require('../errors/AppError.js');
 
-const createAuthenticateAccessToken = ({ accessTokenVerifier, claimsMapper, personalNumberIdentityService, authenticatedIdentityService, logger }) => async (request, response, next, assertIdentity = null) => {
+const createAuthenticateAccessToken = ({ accessTokenVerifier, claimsMapper, sharePointSessionService, personalNumberIdentityService, personalNumberSessionService, authenticatedIdentityService, windowsSessionService, logger }) => async (request, response, next, assertIdentity = null) => {
     response.setHeader('Cache-Control', 'no-store');
     try {
-        if (personalNumberIdentityService) {
-            request.auth = personalNumberIdentityService.fromHttp(request);
+        if (windowsSessionService) {
+            request.auth = await windowsSessionService.fromHttp(request);
+        } else if (personalNumberSessionService) {
+            request.auth = await personalNumberSessionService.fromHttp(request);
+        } else if (personalNumberIdentityService) {
+            const initialPersonalNumber = authenticatedIdentityService.sharePointCompatibility && assertIdentity
+                ? request.body?.personalNumber : undefined;
+            request.auth = personalNumberIdentityService.fromHttp(request, initialPersonalNumber);
+        } else if (sharePointSessionService) {
+            request.auth = sharePointSessionService.fromHttp(request);
         } else {
             if (!accessTokenVerifier || !claimsMapper) {
                 throw new AppError({ statusCode: 401, code: 'AUTHENTICATION_REQUIRED',
@@ -18,9 +26,10 @@ const createAuthenticateAccessToken = ({ accessTokenVerifier, claimsMapper, pers
         // In token mode it compares against the verified claim before account binding.
         if (assertIdentity) assertIdentity(request.auth);
         request.user = await authenticatedIdentityService.resolveUser(request.auth);
-        if (personalNumberIdentityService && request.user) {
+        if ((personalNumberIdentityService || windowsSessionService || personalNumberSessionService) && request.user) {
             request.auth = Object.freeze({ ...request.auth,
-                displayName: request.user.displayName, email: request.user.email });
+                displayName: request.user.displayName, email: request.user.email,
+                ...(personalNumberSessionService ? { personalNumber: request.user.personalNumber } : {}) });
         }
         logger.info(personalNumberIdentityService ? 'identification.asserted' : 'authentication.succeeded', {
             requestId: request.id, provider: request.auth.provider, provisioned: Boolean(request.user),
@@ -42,4 +51,3 @@ const createAuthenticateAccessToken = ({ accessTokenVerifier, claimsMapper, pers
 };
 
 module.exports = createAuthenticateAccessToken;
-

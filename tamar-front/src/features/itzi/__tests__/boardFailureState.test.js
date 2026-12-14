@@ -4,12 +4,14 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { BoardApiError } from '../../tickets/boards/api/boardApiErrors.js';
 import { deriveInquiryRuntimeState } from '../../tickets/boards/domain/inquiryRuntimeState.js';
+import { createTicketPageCache, ticketPageKey } from '../../tickets/boards/api/ticketPageCache.js';
 
 function harness() {
     const slots = []; let cursor = 0, dirty = false, effects = [], current, failure = null;
     const props = { roomId: 'a'.repeat(24), boardType: 'INTAKE', query: {}, enabled: true };
     const scope = {
         AbortController, BoardApiError, queueMicrotask,
+        ticketPageCache: createTicketPageCache(), ticketPageKey, invalidateTicketPages() {},
         useState(initial) { const at = cursor++; slots[at] ||= { value: initial }; return [slots[at].value, value => { slots[at].value = typeof value === 'function' ? value(slots[at].value) : value; dirty = true; }]; },
         useRef(initial) { return slots[cursor++] ||= { current: initial }; },
         useMemo(compute, deps) { const at = cursor++, previous = slots[at]; if (!previous || deps.some((value, index) => value !== previous.deps[index])) slots[at] = { value: compute(), deps }; return slots[at].value; },
@@ -25,7 +27,7 @@ function harness() {
         subscribeItziRealtime: () => () => {}, subscribeBoardRealtime: () => () => {}, module: { exports: {} }
     };
     const original = fs.readFileSync(new URL('../../tickets/boards/hooks/useTicketBoard.js', import.meta.url), 'utf8');
-    assert.equal((original.match(/^import /gm) || []).length, 5, 'Explicit React/API/socket adapter boundaries');
+    assert.equal((original.match(/^import /gm) || []).length, 6, 'Explicit React/API/socket/cache adapter boundaries');
     const source = original.replace(/^import .*;\r?\n/gm, '').replaceAll('export const ', 'const ');
     vm.runInNewContext(`${source}\nmodule.exports = useTicketBoard;`, scope);
     const render = () => { let passes = 0; do { assert(passes++ < 12); cursor = 0; dirty = false; current = scope.module.exports(props); const queued = effects; effects = []; queued.forEach(run => run()); } while (dirty); return current; };

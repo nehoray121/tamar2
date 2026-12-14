@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { useInquiryForm } from '../../tamar-front/src/features/inquiries/hooks/useInquiryForm.js';
 import { useSessionStore } from '../../tamar-front/src/store/session.store.js';
 import { DynamicField } from '../../tamar-front/src/features/inquiries/components/RoomFieldsCard.jsx';
+import '../../tamar-front/src/features/auth/local/localDevelopmentAuth.js';
 import '../../tamar-front/src/styles.css';
 // Only used by the completely intercepted browser fixture, never a real API.
 const environment = { id: '222222222222222222222222', name: 'בדיקה' };

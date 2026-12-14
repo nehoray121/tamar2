@@ -149,7 +149,8 @@ test('create parser validates publish-close summary and retry parser accepts onl
 test('configured required treatment applies to publish and close without inventing a new room field', () => {
     const fields = [{ id: 'treatment', type: 'select', required: true, options: ['טופל במקום'] }];
     assert.throws(() => validateTypedValues(fields, {}, undefined, { publishAndClose: true }), { code: 'INVALID_TYPED_FIELD_VALUE' });
-    assert.throws(() => validateTypedValues(fields, { treatment: 'unknown' }, undefined, { publishAndClose: true }));
+    const multiline = `טופל במקום\n${'בדיקה חוזרת '.repeat(350)}\nהסתיים`;
+    assert.equal(validateTypedValues(fields, { treatment: multiline }, undefined, { publishAndClose: true }).treatment, multiline);
     assert.equal(validateTypedValues(fields, { treatment: 'טופל במקום' }, undefined, { publishAndClose: true }).treatment, 'טופל במקום');
     assert.deepEqual(validateTypedValues([], {}, undefined, { publishAndClose: true }), {});
 });

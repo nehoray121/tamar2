@@ -4,14 +4,15 @@ import Icon from '../../../components/common/Icon.jsx';
 
 // Scoped to New Inquiry. Selection still goes through the caller's existing
 // change handler, including dependency invalidation and draft persistence.
-export default function RoomFieldSelect({ id, value, onChange, disabled, displayValue, children, className = '', name, placeholder: _placeholder, ...aria }) {
+export default function RoomFieldSelect({ id, value, onChange, disabled, displayValue, children, className = '', name, customOnTouch = false, placeholder: _placeholder, ...aria }) {
     const generatedId = useId();
     const triggerId = id || generatedId;
     const listId = `${triggerId}-options`;
     const trigger = useRef(null);
     const menu = useRef(null);
     const search = useRef({ text: '', at: 0 });
-    const [native, setNative] = useState(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
+    const [coarsePointer, setCoarsePointer] = useState(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
+    const native = coarsePointer && !customOnTouch;
     const [open, setOpen] = useState(false);
     const [active, setActive] = useState(0);
     const [position, setPosition] = useState(null);
@@ -25,7 +26,7 @@ export default function RoomFieldSelect({ id, value, onChange, disabled, display
 
     useEffect(() => {
         const media = window.matchMedia('(pointer: coarse)');
-        const update = () => { setNative(media.matches); setOpen(false); };
+        const update = () => { setCoarsePointer(media.matches); setOpen(false); };
         media.addEventListener('change', update);
         return () => media.removeEventListener('change', update);
     }, []);
@@ -123,10 +124,10 @@ export default function RoomFieldSelect({ id, value, onChange, disabled, display
             className="inquiry-room-listbox" style={position || { visibility: 'hidden' }}>
             {options.map((option, index) => <div key={`${option.value}-${index}`} id={`${listId}-${index}`} role="option"
                 aria-selected={index === selected} aria-disabled={option.disabled || undefined} data-active={index === activeIndex || undefined}
-                className="inquiry-room-listbox__option" onPointerDown={event => event.preventDefault()}
+                className="inquiry-room-listbox__option" onPointerDown={event => { if (event.pointerType === 'mouse') event.preventDefault(); }}
                 onPointerMove={() => { if (!option.disabled) setActive(index); }} onClick={() => choose(index)}>
                 <span>{option.label}</span><span className="inquiry-room-listbox__check" aria-hidden="true">{index === selected ? '✓' : ''}</span>
             </div>)}
-        </div>, document.body)}
+        </div>, trigger.current?.closest('dialog[open]') || document.fullscreenElement || document.body)}
     </>;
 }

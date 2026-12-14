@@ -419,7 +419,7 @@ return createPortal(
                                         }
                                     }}
                                 />
-                                {!isEditing && <TicketActionHistory key={canonicalTicketId + ':' + resolvedTicket.version} ticketId={canonicalTicketId} />}
+                                {!isEditing && <TicketActionHistory key={canonicalTicketId + ':' + resolvedTicket.version} ticketId={canonicalTicketId} fields={layoutFields} />}
                                 {!isEditing && <CustomerNotifications key={`customer-notifications:${canonicalTicketId}`} ticketId={canonicalTicketId} ticketVersion={resolvedTicket.version} />}
                             </div>
                         )}

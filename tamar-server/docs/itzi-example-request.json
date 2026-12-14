@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 2,
+  "externalRequestId": "6e12c612-14ac-44f3-a054-00f8a1f663d4",
+  "ou": "0012345678",
+  "environmentName": "סביבת בדיקה — תיאור בלבד",
+  "reportedAt": "2026-10-26T08:30:00Z",
+  "subject": "תקלה בהתחברות לרשת",
+  "description": "בדיקה סינתטית: המחשב אינו מצליח להתחבר לשירות.",
+  "priority": "HIGH",
+  "requester": { "claimedPersonalNumber": "0012345", "displayName": "משתמש בדיקה", "phone": "0501234567" },
+  "device": { "hostname": "TEST-PC-001", "os": "Windows 11", "appVersion": "Support 3.3.5" },
+  "diagnostics": [{ "code": "NETWORK_CONNECTIVITY", "result": "failed", "summary": "בדיקה סינתטית בלבד." }]
+}

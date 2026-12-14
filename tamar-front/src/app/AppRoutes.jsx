@@ -35,6 +35,7 @@ const ForbiddenState = ({ title = 'אין הרשאה', message }) => (
 
 const ApprovedView = ({
     currentView,
+    intakeAvailability,
     isSuperAdmin,
     canManageUsers,
     canManageSettings,
@@ -49,11 +50,11 @@ const ApprovedView = ({
 }) => {
     switch (currentView) {
         case 'super_admin':
-            return isSuperAdmin
-                ? <SuperAdminPage guidedTab={guidedStep?.tab} guidedScope={guidedStep && guideRoom ? {roomId:guideRoom.id,environmentId:guideRoom.environmentId,subEnvironmentId:guideRoom.subEnvironmentId} : null} />
+            return (isSuperAdmin || canManageUsers)
+                ? <SuperAdminPage isSuperAdmin={isSuperAdmin} guidedTab={guidedStep?.tab} guidedScope={guidedStep && guideRoom ? {roomId:guideRoom.id,environmentId:guideRoom.environmentId,subEnvironmentId:guideRoom.subEnvironmentId} : null} />
                 : (
                     <ForbiddenState
-                        message="מרכז השליטה זמין למנהלי־על בלבד."
+                        message="מרכז השליטה זמין למנהלים בלבד."
                     />
                 );
 
@@ -85,7 +86,8 @@ const ApprovedView = ({
             return <OpenInquiriesPage />;
 
         case 'intake_requests':
-            return <IntakeRequestsPage />;
+            return intakeAvailability?.enabled ? <IntakeRequestsPage />
+                : <p role="status" className="p-4">{intakeAvailability?.status === 'loading' ? 'בודק זמינות בחדר…' : 'התצוגה הזו אינה זמינה בחדר הנבחר.'}</p>;
 
         case 'history':
             return <InquiryHistoryPage />;

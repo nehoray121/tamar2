@@ -81,7 +81,7 @@ test('default-disabled create and close still commit normal inquiry/history with
     assert.equal((await f.notifications.listForTicket({ ticket: f.state().tickets.get(opened.id) })).length, 2);
 });
 
-test('UNKNOWN preserves safe quarantine while ordinary close commits and unrelated inquiry dispatch progresses', async t => {
+test('UNKNOWN cannot be retried and later distinct lifecycle emails still run', async () => {
     let sends = 0;
     const f = fixture('external', async () => { if (++sends === 1) throw new Error('ambiguous'); return true; });
     const opened = await f.create('ambiguous-opening'); await f.worker.process(f.Model, f.rows(opened.id)[0]);
@@ -89,16 +89,42 @@ test('UNKNOWN preserves safe quarantine while ordinary close commits and unrelat
     const closed = await f.tickets.close(id(8), opened.id, opened.version, 'Safe close despite mail uncertainty');
     assert.equal(closed.status, 'CLOSED');
     const closure = f.rows(opened.id)[1]; assert.equal(closure.state, 'QUEUED');
-    assert.equal(await f.worker.process(f.Model, closure), 0);
-    assert.equal(closure.attemptCount, 0); assert.equal(closure.state, 'QUEUED');
+    assert.equal(await f.worker.process(f.Model, closure), 1);
+    assert.equal(closure.attemptCount, 1); assert.equal(closure.state, 'ACCEPTED');
     const other = await f.create('unrelated-opening'); await f.worker.process(f.Model, f.rows(other.id)[0]);
-    assert.equal(f.rows(other.id)[0].state, 'ACCEPTED'); assert.equal(sends, 2);
+    assert.equal(f.rows(other.id)[0].state, 'ACCEPTED'); assert.equal(sends, 3);
     const ticket = f.state().tickets.get(opened.id), before = structuredClone(f.rows(opened.id)[0]);
     await assert.rejects(f.notifications.retry({ ticket, notificationId: before._id }), { statusCode: 409, code: 'CUSTOMER_EMAIL_RETRY_NOT_ALLOWED' });
     assert.deepEqual(f.rows(opened.id)[0], before); assert.equal(f.notifications.toDto(before).retryable, false);
     const status = await f.notifications.listForTicket({ ticket });
-    assert.deepEqual(status.map(row => row.state), ['UNKNOWN', 'QUEUED']);
-    t.diagnostic(JSON.stringify({ unknownRecoverySupported: false, closureState: status[1].state, blockerDetailsProvided: status[1].blockedBy !== undefined }));
+    assert.deepEqual(status.map(row => row.state), ['UNKNOWN', 'ACCEPTED']);
+});
+
+test('known transient failures are retried with bounded backoff and sanitized attempt records', async () => {
+    const audit = [];
+    const f = fixture('external');
+    const temporary = { state: 'RETRY', code: 'SMTP_TEMPORARY_REJECTION', responseCode: 451, response: 'PRIVATE relay text' };
+    const worker = new Worker({ config: f.config, clock: () => now, sendEmail: async () => temporary,
+        logger: { info: (event, data) => audit.push({ event, ...data }) } });
+    let now = new Date('2026-10-12T11:00:00Z');
+    const opened = await f.create('retry-bound');
+    const [row] = f.rows(opened.id);
+    for (let attempt = 1; attempt <= 3; attempt++) {
+        assert.equal(await worker.process(f.Model, row), 1);
+        assert.equal(row.attemptCount, attempt);
+        assert.equal(row.lastResponseCode, 451);
+        assert.equal(row.state, attempt < 3 ? 'RETRY' : 'FAILED');
+        if (attempt < 3) {
+            assert.equal(await worker.process(f.Model, row), 0);
+            now = row.nextAttemptAt;
+        }
+    }
+    assert.equal(await worker.process(f.Model, row), 0);
+    const attempts = audit.filter(line => line.event === 'customer_email.attempt.completed');
+    assert.deepEqual(attempts.map(line => line.state), ['RETRY', 'RETRY', 'FAILED']);
+    assert.equal(new Set(attempts.map(line => line.requestId)).size, 3);
+    assert.ok(attempts.every(line => line.ticketId === opened.id && line.startedAt && line.completedAt && Number.isFinite(line.durationMs)));
+    assert.doesNotMatch(JSON.stringify(audit), /example\.test|PRIVATE/);
 });
 
 test('expired-lease recovery fences a late provider acceptance and never automatically resends UNKNOWN', async () => {

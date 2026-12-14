@@ -63,6 +63,23 @@ const sanitizer = new FilterXSS({
     allowCommentTag: false,
     css: false
 });
+const staticTags = new Set([...allowedTags, 'html', 'head', 'body', 'meta', 'title', '!doctype']);
+
+function requireStaticHtml(buffer) {
+    let allowed = true;
+    new FilterXSS({
+        whiteList: Object.fromEntries([...staticTags].map(tag => [tag, ['lang', 'dir', 'charset']])),
+        onTag(tag, source) {
+            if (tag === '!doctype') {
+                if (!/^<!doctype\s+html\s*>$/i.test(source)) allowed = false;
+                return '';
+            }
+            if (!staticTags.has(tag)) allowed = false;
+        },
+        onTagAttr(_tag, name) { if (!['lang', 'dir', 'charset', 'class', 'id'].includes(name)) allowed = false; }
+    }).process(decodeUtf8(buffer));
+    if (!allowed) fail(422, 'INVALID_REPORT_HTML', 'Only static HTML without scripts or external resources is accepted');
+}
 const REPORT_CSP = "default-src 'none'; script-src 'none'; connect-src 'none'; img-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; sandbox";
 const securityHeaders = Object.freeze({
     'Content-Security-Policy': `${REPORT_CSP}; frame-ancestors 'self'`,
@@ -73,4 +90,4 @@ function renderSafeReport(buffer) {
     // Only fixed server-owned CSS is permitted; no source style/URL attributes survive.
     return '<!doctype html><html dir="auto"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + REPORT_CSP + '"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Operations report</title><style>body{font:16px system-ui,sans-serif;line-height:1.6;margin:1rem;overflow-wrap:anywhere;color:#172033;background:#fff}table{border-collapse:collapse;max-width:100%;display:block;overflow:auto}td,th{border:1px solid #aab3c2;padding:.4rem}pre{white-space:pre-wrap}blockquote{border-inline-start:3px solid #aab3c2;margin-inline:0;padding-inline:1rem}@media(prefers-color-scheme:dark){body{background:#152033;color:#eef2f8}td,th{border-color:#61728a}}</style></head><body>' + fragment + '</body></html>';
 }
-module.exports = { DEFAULT_MAX_REPORT_BYTES, MAX_CONCURRENT_REPORT_PROCESSING, maxReportBytes, validateReportBody, compressReport, originalReport, renderSafeReport, REPORT_CSP, securityHeaders };
+module.exports = { DEFAULT_MAX_REPORT_BYTES, MAX_CONCURRENT_REPORT_PROCESSING, maxReportBytes, validateReportBody, requireStaticHtml, compressReport, originalReport, renderSafeReport, REPORT_CSP, securityHeaders };

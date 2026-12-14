@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
 import Icon from '../../../components/common/Icon.jsx';
+import SettingHelp from './SettingHelp.jsx';
 import { DynamicField } from '../../inquiries/components/RoomFieldsCard.jsx';
 import { availableFieldOptions, prunePreviewValues } from '../../inquiries/domain/fieldDependencies.js';
 import { eligibleParents } from '../services/fieldEditorDraft.js';
@@ -79,7 +80,9 @@ export default function FieldDependencyEditor({ field, fields, dependent, onMode
     };
     return <div className="tfd-editor">
         <section className="tfd-panel">
-            <h3 id={id + '-mode'}>איך נקבעות האפשרויות בשדה הזה?</h3>
+            <div className="tamar-setting-heading"><h3 id={id + '-mode'}>איך נקבעות האפשרויות בשדה הזה?</h3>
+                <SettingHelp label="בחירה קבועה או תלויה">בחרו אם האפשרויות תמיד זהות או משתנות לפי תשובה בשדה אחר.</SettingHelp>
+            </div>
             <div className="tfd-modes" role="radiogroup" aria-labelledby={id + '-mode'}>
                 {modes.map(mode => <label key={mode.title} className="tfd-mode">
                     <span className="tfd-mode-title"><input type="radio" name={id + '-mode'} aria-label={mode.title}
@@ -91,7 +94,9 @@ export default function FieldDependencyEditor({ field, fields, dependent, onMode
         </section>
         {dependent && <>
             <section className="tfd-panel">
-                <h3 id={id + '-parent'}><span className="tfd-step">1</span>לפי איזה שדה ישתנו האפשרויות?</h3>
+                <div className="tamar-setting-heading"><h3 id={id + '-parent'}><span className="tfd-step">1</span>לפי איזה שדה ישתנו האפשרויות?</h3>
+                    <SettingHelp label="בחירת השדה המשפיע">התשובה בשדה שתבחרו תקבע אילו אפשרויות יוצגו בשדה הנוכחי.</SettingHelp>
+                </div>
                 <select className="tfe-input" aria-labelledby={id + '-parent'} value={field.parentId || ''} onChange={changeParent}>
                     <option value="">בחרו שדה משפיע</option>
                     {parents.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -100,14 +105,18 @@ export default function FieldDependencyEditor({ field, fields, dependent, onMode
                     : !parents.length && <p>אין בחדר שדה בחירה זמין שיכול להשפיע על השדה הזה.</p>}
             </section>
             <section className="tfd-panel">
-                <h3><span className="tfd-step">2</span>אילו אפשרויות יוצגו לכל בחירה?</h3>
+                <div className="tamar-setting-heading"><h3><span className="tfd-step">2</span>אילו אפשרויות יוצגו לכל בחירה?</h3>
+                    <SettingHelp label="אפשרויות לכל בחירה">סמנו ערכים מהשדה הנוכחי עבור כל תשובה אפשרית בשדה המשפיע.</SettingHelp>
+                </div>
                 <p>כאן רק מסמנים אפשרויות שכבר קיימות ב״{field.name}״. כדי להוסיף או לשנות אפשרות, ערכו את רשימת האפשרויות של השדה למעלה.</p>
                 {parent && <p className="tfd-progress"><strong>{definedCount}</strong> מתוך {values.length} כללים הוגדרו</p>}
                 {!values.length && <p>{parent ? 'אין ערכים בשדה המשפיע.' : 'בחרו שדה משפיע כדי להגדיר כללים.'}</p>}
                 <div key={parent?.id} className="tfd-rules">{values.map(value => <RuleCard key={value} parent={parent} field={field} value={value} onChange={onChange} />)}</div>
             </section>
             <section className="tfd-panel">
-                <h3><span className="tfd-step">3</span>כך זה יעבוד בטופס פנייה<span className="tfd-badge">הדמיה</span></h3>
+                <div className="tamar-setting-heading"><h3><span className="tfd-step">3</span>כך זה יעבוד בטופס פנייה<span className="tfd-badge">הדמיה</span></h3>
+                    <SettingHelp label="הדמיית שדה תלוי">נסו בחירה וראו אילו אפשרויות יוצגו בטופס הפנייה.</SettingHelp>
+                </div>
                 <p>בחרו ערך בשדה הראשון כדי לבדוק אילו אפשרויות יופיעו בשדה השני. ההדמיה לא יוצרת פנייה ולא שומרת הגדרות.</p>
                 {parent ? <DependencyPreview key={parent.id} field={field} fields={fields} parent={parent} />
                     : <p>ההדמיה תהיה זמינה לאחר בחירת שדה משפיע.</p>}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getApiBaseUrl } from '../../../../config/runtimeConfiguration.js';
+import { getApiBaseUrl, readRuntimeConfiguration } from '../../../../config/runtimeConfiguration.js';
 import { refreshSubscribedData, retryInactiveSocket, subscribeOrganizationRealtime } from './boardSocket.js';
 
 const initial = { api: 'checking', realtime: false };
@@ -20,7 +20,11 @@ export function useServerConnection(enabled) {
             const deadline = setTimeout(() => controller?.abort(), 5000);
             const previous = api;
             try {
-                const result = await fetch(getApiBaseUrl() + '/api/health/ready', { cache: 'no-store', signal: controller.signal });
+                const { loginMode } = readRuntimeConfiguration();
+                const result = await fetch(getApiBaseUrl() + '/api/health/ready', {
+                    cache: 'no-store', signal: controller.signal,
+                    ...(loginMode === 'PROD' ? { credentials: 'include' } : {})
+                });
                 api = result.ok && (await result.json()).data?.status === 'ready' ? 'ready' : 'down';
             } catch { api = 'down'; }
             finally { clearTimeout(deadline); controller = null; }

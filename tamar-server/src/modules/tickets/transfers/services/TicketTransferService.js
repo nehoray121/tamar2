@@ -9,6 +9,7 @@ const { withTicketReferences, isForeignTransferRoom } = require('../../services/
 const { withDatabaseContext } = require('../../../../infrastructure/database/modelFactory.js');
 const { sanitizeFieldValues } = require('../../domain/fieldValues.js');
 const { validateTypedValues } = require('../../domain/typedFieldValidation.js');
+const { recordGuidelinesConsent } = require('../../../settings/services/submissionGuidelines.js');
 
 const sameId = (left, right) => String(left ?? '') === String(right ?? '');
 const uniqueIds = (values) => [...new Map(values.filter(Boolean).map((value) => [String(value), value])).values()];
@@ -18,6 +19,7 @@ const fixedCustomerFields = [
     { id: 'customerName', name: 'שם לקוח', type: 'text', maxLength: 200, required: true },
     { id: 'phone', name: 'טלפון', type: 'phone', required: true }
 ];
+const treatment = { id: 'treatment', name: 'אופן טיפול בפנייה', type: 'longtext', maxLength: 20000 };
 const reservedFields = new Set(['priority', 'description', 'status', 'openDate', 'closingDate',
     'personalId', 'treatmentMode', 'closureSummary', ...fixedCustomerFields.map(field => field.id)]);
 
@@ -67,16 +69,17 @@ class TicketTransferService {
         }, () => this.settingsService.getCreationForm(destination.room._id, { session }));
     }
 
-    async destinationFieldValues(destination, ticket, input, session) {
-        const values = sanitizeFieldValues(input);
-        const { value } = await this.destinationForm(destination, session);
+    destinationFieldValues(value, ticket, input) {
         const fields = [
             ...fixedCustomerFields,
-            ...value.fields.filter(field => field.type !== 'link' && !reservedFields.has(field.id)
+            treatment,
+            ...value.fields.filter(field => field.id !== 'treatment' && field.type !== 'link' && !reservedFields.has(field.id)
                 && field.key !== 'incidentDescription' && field.role !== 'incident-description')
-                .map(field => field.id === 'treatment' ? { ...field, required: false } : field)
         ];
         const allowed = new Set(fields.map(field => field.id));
+        const values = sanitizeFieldValues(input ?? Object.fromEntries(
+            Object.entries(ticket.fieldValues || {}).filter(([id]) => allowed.has(id))
+        ));
         for (const key of Object.keys(values)) {
             if (!allowed.has(key)) {
                 throw ticketError(400, 'INVALID_FIELD_VALUES', 'Field is not part of the destination form');
@@ -142,7 +145,7 @@ class TicketTransferService {
         });
     }
 
-    async initiateInSession(userId, ticketId, expectedVersion, input, session) {
+    async initiateInSession(userId, ticketId, expectedVersion, input, session, { newInquiry = false } = {}) {
         const access = await this.authorizationService.resolveAccess(userId, { session });
         const ticket = await this.ticketRepository.findById(ticketId, { session });
         if (!ticket || !this.authorizationService.canView(access, ticket)) throw ticketNotFound();
@@ -154,13 +157,16 @@ class TicketTransferService {
         }
         const source = await this.operationalLineage(ticket.currentRoomId, { systemId: ticket.systemId, session });
         const destination = await this.resolveDestination(ticket, input.destinationRoomId, session);
-        // Existing callers that send only a reason keep their original transfer contract.
-        const fieldValues = input.fieldValues === undefined ? undefined
-            : await this.destinationFieldValues(destination, ticket, input.fieldValues, session);
+        const { value: form } = await this.destinationForm(destination, session);
+        const now = new Date();
+        const submittedValues = { ...(input.fieldValues ?? ticket.fieldValues), description: ticket.description, priority: ticket.priority };
+        const confirmation = recordGuidelinesConsent({ guidelines: form.submissionGuidelines, suppliedVersion: input.guidelinesVersion,
+            values: submittedValues, destinationRoomId: destination.room._id, now });
+        const fieldValues = !newInquiry && (input.fieldValues !== undefined || form.submissionGuidelines)
+            ? this.destinationFieldValues(form, ticket, input.fieldValues) : undefined;
         const fieldChanges = fieldValues && JSON.stringify(fieldValues) !== JSON.stringify(ticket.fieldValues || {})
             ? { fieldValues: { before: ticket.fieldValues || {}, after: fieldValues } } : {};
         const sequence = await this.transferRepository.nextSequence(ticket._id, { session });
-        const now = new Date();
         const transfer = await this.transferRepository.create({
             ticketId: ticket._id,
             ticketNumber: ticket.ticketNumber,
@@ -234,7 +240,8 @@ class TicketTransferService {
                 endedAssigneeIds: endedAssigneeIds.map(String),
                 endedAssigneeCount: endedAssigneeIds.length,
                 previousActiveTransferId: null,
-                newActiveTransferId: String(transfer._id)
+                newActiveTransferId: String(transfer._id),
+                ...(confirmation && { submissionGuidelinesConsent: confirmation })
             }
         ), { session });
         if (endedAssigneeIds.length) {

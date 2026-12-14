@@ -14,6 +14,7 @@ import PeriodicTrendCard from '../../features/dashboard/components/PeriodicTrend
 import UrgencyBreakdownCard from '../../features/dashboard/components/UrgencyBreakdownCard.jsx';
 import WorkloadPanel from '../../features/dashboard/components/WorkloadPanel.jsx';
 import { useDashboardData } from '../../features/dashboard/hooks/useDashboardData.js';
+import { useDashboardTicketPrefetch } from '../../features/tickets/hooks/useDashboardTicketPrefetch.js';
 import { useDashboardKpis } from '../../features/dashboard/hooks/useDashboardKpis.js';
 import { useExpandedDashboardPanel } from '../../features/dashboard/hooks/useExpandedDashboardPanel.js';
 import { getUrgencyCategoryId, getUrgencyCategoryInquiries, useUrgencySelection } from '../../features/dashboard/hooks/useUrgencySelection.js';
@@ -49,6 +50,8 @@ const DashboardPage = ({ modeControl, guidedTab }) => {
         selectedCategoryField,
         hasActiveFilters
     } = dashboard;
+    useDashboardTicketPrefetch({ ready: !guidedTab && dashboard.isCurrent && status === 'ready',
+        roomId, limit: dashboard.ticketPageSize, access: data.access });
 
     React.useEffect(() => {
         setKpiSelection(null); setSlaSelection(null); setMetricTicket(null);
@@ -239,7 +242,13 @@ const DashboardPage = ({ modeControl, guidedTab }) => {
         navigate(target.viewId);
     };
 
+    const openBucket = (item, category) => {
+        setKpiSelection({ id:'total', title:item.label, evaluatedAt:data.evaluatedAt,
+            scope:{roomId,dateFrom:filters.dateFrom,dateTo:filters.dateTo,slaStatus:filters.slaStatus,source:filters.source,
+                grouping:filters.grouping, groupField:category, bucket:item.key ?? item.sortKey ?? item.label} });
+    };
     const handleDonutClick = (segment) => {
+        if(data.paged)return openBucket(segment,filters.category==='period'?'priority':filters.category);
         if (expandedSection === 'donut') {
             selectDonutCategory(getUrgencyCategoryId(segment));
             return;
@@ -257,6 +266,7 @@ const DashboardPage = ({ modeControl, guidedTab }) => {
     };
 
     const handleBarClick = (barData) => {
+        if(data.paged)return openBucket(barData,filters.category==='period'?undefined:filters.category);
         setModalSearch('');
         setModalConfig({
             isOpen: true,

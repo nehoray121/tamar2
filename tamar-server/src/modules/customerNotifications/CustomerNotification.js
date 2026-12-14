@@ -4,7 +4,7 @@ const { registerModel } = require('../../infrastructure/database/modelFactory.js
 const { normalizeCustomerEmail } = require('./emailAddress.js');
 const RECORD_KIND = 'CUSTOMER_EMAIL';
 const STATES = Object.freeze(['QUEUED', 'RETRY', 'IN_FLIGHT', 'ACCEPTED', 'FAILED', 'UNKNOWN', 'SKIPPED']);
-const EVENT_TYPES = Object.freeze(['OPENED', 'CLOSED']);
+const EVENT_TYPES = Object.freeze(['OPENED', 'UPDATED', 'CLOSED']);
 const snapshotSchema = new mongoose.Schema({
     customerName: { type: String, maxlength: 200, default: '' },
     ticketNumber: { type: String, maxlength: 200, required: true },

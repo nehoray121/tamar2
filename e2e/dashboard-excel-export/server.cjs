@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const root = path.resolve(__dirname, '../..');
-const origin = 'http://127.0.0.1:5197';
+const port = Number(process.env.TAMAR_EXCEL_PORT || 5197);
+const origin = `http://127.0.0.1:${port}`;
 if (!process.env.TAMAR_EXCEL_OUTPUT) throw Error('TAMAR_EXCEL_OUTPUT is required');
 const evidence = path.resolve(process.env.TAMAR_EXCEL_OUTPUT);
 const deny = () => { throw Error('XLSX_FIXTURE_OUTBOUND_NETWORK_FORBIDDEN'); };
@@ -21,23 +22,6 @@ globalThis.fetch = deny;
     const { default: react } = await import(pathToFileURL(path.join(root, 'tamar-front/node_modules/@vitejs/plugin-react/dist/index.js')));
     const plugin = {
         name: 'xlsx-isolated-fixture', enforce: 'pre',
-        transformIndexHtml(html) {
-            return html.replace('</body>', `<script type="module">
-                import {useSessionStore} from '/src/store/session.store.js';
-                window.__TAMAR_RESPONSIVE_TRANSITIONS__=[];
-                window.__TAMAR_EXCEL_FIXTURE__={syntheticOnly:true};
-                let attempts=0;
-                const timer=setInterval(()=>{
-                    const state=useSessionStore.getState();
-                    if(state.authStatus==='authenticated'&&state.organizationHierarchy.rooms.length){
-                        clearInterval(timer);
-                        state.selectRoom(state.organizationHierarchy.rooms[0]);
-                        useSessionStore.getState().navigate('dashboard');
-                        window.__TAMAR_RESPONSIVE_TRANSITIONS__.push({reason:'fixture-selection-end'});
-                    }else if(++attempts>100)clearInterval(timer);
-                },100);
-            </script></body>`);
-        },
         configureServer(server) {
             server.middlewares.use((request, response, next) => {
                 const pathname = new URL(request.url, origin).pathname;
@@ -56,12 +40,10 @@ globalThis.fetch = deny;
         configFile: false, envFile: false, root: path.join(root, 'tamar-front'),
         cacheDir: path.join(evidence, 'vite-cache'), plugins: [plugin, react()],
         define: {
-            'import.meta.env.VITE_TAMAR_LOCAL_PERSONAL_NUMBER_LOGIN': '"true"',
-            'import.meta.env.VITE_TAMAR_LOCAL_AUTH_URL': JSON.stringify(origin),
-            'import.meta.env.VITE_API_BASE_URL': '""',
-            'import.meta.env.VITE_SOCKET_URL': '""'
+            'import.meta.env.VITE_TAMAR_LOGIN_MODE': '"LOCAL"',
+            'import.meta.env.VITE_API_BASE_URL': JSON.stringify(origin)
         },
-        server: { host: '127.0.0.1', port: 5197, strictPort: true, proxy: {},
+        server: { host: '127.0.0.1', port, strictPort: true, proxy: {},
             fs: { strict: true, allow: [root] },
             watch: { ignored: ['**/artifacts/**', '**/tamar-server/**', '**/e2e/**'] } }
     });

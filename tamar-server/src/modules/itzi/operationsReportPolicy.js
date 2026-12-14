@@ -34,7 +34,7 @@ const receiptValidator = { $jsonSchema: {
     bsonType: 'object', additionalProperties: false,
     required: ['writeActorKey', 'operationId', 'resourceId', 'reportId', 'kind', 'expectedVersion', 'version', 'sha256', 'originalBytes', 'storedBytes', 'acceptedAt', 'uploadedBy', 'fingerprint'],
     properties: {
-        _id: { bsonType: 'objectId' }, writeActorKey: { bsonType: 'string', pattern: '^(integration|user):[a-f0-9]{24}$' },
+        _id: { bsonType: 'objectId' }, writeActorKey: { bsonType: 'string', pattern: '^(?:(?:integration|user):[a-f0-9]{24}|windows:[a-f0-9]{64})$' },
         operationId: uuid, resourceId: resource, reportId: { bsonType: 'objectId' }, kind: { enum: REPORT_KINDS },
         expectedVersion: number(0), version: number(1), sha256: sha, originalBytes, storedBytes,
         treatmentCycle: number(0), acceptedAt: { bsonType: 'date' }, uploadedBy, fingerprint: sha,

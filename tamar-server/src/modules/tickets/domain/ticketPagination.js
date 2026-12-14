@@ -31,4 +31,17 @@ function encodeCursor(query, row) {
     if (!row || row[query.sortBy] == null) return null;
     return Buffer.from(JSON.stringify({ v: 1, query: fingerprint(query), id: String(row._id), value: row[query.sortBy] })).toString('base64url');
 }
-module.exports = { decodeCursor, encodeCursor };
+// On MongoDB 4.2 a union of these ranges can force a blocking sort.
+// Read the rest of the boundary value first, then fetch only the remaining rows.
+async function readCursorPage(filter, afterFilter, limit, find) {
+    if (!afterFilter) return find(filter, limit);
+    const [range, boundary] = afterFilter.$or;
+    const sameValue = await find({ $and: [filter, boundary] }, limit);
+    if (sameValue.length === limit) return sameValue;
+    const filters = [filter, range];
+    if (sameValue.length) filters.push({ _id: { $nin: sameValue.map(ticket => ticket._id) } });
+    const nextValues = await find({ $and: filters }, limit - sameValue.length);
+    return [...sameValue, ...nextValues];
+}
+
+module.exports = { decodeCursor, encodeCursor, readCursorPage };

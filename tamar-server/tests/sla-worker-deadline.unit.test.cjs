@@ -24,3 +24,20 @@ test('timer subtracts elapsed processing from the durable deadline and stop prev
     t.after(()=>worker.stop());worker.start();await new Promise(resolve=>setImmediate(resolve));
     assert.equal(scheduled[0].delay,INTERVAL_MS-1000+17);await worker.stop();await scheduled[0].fn();assert.equal(scheduled.length,1);
 });
+
+test('a failed model lookup is retried by the next worker cycle instead of caching the failure', async t => {
+    const factory = require('../src/infrastructure/database/modelFactory.js');
+    const model = {};
+    let attempts = 0;
+    t.mock.method(factory, 'modelForEnvironment', async () => {
+        if (++attempts === 1) throw new Error('simulated transient model initialization failure');
+        return model;
+    });
+    const worker = new SlaWorker({ environmentId: '507f1f77bcf86cd799439011' });
+    t.mock.method(worker, 'claim', async () => null);
+    const failed = await worker.runOnce();
+    assert.equal(failed.failed, true);
+    assert.equal(worker.busy, false);
+    assert.equal((await worker.runOnce()).skipped, 'lease_or_schedule');
+    assert.equal(attempts, 6);
+});

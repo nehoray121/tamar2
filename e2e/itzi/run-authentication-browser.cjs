@@ -5,7 +5,7 @@ const User = require('../../tamar-server/src/modules/users/models/User.js');
 const report = { tests: [], pageErrors: [], apiResponses: [] };
 let env, activePage;
 async function main() {
-    env = await api.startAcceptanceBrowser({ report, windowsOnly: true });
+    env = await api.startAcceptanceBrowser({ report, windowsOnly: true, loginMode: 'LOCAL' });
     const { runtime, fixture: f } = env;
     const requester = { claimedPersonalNumber: '0000000712', displayName: 'פונה ITZ ללא חשבון בתמר', phone: '0501234567' };
     assert.equal(await User.countDocuments({ personalNumber: requester.claimedPersonalNumber }), 0);
@@ -15,8 +15,12 @@ async function main() {
     page.on('console', message => { if (message.type() === 'error') (report.consoleErrors ||= []).push(message.text()); });
     page.on('requestfailed', request => (report.failedRequests ||= []).push({ url: request.url(), error: request.failure()?.errorText }));
     await context.route('**/*', route => ['127.0.0.1', 'localhost'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
-    await page.goto(env.origin + '/?roomId=' + api.id(f.rooms[0]));
+    await page.goto(env.origin + '/#/dashboard?roomId=' + api.id(f.rooms[0]));
+    await page.locator('[name="local-development-personal-number"]').fill(f.users.manager.personalNumber);
+    await page.getByRole('button', { name: 'כניסה', exact: true }).click();
     await api.expect(page.locator('.dashboard-page-v4b')).toBeVisible();
+    const tour = page.getByRole('button', { name: 'לא, תודה', exact: true });
+    if (await tour.isVisible()) await tour.click();
     await api.navigate(page, 'intake');
     await page.getByTestId('board-item-row').filter({ hasText: 'בדיקת זהות פונה חיצוני' }).getByRole('button', { name: 'בדיקת בקשה', exact: true }).click();
     const dialog = page.getByTestId('intake-review-dialog');

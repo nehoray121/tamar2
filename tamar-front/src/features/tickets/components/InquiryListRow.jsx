@@ -226,6 +226,8 @@ const InquiryListRow = ({
     loading,
     selectionMode,
     selected,
+    lastViewed,
+    onMouseHover,
     onToggleSelection,
     manualMode,
     draggable,
@@ -300,9 +302,14 @@ const InquiryListRow = ({
             data-board-item-id={ticket.boardItemId}
             data-board-type={ticket.boardType}
             data-column-layout={columnLayout ? viewType : undefined}
+            data-last-viewed={lastViewed ? '' : undefined}
             draggable={draggable}
             onPointerDown={activation.onPointerDown}
-            onPointerMove={activation.onPointerMove}
+            onPointerMove={(event) => {
+                activation.onPointerMove(event);
+                // A row can move under a stationary pointer during a refresh.
+                if (event.pointerType === 'mouse' && event.currentTarget.contains(event.target)) onMouseHover?.();
+            }}
             onPointerCancel={activation.onPointerCancel}
             onDragStart={activation.onDragStart}
             onClick={activation.onClick}

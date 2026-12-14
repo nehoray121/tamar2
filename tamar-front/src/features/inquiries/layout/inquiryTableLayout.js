@@ -1,3 +1,4 @@
+import { formatCheckboxNotes, hasCheckboxNotesValue } from '../domain/checkboxNotes.js';
 import { inquirySystemControls } from '../domain/inquirySystemControls.js';
 import { legacyInquiryFields } from '../../settings/constants/settingsDefaults.js';
 import { isRetiredSystemField } from '../../settings/utils/retiredSystemFields.js';
@@ -90,5 +91,6 @@ export function inquiryTableValue(row, field) {
     // Transfers have their own event date. Opening date always belongs to the inquiry.
     if (id === 'openDate') return row.itemType === 'INTAKE' ? row.date : date(ticket.createdAt || row.createdAt) || row.date;
     if (id === 'closingDate') return date(ticket.closure?.closedAt || row.closedAt) || 'טרם נסגר';
-    return row.fieldValues?.[id] ?? '';
+    const value = row.fieldValues?.[id];
+    return hasCheckboxNotesValue(value) ? formatCheckboxNotes(value) : value ?? '';
 }

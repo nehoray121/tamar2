@@ -62,7 +62,7 @@ const commonField = {
 export const legacyInquiryFields = [
     { ...commonField, id: 'priority', group: 'system', name: 'דחיפות', type: 'select', typeLabel: 'בחירה', required: true, locked: true, placeholder: 'רמת דחיפות הפנייה', options: ['גבוהה-1', 'בינונית-2', 'נמוכה-3'] },
     { ...commonField, id: 'customerId', group: 'system', name: 'מ.א של הלקוח', type: 'text', typeLabel: 'טקסט קצר', required: true, locked: true, placeholder: 'הכנס/י מספר לקוח' },
-    { ...commonField, id: 'treatment', group: 'room', name: 'אופן טיפול בפנייה', type: 'select', typeLabel: 'בחירה', required: true, locked: true, placeholder: 'אופן טיפול', options: ['הפנייה בטיפול', 'טופל במקום', 'ממתין ללקוח'] },
+    { ...commonField, id: 'treatment', group: 'room', name: 'אופן טיפול בפנייה', type: 'longtext', typeLabel: 'טקסט חופשי', required: true, locked: true, placeholder: 'אופן טיפול', width: 'רוחב מלא' },
     { ...commonField, id: 'description', key: 'incidentDescription', role: 'incident-description', group: 'system', name: 'תיאור תקלה', type: 'longtext', typeLabel: 'טקסט חופשי', required: true, locked: true, placeholder: 'תיאור מפורט', width: 'רוחב מלא' },
     { ...commonField, id: 'location', group: 'room', name: 'מיקום', type: 'text', typeLabel: 'טקסט קצר', required: false, placeholder: 'מיקום' },
     { ...commonField, id: 'city', group: 'room', name: 'עיר', type: 'select', typeLabel: 'בחירה', required: false, placeholder: 'בחר עיר', options: ['תל אביב', 'חיפה', 'ירושלים'] },
@@ -92,7 +92,11 @@ export const defaultGeneralSettings = {
     incidentDescriptionTemplates: defaultIncidentDescriptionTemplates.map((template) => ({ ...template }))
 };
 
-export const isCanonicalIncidentDescriptionField = (field) => field?.key === 'incidentDescription' || field?.role === 'incident-description';
+const customFieldId = /^field-[a-z]+-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+export const isCanonicalIncidentDescriptionField = (field) => field?.id === 'description' || (
+    (field?.ownerIntegration === 'ITZI' || !customFieldId.test(field?.id))
+    && (field?.key === 'incidentDescription' || field?.role === 'incident-description')
+);
 
 const fieldWidthForSection = (field) => isCanonicalIncidentDescriptionField(field) ? 'רוחב מלא' : (field.width || 'חצי רוחב');
 

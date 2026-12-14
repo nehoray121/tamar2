@@ -2,7 +2,7 @@
 import Icon from '../../../components/common/Icon.jsx';
 import useDialogFocus from '../../../components/common/useDialogFocus.js';
 
-const CustomerHistoryDrawer = ({ open, onClose, inquiries, status = 'ready', error = '', onRetry, onView }) => {
+const CustomerHistoryDrawer = ({ open, onClose, inquiries, status = 'ready', error = '', onRetry, onTimeline, onView }) => {
     const dialogRef = useRef(null);
     const handleKeyDown = useDialogFocus({ dialogRef, open, onClose });
     return (
@@ -34,6 +34,7 @@ const CustomerHistoryDrawer = ({ open, onClose, inquiries, status = 'ready', err
         </div>
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[var(--color-surface-muted)]/70 p-3">
+            {onTimeline&&<button type="button" className="inquiry-control rounded-lg px-3 py-2" onClick={onTimeline}>כל הפניות וציר הזמן</button>}
             {status === 'loading' && <p role="status" className="text-sm inquiry-secondary-text">טוען פניות של הלקוח...</p>}
             {status === 'error' && <div role="alert" className="text-sm inquiry-secondary-text"><p>{error}</p><button type="button" onClick={onRetry} className="inquiry-control mt-2 rounded-lg px-3 py-2">נסה שוב</button></div>}
             {status === 'idle' && <p className="text-sm inquiry-secondary-text">יש להזין מספר אישי של הלקוח.</p>}

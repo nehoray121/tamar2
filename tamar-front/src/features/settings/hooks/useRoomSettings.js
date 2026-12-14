@@ -6,15 +6,19 @@ import { saveFieldDraft } from '../services/fieldEditorDraft.js';
 import { useSessionStore } from '../../../store/session.store.js';
 import { subscribeRoomSettingsRealtime } from '../../tickets/boards/realtime/boardSocket.js';
 import useLocalFormDraft from '../../drafts/useLocalFormDraft.js';
+import { ticketCacheScope, ticketPageCache, ticketPageKey } from '../../tickets/boards/api/ticketPageCache.js';
+import { canEditCreationVisibility } from '../../inquiries/domain/inquiryFormFields.js';
 
 const objectIdPattern = /^[0-9a-f]{24}$/iu;
 
-export const useRoomSettings = ({ autosave = false, debounceMs = 450, draftTab = 'fields', onRestoreTab } = {}) => {
+export const useRoomSettings = ({ autosave = false, debounceMs = 450, draftTab = 'fields', onRestoreTab, reuseRecentSettings = false } = {}) => {
     const selectedRoom = useSessionStore((state) => state.selectedRoom);
     const actorId = useSessionStore(state => state.currentUser?.id || '');
     const scopeParents = useSessionStore(state => [state.selectedEnvironment, state.selectedSubEnvironment, state.selectedSystem].map(entity => entity?.backendId || entity?.id || '').join(':'));
     const roomIdCandidate = String(selectedRoom?.backendId || selectedRoom?.id || '');
     const roomId = objectIdPattern.test(roomIdCandidate) ? roomIdCandidate : '';
+    const readScope = useSessionStore(state => reuseRecentSettings ? ticketCacheScope(state) : null);
+    const settingsKey = readScope && roomId ? ticketPageKey(readScope, roomId, 'room-settings', {}) : null;
     const [settings, setSettingsState] = useState(createDefaultSettings);
     const [loaded, setLoaded] = useState(false);
     const [loadedScope, setLoadedScope] = useState('');
@@ -64,7 +68,8 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450, draftTab =
         setLoaded(false);
         setCapabilities({});
         setLoadError(null);
-        settingsRepository.load(roomId, { signal: controller.signal }).then((result) => {
+        ticketPageCache.load(settingsKey, signal => settingsRepository.load(roomId, { signal }),
+            { signal: controller.signal, fresh: loadRevision > 0 }).then((result) => {
             if (!active) return;
             setSettingsState(result.settings);
             setCapabilities(result.capabilities || {});
@@ -112,7 +117,7 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450, draftTab =
             queueRef.current?.stop();
             queueRef.current = null;
         };
-    }, [roomId, loadRevision, recovery.key]);
+    }, [roomId, loadRevision, recovery.key, settingsKey]);
 
     useEffect(() => {
         if (!roomId || !loaded) return undefined;
@@ -121,7 +126,7 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450, draftTab =
         let refreshSequence = 0;
         let refreshController = null;
 
-        const refreshFromServer = async () => {
+        const refreshFromServer = async (minimumVersion) => {
             if (dirtyRef.current || explicitSaveRef.current) return;
 
             const sequence = ++refreshSequence;
@@ -130,7 +135,8 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450, draftTab =
 
             try {
                 const result = await settingsRepository.load(roomId, {
-                    signal: refreshController.signal
+                    signal: refreshController.signal,
+                    minimumVersion
                 });
 
                 if (
@@ -138,7 +144,7 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450, draftTab =
                     || sequence !== refreshSequence
                     || dirtyRef.current
                     || explicitSaveRef.current
-                    || result.version < versionRef.current
+                    || result.version < Math.max(versionRef.current, minimumVersion)
                 ) {
                     return;
                 }
@@ -171,7 +177,7 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450, draftTab =
                     return;
                 }
 
-                void refreshFromServer();
+                void refreshFromServer(Number.isFinite(incomingVersion) ? incomingVersion : versionRef.current + 1);
             }
         });
 
@@ -243,17 +249,18 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450, draftTab =
         setSaveStatus('saved');
         return true;
     };
-    const commitFieldDraft = async (base, draft, fieldId) => {
+    const commit = async (save) => {
         if (explicitSaveRef.current) throw new Error('השמירה כבר מתבצעת.');
         explicitSaveRef.current = true;
         try {
             await queueRef.current?.whenIdle();
             if (dirtyRef.current) throw new Error('יש להמתין לסיום שמירת ההגדרות האחרות ולנסות שוב.');
-            const result = await saveFieldDraft(settingsRepository, roomId, base, draft, fieldId);
+            const result = await save();
             if (currentScopeRef.current === scope) {
                 committedSettingsRef.current = result.settings;
                 versionRef.current = result.version;
                 queueRef.current?.setVersion(result.version);
+                settingsRef.current = result.settings;
                 setSettingsState(result.settings);
                 setCapabilities(result.capabilities || {});
                 setSaveStatus('saved');
@@ -273,7 +280,45 @@ export const useRoomSettings = ({ autosave = false, debounceMs = 450, draftTab =
             explicitSaveRef.current = false;
         }
     };
-    return { settings, setSettings, loaded, capabilities, loadError, reload, saveStatus, commitFieldDraft,
+    const commitFieldDraft = (base, draft, fieldId) => commit(() => saveFieldDraft(settingsRepository, roomId, base, draft, fieldId));
+    const commitRoomSetting = (key, baseline, next, { deleted = [], visibilityChanges = [] } = {}) => commit(async () => {
+        const latest = await settingsRepository.load(roomId);
+        const general = key === 'submissionGuidelines';
+        const current = general ? latest.settings.general[key] : latest.settings[key];
+        const byId = new Map(latest.settings.fields.map(field => [field.id, field]));
+        const visibilityConflict = visibilityChanges.some(({ id, before }) => {
+            const field = byId.get(id);
+            return !canEditCreationVisibility(field) || (field.showInNewInquiry !== false) !== before;
+        });
+        if (visibilityConflict || JSON.stringify(current ?? null) !== JSON.stringify(baseline ?? null)
+            || deleted.some(field => JSON.stringify(byId.get(field.id)) !== JSON.stringify(field)
+                || field.locked || field.ownerIntegration === 'ITZI')) {
+            throw Object.assign(new Error('ההגדרה השתנתה בשרת. יש לפתוח מחדש את העורך ולבדוק את הגרסה העדכנית.'), { latestSettings: latest });
+        }
+        const value = general ? { ...latest.settings, general: { ...latest.settings.general, [key]: next } }
+            : { ...latest.settings, [key]: next === null && current === undefined ? undefined : next };
+        if (key === 'inquiryCreationLayout' && visibilityChanges.length) {
+            const visibility = new Map(visibilityChanges.map(({ id, visible }) => [id, visible]));
+            const guidelines = latest.settings.general.submissionGuidelines;
+            const requiredCheck = guidelines?.enabled && guidelines.items?.find(item =>
+                item.active && item.kind === 'automatic' && visibility.get(item.fieldId) === false);
+            if (requiredCheck) {
+                const field = byId.get(requiredCheck.fieldId);
+                throw new Error(`השדה ״${field.name}״ משמש בדיקה אוטומטית פעילה. עדכנו תחילה את ההנחיות לפני שליחת פנייה.`);
+            }
+            value.fields = value.fields.map(field => visibility.has(field.id)
+                ? { ...field, showInNewInquiry: visibility.get(field.id) } : field);
+        }
+        if (key === 'inquiryCreationLayout' && deleted.length) {
+            const ids = new Set(deleted.map(field => field.id));
+            value.fields = value.fields.filter(field => !ids.has(field.id)).map(field =>
+                ids.has(field.parentId) ? { ...field, parentId: undefined, dependencyMap: {} } : field);
+            value.tableFields = value.tableFields.filter(id => !ids.has(id));
+            value.sections = value.sections.map(section => ({ ...section, fields: section.fields.filter(field => !ids.has(field.id)) }));
+        }
+        return settingsRepository.save(roomId, value, latest.version, { baseline: latest.settings, notifyOnError: false });
+    });
+    return { settings, setSettings, loaded, capabilities, loadError, reload, saveStatus, settingsVersion: versionRef.current, commitFieldDraft, commitRoomSetting,
         hasUnsavedSettings: () => dirtyRef.current, retryAutosave, discardAutosave, recovery, restoredDraft,
         draftReady: loaded && loadedScope === scope };
 };

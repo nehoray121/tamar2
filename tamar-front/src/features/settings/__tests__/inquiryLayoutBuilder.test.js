@@ -240,12 +240,13 @@ test('settings realtime refresh keeps the current page mounted and syncs silentl
     assert.ok(realtimeEnd > realtimeStart);
 
     const realtimeBlock = hook.slice(realtimeStart, realtimeEnd);
-    assert.match(hook, /const refreshFromServer = async \(\) =>/u);
+    assert.match(hook, /const refreshFromServer = async \(minimumVersion\) =>/u);
     assert.match(hook, /settingsRepository\.load\(roomId/u);
     assert.match(hook, /queueRef\.current\?\.setVersion\(result\.version\)/u);
     assert.match(realtimeBlock, /onInvalidate: \(payload\) =>/u);
     assert.match(realtimeBlock, /incomingVersion <= versionRef\.current/u);
-    assert.match(realtimeBlock, /void refreshFromServer\(\)/u);
+    assert.match(realtimeBlock, /void refreshFromServer\(Number\.isFinite\(incomingVersion\)/u);
+    assert.match(hook, /result\.version < Math\.max\(versionRef\.current, minimumVersion\)/u);
     assert.doesNotMatch(realtimeBlock, /setLoaded\(false\)/u);
     assert.doesNotMatch(realtimeBlock, /setLoadRevision/u);
 });

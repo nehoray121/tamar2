@@ -21,7 +21,9 @@ export const customerNotificationLabel = notification => {
 };
 export const customerNotificationPending = notification => ['QUEUED', 'PENDING', 'PROCESSING', 'SENDING', 'IN_FLIGHT', 'RETRY', 'RETRY_WAIT'].includes(customerNotificationState(notification));
 export const customerNotificationCanRetry = notification => customerNotificationState(notification) === 'FAILED' && notification?.canRetry === true;
-export const customerNotificationEventLabel = notification => ['CLOSED', 'TICKET_CLOSED'].includes(String(notification?.eventType || '').toUpperCase()) ? 'אישור סגירה' : 'אישור פתיחה';
+export const customerNotificationEventLabel = notification => ({
+    CLOSED: 'אישור סגירה', TICKET_CLOSED: 'אישור סגירה', UPDATED: 'עדכון פנייה'
+})[String(notification?.eventType || '').toUpperCase()] || 'אישור פתיחה';
 export const customerNotificationTime = value => {
     const date = value ? new Date(value) : null;
     return date && Number.isFinite(date.getTime())

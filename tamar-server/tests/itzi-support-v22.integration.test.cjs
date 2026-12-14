@@ -9,7 +9,10 @@ const prefix = '/api/integrations/itzi/v2';
 let runtime;
 const ok = (r, status = 200) => { assert.equal(r.status, status, JSON.stringify(r.body)); return r.data || r.body; };
 before(async () => { await db.connectTestDatabase(); runtime = await api.application(); });
-beforeEach(async () => { await db.clearTestCollections(); runtime.services.itziService.config.supportV22Enabled = true; });
+beforeEach(async () => {
+    await db.clearTestCollections();
+    Object.assign(runtime.services.itziService.config, { supportV22Enabled: true, windowsOperations: false });
+});
 after(async () => { await new Promise(r => runtime.server.close(r)); await db.dropAndDisconnectTestDatabase(); });
 async function fixture() {
     const f = await api.createFixture(runtime, { foreign: true });
@@ -29,7 +32,7 @@ const close = (item, body = { expectedVersion: item.version, closureSummary: 'Re
     prefix + '/inquiries/' + item.id + '/close', { method: 'POST', body });
 test('v2.2 defaults off; v2.1 intake and receipt stay available and have unchanged response shape', async () => {
     const f = await fixture(); runtime.services.itziService.config.supportV22Enabled = false;
-    for (const path of ['/catalog', '/inquiries', '/inquiries/' + 'a'.repeat(24)]) assert.equal((await api.request(runtime, prefix + path)).status, 503);
+    for (const path of ['/catalog', '/inquiries', '/inquiries/' + 'a'.repeat(24)]) assert.equal((await api.request(runtime, prefix + path)).status, 404);
     const payload = api.body(f), receipt = ok(await api.ingest(runtime, f, payload), 201);
     assert.deepEqual(Object.keys(receipt).sort(), ['intakeRequestId','externalRequestId','status','routeStatus','receivedAt','linkedInquiryId','linkedInquiryNumber'].sort());
     assert.equal(ok(await api.ingest(runtime, f, payload)).intakeRequestId, receipt.intakeRequestId);
@@ -40,10 +43,30 @@ test('v2.2 catalog returns only operational authorized environments/rooms, OU ke
     const catalog = ok(await api.request(runtime, prefix + '/catalog?limit=100'));
     assert.equal(catalog.contractVersion, '2.2'); assert.equal(catalog.environments.length, 2); assert.equal(catalog.rooms.length, 4);
     assert.ok(catalog.rooms.every(room => f.graphs.slice(0, 2).some(g => api.id(g.environment) === room.environmentId)));
+    for (const room of catalog.rooms) {
+        assert.equal(room.roomId, room.id);
+        assert.equal(room.ou, catalog.environments.find(environment => environment.id === room.environmentId).ou);
+    }
     assert.equal(JSON.stringify(catalog).includes(f.graphs[2].environment.name), false);
     assert.equal((await api.request(runtime, prefix + '/catalog?ou=' + f.graphs[2].environment.ou)).status, 403);
     assert.equal((await api.request(runtime, prefix + '/catalog?ou=12x')).status, 422);
     assert.equal((await api.request(runtime, prefix + '/catalog?clientId=' + f.client.id)).status, 400);
+});
+test('enabling Operations alongside Support preserves its unversioned catalog URL and filtered v2.2 response', async () => {
+    const f = await fixture();
+    const location = prefix + '/catalog?limit=1&ou=' + f.environment.ou;
+    const before = ok(await api.request(runtime, location));
+    assert.equal(before.contractVersion, '2.2');
+    assert.equal(before.rooms.length, 1);
+    assert.deepEqual(Object.keys(before).sort(), ['contractVersion', 'environments', 'pagination', 'rooms']);
+    runtime.services.itziService.config.windowsOperations = true;
+    assert.deepEqual(ok(await api.request(runtime, location)), before);
+    const short = ok(await api.request(runtime, prefix + '/catalog'));
+    assert.equal(short.contractVersion, '2.2');
+    const blocked = await api.request(runtime, prefix + '/rooms/' + api.id(f.rooms[0]) + '/inquiries');
+    assert.equal(blocked.status, 404);
+    assert.equal(blocked.body.code, 'NOT_IMPLEMENTED');
+    assert.equal((await api.request(runtime, '/api/auth/me', { token: f.users.manager.token })).status, 200);
 });
 test('v2.2 Windows proof binds full query; missing proof, bearer and forged fields never grant access', async () => {
     await fixture();

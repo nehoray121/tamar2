@@ -14,6 +14,7 @@ function createUsersRoutes({ authenticateAccessToken, requireActiveUser, require
     router.get('/options', ...protectedRoute, asyncHandler(controller.options));
     router.get('/', ...protectedRoute, asyncHandler(controller.list));
     router.post('/', ...protectedRoute, asyncHandler(controller.create));
+    router.post('/room-memberships', ...protectedRoute, asyncHandler(controller.addRoomMembershipByPersonalNumber));
     router.get('/:id', ...protectedRoute, asyncHandler(controller.get));
     router.get('/:id/deletion-preview', ...protectedRoute, asyncHandler(controller.deletionPreview));
     router.delete('/:id', ...protectedRoute, asyncHandler(controller.delete));

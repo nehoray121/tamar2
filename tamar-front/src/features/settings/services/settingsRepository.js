@@ -20,7 +20,6 @@ import { normalizeInquiryDetailPresentation } from '../../inquiries/layout/inqui
 const TEMPLATE_PREVIEW_MAX = 80;
 
 const corruptedTextPattern = /(\?{3,}|�|Ã|Â|â|×|™|\uFFFD)/;
-const LEGACY_INCIDENT_NAMES = new Set(['תיאור תקלה', 'תיאור הפנייה']);
 
 const fallbackById = new Map(legacyInquiryFields.map((field) => [field.id, field]));
 const typeTemplateByType = new Map(fieldTemplates.map((template) => [template.type, template]));
@@ -103,16 +102,8 @@ const normalizeIncidentDescriptionTemplates = (storedGeneral = {}, storedRoot = 
     return normalized;
 };
 
-const findCanonicalIncidentField = (fields) => {
-    const byRole = fields.find((field) => isCanonicalIncidentDescriptionField(field));
-    if (byRole) return byRole;
-
-    return fields.find((field) => {
-        if (field?.type !== 'longtext') return false;
-        if (field?.id === 'description') return true;
-        return LEGACY_INCIDENT_NAMES.has(String(field?.name || '').trim());
-    });
-};
+const findCanonicalIncidentField = (fields) => fields.find(field => field?.id === 'description')
+    || fields.find(isCanonicalIncidentDescriptionField);
 
 const normalizeIncidentDescriptionSettings = (value, fallbackField) => ({
     ...defaultIncidentDescriptionSettings,
@@ -197,6 +188,7 @@ const normalizeFieldShell = (field, incidentSettings) => {
     };
 
     if (nextField.type !== 'link') nextField.linkConfig = {};
+    if (nextField.type !== 'checkboxes') delete nextField.checkboxNotes;
     if (!isSelectorField(nextField)) nextField.options = [];
 
     if (isCanonicalIncidentDescriptionField(nextField)) {
@@ -225,11 +217,14 @@ const normalizeFields = (storedFields, incidentSettings) => {
         if (field?.ownerIntegration === 'ITZI') return structuredClone(field);
         const shouldMarkCanonical = !canonicalAssigned && canonicalField && field.id === canonicalField.id;
         const shell = normalizeFieldShell({ ...field, ...(shouldMarkCanonical ? { key: 'incidentDescription', role: 'incident-description' } : {}) }, incidentSettings);
+        if (shell.id === 'treatment') {
+            Object.assign(shell, { type: 'longtext', typeLabel: 'טקסט חופשי', options: [], locked: true });
+        }
         if (shouldMarkCanonical) {
             canonicalAssigned = true;
-        } else if (shell.key === 'incidentDescription' || shell.role === 'incident-description') {
-            delete shell.key;
-            delete shell.role;
+        } else {
+            if (shell.key === 'incidentDescription') delete shell.key;
+            if (shell.role === 'incident-description') delete shell.role;
         }
         return shell;
     });

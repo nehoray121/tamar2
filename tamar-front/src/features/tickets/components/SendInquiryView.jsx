@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import InquiryDestinationFields from '../../inquiries/components/InquiryDestinationFields.jsx';
 import InquirySendButton from '../../inquiries/components/InquirySendButton.jsx';
+import SubmissionGuidelinesDialog from '../../inquiries/components/SubmissionGuidelinesDialog.jsx';
+import { guidelineFieldErrors, inquirySubmissionError } from '../../inquiries/domain/submissionGuidelines.js';
+import { legacyInquiryFields } from '../../settings/constants/settingsDefaults.js';
 import { DynamicField } from '../../inquiries/components/RoomFieldsCard.jsx';
 import { isDependencyUnavailable, reconcileDependentDraft, requiredInquiryFieldIds } from '../../inquiries/domain/dependentRequiredness.js';
 import { transferDestinationOptions } from '../../inquiries/domain/inquiryDestinationOptions.js';
@@ -9,7 +12,9 @@ import { firstCreationFieldError, isNewInquiryVisibleField, normalizeIncidentDes
 import { inquirySystemControls } from '../../inquiries/domain/inquirySystemControls.js';
 import InquiryFormCanvas from '../../inquiries/layout/InquiryFormCanvas.jsx';
 import InquiryFormField from '../../inquiries/layout/InquiryFormField.jsx';
+import { arrangeCreationFields } from '../../inquiries/layout/inquiryCreationLayout.js';
 import { ticketsApi } from '../api/ticketsApi.js';
+import { filledFieldValue } from '../../inquiries/domain/checkboxNotes.js';
 
 const customerFields = [
     inquirySystemControls.customerId,
@@ -31,8 +36,8 @@ async function loadTargets(ticketId, signal) {
 
 function destinationDraft(settings, ticket) {
     const settingsFields = settings.fields;
-    const customFields = settingsFields.filter(field => field.id === 'treatment' || isNewInquiryVisibleField(field))
-        .map(field => field.id === 'treatment' ? { ...field, required: false } : field);
+    const treatment = { ...legacyInquiryFields.find(field => field.id === 'treatment'), ...settingsFields.find(field => field.id === 'treatment'), required: false };
+    const customFields = [treatment, ...settingsFields.filter(isNewInquiryVisibleField)];
     const description = normalizeIncidentDescriptionSettings(settings.general, settingsFields);
     const systemFields = [
         inquirySystemControls.priority,
@@ -52,10 +57,10 @@ function destinationDraft(settings, ticket) {
             && !firstCreationFieldError([optional], { [field.id]: value })
             ? value : inquiryFieldDefault(field);
     }
-    return { systemFields, customFields, values: reconcileDependentDraft(customFields, values) };
+    return { systemFields, customFields, layout: settings.inquiryCreationLayout, values: reconcileDependentDraft(customFields, values) };
 }
 
-function DestinationForm({ ticket, room, draft, saving, onDraft, onRetry }) {
+function DestinationForm({ ticket, room, draft, saving, onDraft, onRetry, showErrors }) {
     const [errorMessage, setErrorMessage] = useState('');
     useEffect(() => {
         const controller = new AbortController();
@@ -76,7 +81,7 @@ function DestinationForm({ ticket, room, draft, saving, onDraft, onRetry }) {
     </div>;
     if (!draft) return <p role="status" className="inquiry-muted-text">טוען את שדות חדר היעד…</p>;
 
-    const { systemFields, customFields, values } = draft;
+    const { systemFields, customFields, layout, values } = draft;
     const setField = (id, value) => {
         onDraft({ ...draft, values: reconcileDependentDraft(customFields, { ...values, [id]: value }) });
     };
@@ -84,14 +89,14 @@ function DestinationForm({ ticket, room, draft, saving, onDraft, onRetry }) {
     const fieldsById = new Map(fields.map(field => [field.id, field]));
     const sections = [
         { id: 'system', title: 'שדות מערכת', fields: systemFields },
-        { id: 'room', title: 'שדות חדר היעד', fields: customFields }
+        { id: 'room', title: 'שדות חדר היעד', fields: arrangeCreationFields(customFields, layout?.room) }
     ];
     return (
         <fieldset disabled={saving} className="inquiry-transfer-form min-w-0" aria-label="טופס חדר היעד">
             <InquiryFormCanvas fields={fields} sections={sections} compact connectedSections renderField={({ field }) => (
                 field.id === 'priority' || field.id === 'description'
                     ? <InquiryFormField field={field} value={field.id === 'priority' ? ticket.priority : values[field.id]} />
-                    : <DynamicField field={field} value={values[field.id]} onChange={setField} values={values} fieldsById={fieldsById} enhancedSelect />
+                    : <DynamicField field={field} value={values[field.id]} onChange={setField} values={values} fieldsById={fieldsById} enhancedSelect showErrors={showErrors} />
             )} />
         </fieldset>
     );
@@ -107,6 +112,7 @@ export default function SendInquiryView({ ticket, onTransferred, onCancel, onPen
     const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
     const [draft, setDraft] = useState(null);
+    const [guidelinesDialog, setGuidelinesDialog] = useState(null);
     const inFlight = useRef(false);
     const currentView = useRef(true);
     const [sourceTicket] = useState(ticket);
@@ -137,6 +143,7 @@ export default function SendInquiryView({ ticket, onTransferred, onCancel, onPen
         if (inFlight.current || (next.environmentId === selection.environmentId
             && next.subEnvironmentId === selection.subEnvironmentId && next.roomId === selection.roomId)) return;
         setDraft(null);
+        setGuidelinesDialog(null);
         setError('');
         setSelection(next);
     };
@@ -148,7 +155,7 @@ export default function SendInquiryView({ ticket, onTransferred, onCancel, onPen
     };
 
     const formReady = Boolean(selectedRoom && draft?.roomId === selectedRoom.id);
-    const submitTransfer = async () => {
+    const submitTransfer = async (guidelinesVersion) => {
         if (inFlight.current || !formReady) return;
         const { systemFields, customFields, values, roomId, ticketVersion } = draft;
         if (ticket.version !== ticketVersion) {
@@ -157,7 +164,7 @@ export default function SendInquiryView({ ticket, onTransferred, onCancel, onPen
         }
         const editable = [...customerFields, ...customFields.filter(field => field.type !== 'link')];
         const missing = requiredInquiryFieldIds([...systemFields, ...customFields.filter(field => field.type !== 'link')], values)
-            .find(id => Array.isArray(values[id]) ? !values[id].length : !String(values[id] ?? '').trim());
+            .find(id => !filledFieldValue(values[id]));
         const typedError = firstCreationFieldError(editable, values);
         if (missing || typedError || reason.trim().length < 3) {
             setError(missing ? `יש למלא ${[...systemFields, ...customFields].find(field => field.id === missing).name}.`
@@ -171,13 +178,35 @@ export default function SendInquiryView({ ticket, onTransferred, onCancel, onPen
         setError('');
         onPendingChange(true);
         try {
-            const { data } = await ticketsApi.initiateTransfer(ticket.id, { destinationRoomId: roomId, reason: reason.trim(), fieldValues }, ticketVersion);
+            if (!guidelinesVersion) {
+                const response = await ticketsApi.getTransferTargetSettings(ticket.id, roomId);
+                if (!currentView.current) return;
+                if (response.data?.value?.roomId !== roomId) throw new Error('השרת החזיר הגדרות לחדר אחר.');
+                const settings = response.data.value;
+                const updated = destinationDraft(settings, sourceTicket);
+                if (JSON.stringify([systemFields, customFields]) !== JSON.stringify([updated.systemFields, updated.customFields])) {
+                    const retained = Object.fromEntries([...customerFields, ...updated.customFields]
+                        .filter(field => acceptsInquiryFieldValue(field, values[field.id])).map(field => [field.id, values[field.id]]));
+                    setDraft({ ...draft, ...updated, values: reconcileDependentDraft(updated.customFields, { ...updated.values, ...retained }) });
+                    setError('טופס חדר היעד עודכן. בדקו את השדות לפני השליחה.');
+                    return;
+                }
+                const guidelines = settings.submissionGuidelines;
+                if (guidelines?.items.length) {
+                    setGuidelinesDialog({ guidelines, errors: guidelineFieldErrors(guidelines, {
+                        ...fieldValues, priority: ticket.priority, description: ticket.description
+                    }) });
+                    return;
+                }
+            }
+            setGuidelinesDialog(null);
+            const { data } = await ticketsApi.initiateTransfer(ticket.id, {
+                destinationRoomId: roomId, reason: reason.trim(), fieldValues, guidelinesVersion
+            }, ticketVersion, { notifyOnError: false });
             if (currentView.current) onTransferred(data);
         } catch (failure) {
             if (currentView.current) {
-                const details = Object.entries(failure.fieldErrors || {}).map(([id, issue]) =>
-                    `${editable.find(field => field.id === id)?.name || id}: ${issue}`);
-                setError(details.join(' · ') || failure.message || 'לא ניתן להעביר את הפנייה.');
+                setError(inquirySubmissionError(failure, 'לא ניתן להעביר את הפנייה.'));
             }
         } finally {
             onPendingChange(false);
@@ -202,13 +231,15 @@ export default function SendInquiryView({ ticket, onTransferred, onCancel, onPen
                         className="inquiry-input-surface h-9 w-full rounded-lg px-3 text-xs font-semibold" placeholder="הסיבה להעברת הפנייה" />
                 </label>
             </div>
-            {selectedRoom && <DestinationForm key={`${selectedRoom.id}:${formAttempt}`} ticket={sourceTicket} room={selectedRoom}
+            {selectedRoom && <DestinationForm key={`${selectedRoom.id}:${formAttempt}`} ticket={sourceTicket} room={selectedRoom} showErrors={Boolean(error)}
                 draft={formReady ? draft : null} saving={saving} onDraft={updateDraft} onRetry={() => setFormAttempt(attempt => attempt + 1)} />}
             {error && <div role="alert" className={messageClass}>{error}</div>}
             <div className="flex justify-center gap-2 border-t border-[var(--color-border)] pt-3">
-                <InquirySendButton disabled={!formReady} busy={saving} onClick={submitTransfer}>שליחת הפנייה</InquirySendButton>
+                <InquirySendButton disabled={!formReady} busy={saving} onClick={() => submitTransfer()}>שליחת הפנייה</InquirySendButton>
                 <button type="button" className={secondaryButton} disabled={saving} onClick={onCancel}>ביטול</button>
             </div>
+            {guidelinesDialog && <SubmissionGuidelinesDialog {...guidelinesDialog} busy={saving}
+                onBack={() => setGuidelinesDialog(null)} onConfirm={submitTransfer} />}
         </div>
     );
 }

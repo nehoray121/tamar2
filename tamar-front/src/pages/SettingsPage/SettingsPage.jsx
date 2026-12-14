@@ -5,8 +5,11 @@ import { UnsavedFieldDialog } from '../../features/settings/components/FieldEdit
 import { useFieldEditorDraft } from '../../features/settings/hooks/useFieldEditorDraft.js';
 import { duplicateFieldInSections } from '../../features/settings/constants/settingsDefaults.js';
 import SlaSettingsCard from '../../features/sla/SlaSettingsCard.jsx';
+import InquiryCreationLayoutEditor from '../../features/settings/components/InquiryCreationLayoutEditor.jsx';
+import SubmissionGuidelinesSettings from '../../features/settings/components/SubmissionGuidelinesSettings.jsx';
+import SettingHelp from '../../features/settings/components/SettingHelp.jsx';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Icon from '../../components/common/Icon.jsx';
 import PortalMenu from '../../components/common/PortalMenu.jsx';
 import { PageErrorState, PageLoadingState } from '../../components/common/PageLoadingState.jsx';
@@ -92,22 +95,36 @@ const CompactCheckbox = ({ checked, onChange, label, disabled }) => (
     </label>
 );
 
-const ToggleSwitch = ({ checked, onChange, label, description, disabled }) => (
-    <label className={cn('tamar-settings-toggle', disabled && 'tamar-settings-toggle--disabled')}>
+const ToggleSwitch = ({ checked, onChange, label, description, disabled, help }) => {
+    const id = useId();
+    return <div className={cn('tamar-settings-toggle', disabled && 'tamar-settings-toggle--disabled')}>
         <span className="tamar-settings-toggle__control">
-            <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} className="sr-only" />
-            <span className="tamar-ui-switch" aria-hidden="true" data-checked={checked}>
+            <input id={id} type="checkbox" checked={checked} disabled={disabled} aria-labelledby={`${id}-label`}
+                aria-describedby={description ? `${id}-description` : undefined} onChange={(event) => onChange(event.target.checked)} className="sr-only" />
+            <label htmlFor={id} className="tamar-ui-switch" aria-hidden="true" data-checked={checked}>
                 <span className="tamar-ui-switch__knob" />
-            </span>
+            </label>
         </span>
-        <span className="tamar-settings-toggle__text"><span>{label}</span>{description && <small>{description}</small>}</span>
-    </label>
-);
+        <span className="tamar-settings-toggle__text">
+            <span className={help ? 'tamar-setting-heading' : undefined}>
+                <label id={`${id}-label`} htmlFor={id} className="cursor-[inherit]">{label}</label>
+                {help && <SettingHelp label={label}>{help}</SettingHelp>}
+            </span>
+            {description && <small id={`${id}-description`}><label htmlFor={id} className="block cursor-[inherit]">{description}</label></small>}
+        </span>
+    </div>;
+};
 
-const SectionShell = ({ title, meta, children, className = '', actions, learningAnchor }) => (
+const SectionShell = ({ title, meta, help, children, className = '', actions, learningAnchor }) => (
     <section className={cn('inquiry-panel flex min-h-0 flex-col overflow-hidden rounded-2xl', className)}>
         <div className="flex min-h-[38px] shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border)] px-3 py-2">
-            <div className="min-w-0"><h2 data-learning-anchor={learningAnchor} className="truncate text-[15px] font-black text-[var(--color-text-primary)]">{title}</h2>{meta && <p className="mt-0.5 text-[11px] font-bold text-[var(--color-text-muted)]">{meta}</p>}</div>{actions}
+            <div className="min-w-0">
+                <div className="tamar-setting-heading">
+                    <h2 data-learning-anchor={learningAnchor} className="truncate text-[15px] font-black text-[var(--color-text-primary)]">{title}</h2>
+                    {help && <SettingHelp label={title}>{help}</SettingHelp>}
+                </div>
+                {meta && <p className="mt-0.5 text-[11px] font-bold text-[var(--color-text-muted)]">{meta}</p>}
+            </div>{actions}
         </div>
         {children}
     </section>
@@ -137,7 +154,7 @@ const TemplateCard = ({ template, onCreate, selected }) => (
 );
 
 const TemplatePanel = ({ onCreate, selectedType }) => (
-    <SectionShell title="בחרו תבנית" className="tamar-settings-side-panel">
+    <SectionShell title="בחרו תבנית" help="בחרו את סוג המידע שתרצו לאסוף כדי ליצור שדה חדש." className="tamar-settings-side-panel">
         <div dir="rtl" className="tamar-settings-side-list space-y-1.5 p-1.5">
             {compactFieldTemplates.map((template) => <TemplateCard key={template.type} template={template} onCreate={onCreate} selected={selectedType === template.type} />)}
         </div>
@@ -258,10 +275,15 @@ const ActiveFieldCard = ({ field, fields, index, selected, canReorder = true, on
         </div>
     );
 };
-const ActiveFieldsPanel = ({ fields, selectedId, query, setQuery, canEditManagedFields = false, onSelect, onReorder, onMove, onDuplicate, onToggleActive, onDelete }) => {
+const ActiveFieldsPanel = ({ fields, selectedId, query, setQuery, canEditManagedFields = false, previewAction, onSelect, onReorder, onMove, onDuplicate, onToggleActive, onDelete }) => {
     const [draggedId, setDraggedId] = useState(null);
     const filtered = fields.filter((field) => field.name.includes(query) || getTypeLabel(field).includes(query) || getGroupLabel(field.group).includes(query));
-    return <SectionShell title="שדות פעילים" learningAnchor="settings-field-list" meta={`${fields.length} שדות`} className="tamar-settings-side-panel" actions={<span className="rounded-full bg-[var(--color-primary-soft)] px-2.5 py-1 text-[11px] font-black text-[var(--color-primary)]">{filtered.length}</span>}>
+    return <SectionShell title="שדות פעילים" help="נהלו את שדות החדר ופתחו את התצוגה כדי לערוך את טופס פתיחת הפנייה." learningAnchor="settings-field-list" meta={`${fields.length} שדות`} className="tamar-settings-side-panel" actions={
+        <div className="flex shrink-0 items-center gap-2">
+            <span className="rounded-full bg-[var(--color-primary-soft)] px-2.5 py-1 text-[11px] font-black text-[var(--color-primary)]">{filtered.length}</span>
+            {previewAction}
+        </div>
+    }>
         {/* <div className="relative"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="חיפוש שדה" className={`${inputClass} pr-9`} /><Icon name="search" className="absolute right-3 top-3 h-4 w-4 text-[var(--color-primary)]" /></div> */}
         <div className="tamar-settings-side-list space-y-1 p-1.5">{filtered.map((field) => <ActiveFieldCard key={field.id} canReorder={field.ownerIntegration !== 'ITZI' || canEditManagedFields} field={field} fields={fields} index={fields.findIndex((item) => item.id === field.id)} selected={selectedId === field.id} onSelect={onSelect} onDragStart={() => setDraggedId(field.id)} onDrop={() => { onReorder(draggedId, field.id); setDraggedId(null); }} onMove={onMove} onDuplicate={onDuplicate} onToggleActive={onToggleActive} onDelete={onDelete} />)}{!filtered.length && <EmptyState icon="search" title="לא נמצאו שדות" text="נסו לחפש לפי שם, סוג או קבוצה." />}</div></SectionShell>;
 };
@@ -277,8 +299,9 @@ const LinkSettings = ({ field, onChange }) => {
     return <div className="space-y-3"><div className="grid gap-1.5 md:grid-cols-2"><FieldLabel label="תווית הקישור"><input value={linkConfig.label || ''} onChange={(event) => update({ label: event.target.value })} className={inputClass} placeholder="לדוגמה: פתיחת קישור" /></FieldLabel><FieldLabel label="כתובת היעד"><input value={url} onChange={(event) => update({ url: event.target.value })} className={cn(inputClass, (invalid || internalInvalid) && 'border-red-400')} placeholder={external ? 'https://example.com' : '/tickets/open'} /></FieldLabel><FieldLabel label="סוג היעד"><select aria-label="סוג היעד" value={linkConfig.targetType || 'external'} onChange={(event) => update({ targetType: event.target.value })} className={inputClass}><option value="internal">קישור פנימי</option><option value="external">קישור חיצוני</option></select></FieldLabel><FieldLabel label="אופן התצוגה"><select aria-label="אופן התצוגה" value={linkConfig.displayStyle || 'button'} onChange={(event) => update({ displayStyle: event.target.value })} className={inputClass}><option value="text">טקסט</option><option value="button">כפתור</option><option value="iconText">סמל וטקסט</option></select></FieldLabel></div><FieldLabel label="תיאור או טקסט מנחה"><textarea value={linkConfig.description || ''} onChange={(event) => update({ description: event.target.value })} className={textareaClass} placeholder="הסבר קצר על יעד הקישור" /></FieldLabel><ToggleSwitch checked={linkConfig.openInNewTab !== false} onChange={(value) => update({ openInNewTab: value })} label="פתיחה בלשונית חדשה" description="לקישורים חיצוניים יופעל מנגנון פתיחה בטוח עם noopener noreferrer." />{(invalid || internalInvalid) && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-bold text-red-700 dark:border-red-400/25 dark:bg-red-500/10 dark:text-red-300">יש להזין כתובת קישור תקינה.</div>}</div>;
 };
 
-const GeneralSettings = ({ settings, setSettings, roomId, saveStatus }) => {
+const GeneralSettings = ({ settings, setSettings, roomId, saveStatus, settingsVersion, fields, commitRoomSetting, canManageRoomSettings }) => {
     const askDialog = useAppDialog(roomId);
+    const closeSoundId = useId();
     const [selectedTemplateId, setSelectedTemplateId] = useState(settings.incidentDescriptionTemplates?.[0]?.id || '');
     const templates = settings.incidentDescriptionTemplates || [];
     const selectedTemplate = templates.find((template) => template.id === selectedTemplateId) || templates[0] || null;
@@ -314,19 +337,21 @@ const GeneralSettings = ({ settings, setSettings, roomId, saveStatus }) => {
     return (
         <div className="tamar-general-settings">
             <div className="tamar-general-settings-top">
-            <SectionShell title="התנהגות פניות" meta="הגדרות כלליות של החדר." className="tamar-general-behavior overflow-visible">
+            <SectionShell title="התנהגות פניות" help="הגדרות השיוך, צליל הסגירה וגודל הדף ברשימות של החדר." meta="הגדרות כלליות של החדר." className="tamar-general-behavior overflow-visible">
                 <div className="space-y-4 p-4">
                     <div className="grid gap-2">
                         <ToggleSwitch
                             checked={settings.userAssignmentEnabled !== false}
                             onChange={(value) => update('userAssignmentEnabled', value)}
                             label="הפעלת שיוך משתמשים"
+                            help="קובע אם אפשר לבחור משתמש מהחדר לשיוך לפנייה."
                             description="מאפשר לבחור משתמשי חדר מתוך טאב שיוך המשתמשים בפנייה."
                         />
                         <ToggleSwitch
                             checked={Boolean(settings.automaticAssignmentEnabled)}
                             onChange={(value) => update('automaticAssignmentEnabled', value)}
                             label="שיוך אוטומטי"
+                            help="מציע למנהל את הנציג הזכאי עם הכי מעט פניות פתוחות שמשויכות אליו."
                             description="כאשר שיוך משתמשים מופעל, מנהל יכול לאשר לפני הפרסום את הנציג הזכאי בעל מספר הפניות הפתוחות המשויכות הנמוך ביותר בחדר, או לפרסם ללא שיוך."
                         />
                     </div>
@@ -343,28 +368,44 @@ const GeneralSettings = ({ settings, setSettings, roomId, saveStatus }) => {
                         </FieldLabel>
                     </div> */}
                     <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-                        <FieldLabel label="צליל סגירה">
-                            <select value={settings.closeSound || 'off'} onChange={(event) => update('closeSound', event.target.value)} className={inputClass}>
+                        <div className="min-w-0">
+                            <div className="tamar-setting-heading text-[12px] font-black text-[var(--color-text-secondary)]">
+                                <label htmlFor={closeSoundId}>צליל סגירה</label>
+                                <SettingHelp label="צליל סגירה">בחרו איזה צליל יושמע בעת סגירת פנייה, או כבו את הצליל.</SettingHelp>
+                            </div>
+                            <select id={closeSoundId} value={settings.closeSound || 'off'} onChange={(event) => update('closeSound', event.target.value)} className={`${inputClass} mt-1.5`}>
                                 {closeSoundOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                             </select>
-                        </FieldLabel>
+                        </div>
                         <ToolbarButton icon="volume" disabled={(settings.closeSound || 'off') === 'off'} onClick={() => notificationSoundService.play(settings.closeSound)}>השמע צליל התראה</ToolbarButton>
                     </div>
                     <div>
-                        <div className="mb-2 text-[12px] font-black text-[var(--color-text-secondary)]">כמות פניות בעמוד</div>
+                        <div className="tamar-setting-heading mb-2 text-[12px] font-black text-[var(--color-text-secondary)]">
+                            <span>כמות פניות בעמוד</span>
+                            <SettingHelp label="כמות פניות בעמוד">מספר הפניות שמוצגות בכל עמוד ברשימה.</SettingHelp>
+                        </div>
                         <div className="flex flex-wrap gap-2">{pageSizes.map((size) => <button key={size} type="button" onClick={() => update('inquiriesPerPage', size)} className={cn('h-9 min-w-12 rounded-xl border px-3 text-[12px] font-black transition', Number(settings.inquiriesPerPage) === size ? 'border-[var(--color-primary)] bg-[var(--color-primary-soft)] text-[var(--color-primary)]' : 'border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] text-[var(--color-text-secondary)] hover:border-[var(--color-primary)]')}>{size}</button>)}</div>
                     </div>
                 </div>
             </SectionShell>
 
-            <SlaSettingsCard roomId={roomId} saveStatus={saveStatus} />
+            <SlaSettingsCard roomId={roomId} saveStatus={saveStatus} settingsVersion={settingsVersion}
+                headingHelp={<SettingHelp label="SLA">קבעו תוך כמה זמן יש לסגור פנייה, לפי שדה שתבחרו בחדר.</SettingHelp>} />
             </div>
 
-            <SectionShell title="תבניות תיאור תקלה" meta="מקור התבניות הקבוע של טופס פנייה חדשה." className="tamar-general-templates overflow-visible" actions={<ToolbarButton icon="plus" tone="primary" onClick={createTemplate}>תבנית חדשה</ToolbarButton>}>
+            <SectionShell title="הנחיות לפני שליחת פנייה" help="קבעו אילו הנחיות ובדיקות יוצגו למי ששולח פנייה לחדר.">
+                <SubmissionGuidelinesSettings key={roomId} roomId={roomId} fields={fields} configured={settings.submissionGuidelines}
+                    commit={commitRoomSetting} disabled={!canManageRoomSettings} />
+            </SectionShell>
+
+            <SectionShell title="תבניות תיאור תקלה" help="הכינו נוסחים שאפשר לבחור במקום להקליד תיאור מאפס." meta="מקור התבניות הקבוע של טופס פנייה חדשה." className="tamar-general-templates overflow-visible" actions={<ToolbarButton icon="plus" tone="primary" onClick={createTemplate}>תבנית חדשה</ToolbarButton>}>
                 <div className="tamar-general-template-workspace">
                     <div className="tamar-general-template-list-region">
                         <div className="mb-3 flex items-center justify-between gap-2">
-                            <div className="text-[13px] font-black text-[var(--color-text-primary)]">תבניות</div>
+                            <div className="tamar-setting-heading text-[13px] font-black text-[var(--color-text-primary)]">
+                                <span>תבניות</span>
+                                <SettingHelp label="רשימת התבניות">בחרו תבנית לעריכה או השתמשו בחצים כדי לשנות את הסדר שלה.</SettingHelp>
+                            </div>
                         </div>
                         <div className="tamar-general-template-list space-y-2 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-2">
                             {templates.map((template) => (
@@ -386,7 +427,10 @@ const GeneralSettings = ({ settings, setSettings, roomId, saveStatus }) => {
                         {selectedTemplate ? (
                             <div className="space-y-3">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <h3 className="text-[14px] font-black text-[var(--color-text-primary)]">עריכת תבנית</h3>
+                                    <div className="tamar-setting-heading">
+                                        <h3 className="text-[14px] font-black text-[var(--color-text-primary)]">עריכת תבנית</h3>
+                                        <SettingHelp label="עריכת תבנית">ערכו את השם ואת נוסח התבנית ובחרו אם תהיה זמינה בטופס.</SettingHelp>
+                                    </div>
                                     <ToolbarButton icon="trash" tone="danger" onClick={deleteTemplate}>מחק</ToolbarButton>
                                 </div>
                                 <FieldLabel label="שם התבנית">
@@ -418,7 +462,7 @@ const SettingsPage = ({ guidedTab } = {}) => {
     useEffect(() => {
         if (!guidedTab && requestedTab !== activeTab) setActiveTab(activeTab);
     }, [requestedTab, activeTab, guidedTab]);
-    const { settings, setSettings, loaded, capabilities = {}, loadError, reload, saveStatus, commitFieldDraft,
+    const { settings, setSettings, loaded, capabilities = {}, loadError, reload, saveStatus, settingsVersion, commitFieldDraft, commitRoomSetting,
         hasUnsavedSettings, retryAutosave, discardAutosave, recovery, restoredDraft, draftReady } = useRoomSettings(guidedTab ? { autosave: false } : { autosave: true, debounceMs: 450, draftTab: activeTab, onRestoreTab: setActiveTab });
     const autosaveGuard = useSettingsAutosaveGuard({ hasUnsavedSettings, retryAutosave, discardAutosave });
     const fields = settings.fields ?? defaultInquiryFields;
@@ -459,7 +503,9 @@ const SettingsPage = ({ guidedTab } = {}) => {
         : status === 'saving' ? 'text-blue-700 bg-blue-50 dark:bg-blue-500/10 dark:text-blue-200' : 'text-emerald-700 bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-300';
     if (loadError) return <div className="tamar-settings-page inquiry-page-surface flex h-full min-h-0 flex-col p-3" dir="rtl"><PageErrorState onRetry={reload} /></div>;
     if (!loaded) return <div className="tamar-settings-page inquiry-page-surface flex h-full min-h-0 flex-col p-3" dir="rtl"><PageLoadingState /></div>;
-    return <div className="tamar-settings-page inquiry-page-surface flex h-full min-h-0 flex-col p-3" dir="rtl"><header data-learning-anchor="settings-header" className="mb-3 shrink-0"><div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-[24px] font-bold [overflow-wrap:anywhere] text-[var(--color-text-primary)]">הגדרות - {selectedRoom?.name || ''}</h1><p className="mt-1 text-[13px] font-semibold text-[var(--color-text-secondary)]">בעמוד זה ניתן לערוך את השדות, התצוגה וההתנהגות של החדר.</p></div><span className={cn('rounded-full px-3 py-1 text-[12px] font-black', saveClass)}>{saveLabel}</span></div><nav data-learning-anchor="settings-tabs" className="mt-4 flex flex-wrap items-center gap-5 border-b border-[var(--color-border-strong)]">{tabs.map((tab) => <button key={tab.id} data-learning-anchor={activeTab === tab.id && loaded ? "settings-"+tab.id : undefined} type="button" onClick={() => editor.request(() => setActiveTab(tab.id))} className={cn('relative pb-2.5 text-[13px] font-black transition focus:outline-none  focus:ring-blue-400/25', activeTab === tab.id ? 'text-[var(--color-primary)]' : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]')}>{tab.label}{activeTab === tab.id && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[var(--color-primary)]" />}</button>)}</nav></header><DraftRecoveryNotice draft={recovery} /><DraftRecoveryNotice draft={editor.recovery} />{restoredDraft && <div role="status" className="inquiry-panel mb-2 flex shrink-0 flex-wrap items-center gap-3 rounded-xl p-3 text-sm"><span>הטיוטה שוחזרה לעריכה בלבד.</span><button type="button" className="rounded-xl bg-[var(--color-primary)] px-4 py-2 text-sm font-black text-white disabled:opacity-50" disabled={saveStatus === 'saving'} onClick={() => void retryAutosave()}>שמירת הטיוטה המשוחזרת</button><button type="button" className="inquiry-control rounded-xl px-4 py-2 text-sm font-bold disabled:opacity-50" disabled={saveStatus === 'saving'} onClick={() => autosaveGuard.request(() => {})}>ביטול השינויים</button></div>}<main className="tamar-settings-content" data-settings-tab={activeTab}>{activeTab === 'fields' && <div dir="ltr" className="tamar-settings-fields-grid-v4ao"><div dir="rtl" className="tamar-settings-active-region"><ActiveFieldsPanel canEditManagedFields={capabilities.canEditManagedFields === true} fields={fields} selectedId={editor.selectedExistingFieldId} query={fieldSearch} setQuery={setFieldSearch} onSelect={(field) => { if (field.id !== editor.field?.id) editor.request(() => { setSelectedFieldId(field.id); editor.open(field); }); }} onReorder={(...args) => editor.request(() => reorderField(...args))} onMove={(...args) => editor.request(() => moveField(...args))} onDuplicate={(field) => editor.request(() => duplicateField(field))} onToggleActive={(field) => editor.request(() => toggleActive(field))} onDelete={(field) => editor.request(() => deleteField(field))} /></div><div dir="rtl" className="tamar-settings-editor-region"><CentralFieldEditor key={`${selectedRoomId}:${editor.field?.id || 'empty'}`} editor={editor} canEditManagedFields={capabilities.canEditManagedFields === true} onDelete={(field) => editor.request(() => deleteField(field))} renderTypeSettings={(field, onChange) => <LinkSettings field={field} onChange={onChange} />} /></div><div dir="rtl" className="tamar-settings-template-region"><TemplatePanel selectedType={editor.templateType} onCreate={(template) => { if (editor.mode === 'create' && editor.templateType === template.type) return; editor.request(() => createField(template)); }} /></div></div>}{activeTab === 'display' && <InquiryLayoutBuilder key={selectedRoomId} settings={settings} setSettings={setSettings} fields={fields} tableFields={tableFields} sections={sections} saveStatus={saveStatus} canEditManagedFields={capabilities.canEditManagedFields === true} />}{activeTab === 'general' && <GeneralSettings settings={settings.general || {}} setSettings={setGeneralSettings} roomId={selectedRoom?.backendId || selectedRoom?.id} saveStatus={saveStatus} />}</main><UnsavedFieldDialog editor={editor} /><UnsavedFieldDialog editor={autosaveGuard} message="לשמור את השינויים בהגדרות לפני המעבר?" /></div>;
+    return <div className="tamar-settings-page inquiry-page-surface flex h-full min-h-0 flex-col p-3" dir="rtl"><header data-learning-anchor="settings-header" className="mb-3 shrink-0"><div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-[24px] font-bold [overflow-wrap:anywhere] text-[var(--color-text-primary)]">הגדרות - {selectedRoom?.name || ''}</h1><p className="mt-1 text-[13px] font-semibold text-[var(--color-text-secondary)]">בעמוד זה ניתן לערוך את השדות, התצוגה וההתנהגות של החדר.</p></div><span className={cn('rounded-full px-3 py-1 text-[12px] font-black', saveClass)}>{saveLabel}</span></div><nav data-learning-anchor="settings-tabs" className="mt-4 flex flex-wrap items-center gap-5 border-b border-[var(--color-border-strong)]">{tabs.map((tab) => <button key={tab.id} data-learning-anchor={activeTab === tab.id && loaded ? "settings-"+tab.id : undefined} type="button" onClick={() => editor.request(() => setActiveTab(tab.id))} className={cn('relative pb-2.5 text-[13px] font-black transition focus:outline-none  focus:ring-blue-400/25', activeTab === tab.id ? 'text-[var(--color-primary)]' : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]')}>{tab.label}{activeTab === tab.id && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[var(--color-primary)]" />}</button>)}</nav></header><DraftRecoveryNotice draft={recovery} /><DraftRecoveryNotice draft={editor.recovery} />{restoredDraft && <div role="status" className="inquiry-panel mb-2 flex shrink-0 flex-wrap items-center gap-3 rounded-xl p-3 text-sm"><span>הטיוטה שוחזרה לעריכה בלבד.</span><button type="button" className="rounded-xl bg-[var(--color-primary)] px-4 py-2 text-sm font-black text-white disabled:opacity-50" disabled={saveStatus === 'saving'} onClick={() => void retryAutosave()}>שמירת הטיוטה המשוחזרת</button><button type="button" className="inquiry-control rounded-xl px-4 py-2 text-sm font-bold disabled:opacity-50" disabled={saveStatus === 'saving'} onClick={() => autosaveGuard.request(() => {})}>ביטול השינויים</button></div>}<main className="tamar-settings-content" data-settings-tab={activeTab}>{activeTab === 'fields' && <div dir="ltr" className="tamar-settings-fields-grid-v4ao"><div dir="rtl" className="tamar-settings-active-region"><ActiveFieldsPanel previewAction={
+        <InquiryCreationLayoutEditor key={selectedRoomId} settings={settings} commit={commitRoomSetting} disabled={!capabilities.canManageRoomSettings} />
+    } canEditManagedFields={capabilities.canEditManagedFields === true} fields={fields} selectedId={editor.selectedExistingFieldId} query={fieldSearch} setQuery={setFieldSearch} onSelect={(field) => { if (field.id !== editor.field?.id) editor.request(() => { setSelectedFieldId(field.id); editor.open(field); }); }} onReorder={(...args) => editor.request(() => reorderField(...args))} onMove={(...args) => editor.request(() => moveField(...args))} onDuplicate={(field) => editor.request(() => duplicateField(field))} onToggleActive={(field) => editor.request(() => toggleActive(field))} onDelete={(field) => editor.request(() => deleteField(field))} /></div><div dir="rtl" className="tamar-settings-editor-region"><CentralFieldEditor key={`${selectedRoomId}:${editor.field?.id || 'empty'}`} editor={editor} canEditManagedFields={capabilities.canEditManagedFields === true} onDelete={(field) => editor.request(() => deleteField(field))} renderTypeSettings={(field, onChange) => <LinkSettings field={field} onChange={onChange} />} /></div><div dir="rtl" className="tamar-settings-template-region"><TemplatePanel selectedType={editor.templateType} onCreate={(template) => { if (editor.mode === 'create' && editor.templateType === template.type) return; editor.request(() => createField(template)); }} /></div></div>}{activeTab === 'display' && <><InquiryLayoutBuilder key={selectedRoomId} settings={settings} setSettings={setSettings} fields={fields} tableFields={tableFields} sections={sections} saveStatus={saveStatus} canEditManagedFields={capabilities.canEditManagedFields === true} /></>}{activeTab === 'general' && <GeneralSettings settings={settings.general || {}} setSettings={setGeneralSettings} roomId={selectedRoom?.backendId || selectedRoom?.id} saveStatus={saveStatus} settingsVersion={settingsVersion} fields={fields} commitRoomSetting={commitRoomSetting} canManageRoomSettings={capabilities.canManageRoomSettings} />}</main><UnsavedFieldDialog editor={editor} /><UnsavedFieldDialog editor={autosaveGuard} message="לשמור את השינויים בהגדרות לפני המעבר?" /></div>;
 };
 
 export default SettingsPage;

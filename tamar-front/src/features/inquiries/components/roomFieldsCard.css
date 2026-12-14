@@ -203,35 +203,22 @@
   .inquiry-room-destination__spinner { animation: none; }
 }
 .inquiry-room-fields {
-  --inquiry-room-column-count: 1;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   align-items: flex-start;
   gap: 12px;
   /* Let the final controls scroll clear of the floating action footer. */
   padding-bottom: 4rem;
 }
-.inquiry-room-fields--configured-widths {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-.inquiry-room-fields--configured-widths > .inquiry-room-fields__item {
-  grid-column: span 6;
-}
-@container inquiry-room (min-width: 520px) {
-  .inquiry-room-fields--configured-widths > :not([data-field-width="רוחב מלא"]) { grid-column: span 3; }
-}
-@container inquiry-room (min-width: 720px) {
-  .inquiry-room-fields--configured-widths > [data-field-width="שליש רוחב"] { grid-column: span 2; }
-}
-.inquiry-room-fields__column {
-  display: flex;
-  flex: 1 1 0;
-  min-width: 0;
-  flex-direction: column;
-  gap: 8px;
-}
 .inquiry-room-fields__item {
+  grid-column: span 12;
   min-width: 0;
+}
+@container inquiry-room (min-width: 440px) {
+  .inquiry-room-fields__item:not([data-field-width="רוחב מלא"]) { grid-column: span 6; }
+}
+@container inquiry-room (min-width: 600px) {
+  .inquiry-room-fields__item[data-field-width="שליש רוחב"] { grid-column: span 4; }
 }
 .inquiry-room-fields input:not([type="checkbox"]):not([type="radio"]) {
   height: 34px;
@@ -247,6 +234,11 @@
   max-width: 100%;
   resize: both;
   overflow: auto;
+}
+.inquiry-room-fields__item[data-field-id="treatment"] textarea {
+  block-size: 96px;
+  min-block-size: 96px;
+  resize: vertical;
 }
 .inquiry-room-fields label {
   margin-bottom: 4px;
@@ -410,13 +402,6 @@
   background: var(--color-surface-hover);
 }
 .inquiry-room-listbox__option[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
-/* The card content width, independent of the viewport or sidebar, controls density. */
-@container inquiry-room (min-width: 520px) {
-  .inquiry-room-fields { --inquiry-room-column-count: 2; }
-}
-@container inquiry-room (min-width: 720px) {
-  .inquiry-room-fields { --inquiry-room-column-count: 3; }
-}
 /* Stacked cards need a scrollable form, rather than two full-height cards
    clipped by the desktop split-pane container. */
 @media (max-width: 767px) {

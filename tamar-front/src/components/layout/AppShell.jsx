@@ -12,12 +12,14 @@ import {
 } from '../../pages/HierarchyPage/index.js';
 import { useSessionStore } from '../../store/session.store.js';
 import { useServerConnection } from '../../features/tickets/boards/realtime/useServerConnection.js';
+import { invalidateTicketPages } from '../../features/tickets/boards/api/ticketPageCache.js';
 import ThemeControl from '../../features/theme/ThemeControl.jsx';
 import {
     closeBoardSocket,
     refreshBoardSocketAccess,
     subscribeAccessRequestRealtime,
-    subscribeOrganizationRealtime
+    subscribeOrganizationRealtime,
+    subscribeTicketPageInvalidation
 } from '../../features/tickets/boards/realtime/boardSocket.js';
 import {
     useExternalReceivedBadge
@@ -38,7 +40,7 @@ const navItemsBase = [
         id: 'super_admin',
         icon: 'shield',
         label: 'מרכז שליטה',
-        superAdminOnly: true
+        managerOnly: true
     },
     { id: 'hierarchy', icon: 'pie', label: 'בחירת חדרים' },
     { id: 'dashboard', icon: 'barChart', label: 'דשבורד' },
@@ -63,6 +65,13 @@ const managerRoles = new Set([
     'SYSTEM_ADMIN',
     'ROOM_MANAGER'
 ]);
+
+const roomSettingsScopeFields = {
+    SUPER_ADMIN: 'systemId',
+    ENVIRONMENT_ADMIN: 'environmentId',
+    SYSTEM_ADMIN: 'subEnvironmentId',
+    ROOM_MANAGER: 'id'
+};
 
 const LoadingGate = () => (
     <div
@@ -205,7 +214,10 @@ function SessionShell() {
     const canManageUsers = capabilities.manageSystem || memberships.some(
         (membership) => managerRoles.has(membership.role)
     );
-    const canManageSettings = canManageUsers;
+    const canManageSettings = Boolean(guideRoom && (capabilities.globalAdministration || memberships.some((membership) => {
+        const selectedScopeId = guideRoom[roomSettingsScopeFields[membership.role]];
+        return selectedScopeId && selectedScopeId === membership.scopeId;
+    })));
 
     const navItems = useMemo(() => navItemsBase
         .filter((item) => (
@@ -217,7 +229,8 @@ function SessionShell() {
                 !item.reviewerOnly
                 || capabilities.reviewAccessRequests
             )
-            && (!item.managerOnly || canManageSettings)
+            && (!item.managerOnly || canManageUsers)
+            && (item.id !== 'settings' || canManageSettings)
         ))
         .map((item) => (
             item.id === 'external'
@@ -228,6 +241,7 @@ function SessionShell() {
                 : item.id === 'intake_requests' ? { ...item, badge: intakeAvailability.error ? '!' : String(intakeAvailability.pendingCount ?? 0) } : item
         )), [
         canManageSettings,
+        canManageUsers,
         capabilities.reviewAccessRequests,
         externalReceivedCount,
         intakeAvailability.enabled,
@@ -238,10 +252,16 @@ function SessionShell() {
     ]);
 
     useEffect(() => () => closeBoardSocket(), []);
+    useEffect(() => useSessionStore.subscribe((next, previous) => {
+        if (next.authorizationStatus !== previous.authorizationStatus || next.authStatus !== previous.authStatus
+            || next.currentUser?.id !== previous.currentUser?.id || next.memberships !== previous.memberships
+            || next.capabilities !== previous.capabilities) invalidateTicketPages();
+    }), []);
 
     useEffect(() => {
         let active = true;
         const handleSocketAuthExpired = async () => {
+            invalidateTicketPages();
             await initializeRuntimeContext({
                 force: true,
                 preserveAuthenticatedView: true
@@ -311,6 +331,7 @@ function SessionShell() {
                 return;
             }
 
+            invalidateTicketPages();
             await initializeRuntimeContext({
                 force: true,
                 preserveAuthenticatedView: true
@@ -339,6 +360,7 @@ function SessionShell() {
                 preserveAuthenticatedView: true
             })
         });
+        const unsubscribeTicketPages = subscribeTicketPageInvalidation(invalidateTicketPages);
 
         return () => {
             active = false;
@@ -347,6 +369,7 @@ function SessionShell() {
             document.removeEventListener('visibilitychange', refreshVisible);
             unsubscribeAccess?.();
             unsubscribeOrganization?.();
+            unsubscribeTicketPages();
         };
     }, [authStatus, initializeRuntimeContext]);
 
@@ -431,6 +454,7 @@ function SessionShell() {
                     variant={isSuperAdminView ? 'superAdmin' : 'default'}
                     onReturnToEnvironment={returnFromSuperAdmin}
                     currentUser={currentUser}
+                    selectedRoomId={selectedRoomId}
                 />
             )}
 
@@ -441,7 +465,7 @@ function SessionShell() {
             )}
 
             <main data-tamar-working-surface className={`tamar-v22-app-main flex-1 flex h-full min-w-0 flex-col overflow-hidden bg-transparent relative ${showSidebar ? 'tamar-v22-shell-main' : ''} ${liveDashboard ? 'tamar-live-dashboard-main' : ''}`}>
-                {hasSelectedRoom && intakeAvailability.error && intakeAvailability.error.status !== 403 && (
+                {hasSelectedRoom && (intakeAvailability.enabled || currentView === 'intake_requests') && intakeAvailability.error && intakeAvailability.error.status !== 403 && (
                     <div role="alert" data-testid="itzi-availability-error" className="m-2 flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-amber-400/40 bg-[var(--color-surface-raised)] px-3 py-2 text-xs text-[var(--color-text-primary)]">
                         <span>לא ניתן לבדוק את זמינות קבלת בקשות IT‑Zi. {intakeAvailability.error.message}</span>
                         <button type="button" className="font-bold underline" onClick={intakeAvailability.retry}>נסה שוב</button>
@@ -454,12 +478,10 @@ function SessionShell() {
                             onReset={resetLocalSession}
                         />
                     )}
-                {connection.api === 'down' || (connection.api === 'ready' && !connection.realtime) ? <div role="status" data-testid="server-connection" className="shrink-0 px-3 py-1 text-xs bg-amber-100 text-amber-950">
-                    {connection.api === 'down' ? 'החיבור לשרת נותק — מנסה להתחבר מחדש. מוצגים הנתונים מהעדכון האחרון.' : 'העדכונים בזמן אמת מנותקים. הנתונים מתרעננים דרך השרת.'}
-                </div> : null}
-                {accessRefreshError && connection.api !== 'down' && <div role="status" className="p-2 text-sm">{accessRefreshError} <button type="button" className="underline" onClick={() => initializeRuntimeContext({ preserveAuthenticatedView: true })}>ניסיון נוסף</button></div>}
+                {accessRefreshError && connection.api === 'ready' && !accessRefreshError.startsWith('החיבור לשרת אינו זמין') && <div role="status" className="p-2 text-sm">{accessRefreshError} <button type="button" className="underline" onClick={() => initializeRuntimeContext({ preserveAuthenticatedView: true })}>ניסיון נוסף</button></div>}
                 {roomAccessPending ? <p role="status" className="p-4">מאמת את הגישה לתצוגה שנבחרה…</p> : liveDashboard ? <LiveDashboard apiDown={connection.api === 'down'} availability={intakeAvailability} modeControl={dashboardModeControl} /> : <AppRoutes key={selectedRoomId || 'directory'}
                     dashboardModeControl={dashboardModeControl}
+                    intakeAvailability={intakeAvailability}
                     guidedStep={guidedStep}
                     guideRoom={guideRoom}
                     currentView={currentView}

@@ -1,5 +1,6 @@
 // Tamar historical field compatibility v1
 import { availableFieldOptions } from './fieldDependencies.js';
+import { hasCheckboxNotesValue } from './checkboxNotes.js';
 
 const priorityValue = value => ({ CRITICAL: 'גבוהה-1', HIGH: 'גבוהה-1', MEDIUM: 'בינונית-2', LOW: 'נמוכה-3' }[value] || value);
 const empty = value => value == null || value === '' || (Array.isArray(value) && !value.length);
@@ -12,6 +13,7 @@ export function ticketFieldRequired(field, policy, values = {}, priority) {
 }
 
 export function historicalValueLabel(field, value, values = {}) {
+    if (hasCheckboxNotesValue(value)) return '';
     if (empty(value)) return '';
     let historical = field.historical;
     if (['select', 'multiselect', 'checkboxes'].includes(field.type) && field.id !== 'priority') {
@@ -34,7 +36,7 @@ export function ticketDetailLayout(layout, settings, { fieldValues = {}, fieldVa
         // Preserve the existing retired-email boundary; it is not an editable field.
         if (byId.has(id) || ['customerEmail', 'handler'].includes(id)) continue;
         const old = configured.get(id);
-        const field = { id, name: old?.name || id, type: 'text', historical: true, readOnly: true, required: false };
+        const field = { id, name: old?.name || id, type: hasCheckboxNotesValue(fieldValues[id]) ? 'checkboxes' : 'text', historical: true, readOnly: true, required: false };
         fields.push(field); byId.set(id, field);
     }
     const sections = layout.sections.map(section => ({ ...section, fields: [...section.fields] }));

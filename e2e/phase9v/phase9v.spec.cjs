@@ -1,28 +1,17 @@
 const { test, expect } = require('@playwright/test');
 const { Phase9VHarness, sleep } = require('./support/harness.cjs');
 
-test.describe.configure({ mode: 'serial' });
 let harness;
-let sharedCategoryId;
 
 const row = (page, itemId) => page.locator('[data-testid="board-item-row"][data-board-item-id="' + itemId + '"]');
 const categoryOption = (page, categoryId) => page.locator('[data-testid="board-category-option"][data-category-id="' + categoryId + '"]');
 const categoryEdit = (page, categoryId) => page.locator('[data-testid="board-category-edit"][data-category-id="' + categoryId + '"]');
-const openBarePage = async ({ actor = 'A1', authenticated = true } = {}) => {
-    const context = await harness.browser.newContext({ viewport: { width: 1600, height: 900 }, locale: 'he-IL' });
-    harness.contexts.add(context);
-    if (authenticated) {
-        await context.addInitScript(({ accessToken }) => {
-            Object.defineProperty(globalThis, '__TAMAR_AUTH__', {
-                configurable: true,
-                value: Object.freeze({ getAccessToken: async () => accessToken })
-            });
-        }, { accessToken: harness.tokens[actor] });
-    }
-    const page = await context.newPage();
-    await page.goto(harness.frontendUrl, { waitUntil: 'domcontentloaded' });
-    return { context, page };
+const openCategoryMenu = async page => {
+    const menu = page.getByTestId('board-category-list');
+    if (!await menu.isVisible()) await page.getByTestId('board-category-menu').click();
+    await expect(menu).toBeVisible();
 };
+const openBarePage = options => harness.openBarePage(options);
 const waitForSessionStatus = async (page, expected) => {
     await expect.poll(() => page.evaluate(async () => {
         const module = await import('/src/store/session.store.js');
@@ -37,29 +26,18 @@ const waitForSessionStatus = async (page, expected) => {
         await page.waitForTimeout(150);
     }
 };
-const setRuntimeView = (page, { room = 'a', view = 'open_complaints' } = {}) => page.evaluate(async ({ roomId, currentView }) => {
-    const module = await import('/src/store/session.store.js');
-    const current = module.useSessionStore.getState();
-    const selectedRoom = current.organizationHierarchy.rooms.find((item) => item.id === roomId);
-    if (!selectedRoom) throw new Error('Canonical Room is not available in the runtime hierarchy');
-    const selectedEnvironment = current.organizationHierarchy.environments.find((item) => item.id === selectedRoom.environmentId);
-    module.useSessionStore.setState({
-        hasSelectedEnv: true,
-        hasSelectedRoom: true,
-        selectedEnvironment,
-        selectedRoom,
-        currentView,
-        showEnvModal: false
-    });
-}, { roomId: harness.fixture.rooms[room].id, currentView: view });
+const setRuntimeView = (page, { room = 'a', view = 'open_complaints' } = {}) =>
+    harness.setBoardContext(page, { room, view, waitForBoard: false });
 
 test.beforeAll(async () => {
-    harness = await new Phase9VHarness().start();
+    harness = new Phase9VHarness();
+    await harness.start();
 });
 
 test.afterAll(async () => {
     if (harness) await harness.close();
 });
+test.afterEach(async () => { if (harness) await harness.closePages(); });
 
 test('P9V-E2E-001 real React OPEN Board uses signed Bearer token, remote JWKS and canonical Room ObjectId', async () => {
     const opened = await harness.newPage({ actor: 'A1', room: 'a', view: 'open_complaints' });
@@ -96,8 +74,8 @@ test('P9V-E2E-001 real React OPEN Board uses signed Bearer token, remote JWKS an
 });
 
 test('P9V-E2E-002 category create, update, assignment, archive and archived-reference removal use real UI and REST', async () => {
-    const { page } = await harness.newPage({ actor: 'A1', room: 'a', view: 'open_complaints' });
-    await page.getByTestId('board-category-menu').click();
+    const { page } = await harness.newPage({ actor: 'A_MANAGER', room: 'a', view: 'open_complaints' });
+    await openCategoryMenu(page);
     await page.getByTestId('board-category-create').click();
     await page.getByTestId('board-category-name').fill('P9V Shared UI');
     const createResponsePromise = page.waitForResponse((response) => (
@@ -107,8 +85,10 @@ test('P9V-E2E-002 category create, update, assignment, archive and archived-refe
     await page.getByTestId('board-category-submit').click();
     const createResponse = await createResponsePromise;
     expect(createResponse.status()).toBe(201);
-    sharedCategoryId = (await createResponse.json()).data.id;
+    const sharedCategoryId = (await createResponse.json()).data.id;
 
+    await expect(page.getByRole('dialog', { name: 'יצירת קטגוריה' })).toHaveCount(0);
+    await openCategoryMenu(page);
     await page.getByTestId('board-category-create').click();
     await page.getByTestId('board-category-name').fill('P9V Shared UI');
     const duplicateResponsePromise = page.waitForResponse((response) => (
@@ -117,10 +97,13 @@ test('P9V-E2E-002 category create, update, assignment, archive and archived-refe
     ));
     await page.getByTestId('board-category-submit').click();
     expect((await duplicateResponsePromise).status()).toBe(409);
-    await expect(page.getByRole('alert')).toBeVisible();
-    await page.getByRole('dialog').locator('button').first().click();
+    const createDialog = page.getByRole('dialog', { name: 'יצירת קטגוריה' });
+    await expect(createDialog.getByRole('alert')).toBeVisible();
+    await createDialog.locator('button').first().click();
 
-    await categoryEdit(page, sharedCategoryId).click({ force: true });
+    await openCategoryMenu(page);
+    await categoryOption(page, sharedCategoryId).hover();
+    await categoryEdit(page, sharedCategoryId).click();
     await page.getByTestId('board-category-name').fill('P9V Shared UI Updated');
     const updateResponsePromise = page.waitForResponse((response) => (
         response.request().method() === 'PATCH'
@@ -141,13 +124,16 @@ test('P9V-E2E-002 category create, update, assignment, archive and archived-refe
     expect((await assignResponsePromise).status()).toBe(200);
     await expect(openRow).toContainText('P9V Shared UI Updated');
 
-    await categoryEdit(page, sharedCategoryId).click({ force: true });
-    page.once('dialog', (dialog) => dialog.accept());
+    await openCategoryMenu(page);
+    await categoryOption(page, sharedCategoryId).hover();
+    await categoryEdit(page, sharedCategoryId).click();
     const archiveResponsePromise = page.waitForResponse((response) => (
         response.request().method() === 'POST'
         && response.url().includes('/categories/' + sharedCategoryId + '/archive')
     ));
     await page.getByTestId('board-category-archive').click();
+    await page.getByRole('dialog', { name: 'העברת קטגוריה לארכיון' })
+        .getByRole('button', { name: 'העברה לארכיון', exact: true }).click();
     expect((await archiveResponsePromise).status()).toBe(200);
     await expect(openRow).toContainText('P9V Shared UI Updated');
 
@@ -168,23 +154,24 @@ test('P9V-E2E-002 category create, update, assignment, archive and archived-refe
 });
 
 test('P9V-E2E-003 real Board-state and category version conflicts recover without overwriting current server state', async () => {
-    const categoryCreated = await harness.api('A1', harness.boardPath('a', 'OPEN') + '/categories', {
+    const categoryCreated = await harness.api('A_MANAGER', harness.boardPath('a', 'OPEN') + '/categories', {
         method: 'POST',
         body: { name: 'P9V Conflict Category', description: null, color: '#2563EB' }
     });
     expect(categoryCreated.response.status).toBe(201);
     const categoryId = categoryCreated.body.data.id;
-    const { page } = await harness.newPage({ actor: 'A1', room: 'a', view: 'open_complaints' });
+    const { page } = await harness.newPage({ actor: 'A_MANAGER', room: 'a', view: 'open_complaints' });
 
-    await page.getByTestId('board-category-menu').click();
-    await categoryEdit(page, categoryId).click({ force: true });
+    await openCategoryMenu(page);
+    await categoryOption(page, categoryId).hover();
+    await categoryEdit(page, categoryId).click();
     await page.getByTestId('board-category-name').fill('P9V Browser Stale Name');
     const categoryUrlPart = '/categories/' + categoryId;
     let categoryIntercepted = false;
     await page.route('**' + categoryUrlPart, async (route) => {
         if (route.request().method() !== 'PATCH' || categoryIntercepted) return route.continue();
         categoryIntercepted = true;
-        const external = await harness.api('A2', harness.boardPath('a', 'OPEN') + categoryUrlPart, {
+        const external = await harness.api('SYSTEM_ADMIN', harness.boardPath('a', 'OPEN') + categoryUrlPart, {
             method: 'PATCH',
             headers: { 'If-Match': '"1"' },
             body: { name: 'P9V Server Current Name' }
@@ -264,11 +251,11 @@ test('P9V-E2E-004 OPEN, CLOSED, EXTERNAL_SENT and EXTERNAL_RECEIVED remain indep
 });
 
 test('P9V-E2E-005 room-switch and board-switch races cannot commit stale items or stale categories', async () => {
-    const categoryA = await harness.api('A1', harness.boardPath('a', 'OPEN') + '/categories', {
+    const categoryA = await harness.api('A_MANAGER', harness.boardPath('a', 'OPEN') + '/categories', {
         method: 'POST',
         body: { name: 'P9V Race Room A', description: null, color: '#3B82F6' }
     });
-    const categoryB = await harness.api('B1', harness.boardPath('b', 'OPEN') + '/categories', {
+    const categoryB = await harness.api('B_MANAGER', harness.boardPath('b', 'OPEN') + '/categories', {
         method: 'POST',
         body: { name: 'P9V Race Room B', description: null, color: '#14B8A6' }
     });
@@ -281,9 +268,12 @@ test('P9V-E2E-005 room-switch and board-switch races cannot commit stale items o
         await sleep(650);
         await route.continue();
     });
+    const oldRoomPath = harness.boardPath('a', 'OPEN');
+    const oldRoomRequests = Promise.all(['items', 'categories'].map(resource =>
+        page.waitForRequest(request => new URL(request.url()).pathname === oldRoomPath + '/' + resource)));
     await harness.setBoardContext(page, { room: 'a', view: 'open_complaints', waitForBoard: false });
-    await sleep(80);
-    await harness.setBoardContext(page, { room: 'b', view: 'open_complaints' });
+    await oldRoomRequests;
+    await harness.setBoardContext(page, { room: 'b', view: 'open_complaints', waitForBoard: false });
     await expect(row(page, harness.fixture.tickets.openB)).toBeVisible();
     await sleep(750);
     await expect(row(page, harness.fixture.tickets.openA)).toHaveCount(0);
@@ -298,8 +288,12 @@ test('P9V-E2E-005 room-switch and board-switch races cannot commit stale items o
         await sleep(650);
         await route.continue();
     });
+    const oldBoardRequest = page.waitForRequest(request => {
+        const url = new URL(request.url());
+        return url.pathname === harness.boardPath('b', 'EXTERNAL_RECEIVED') + '/items' && url.searchParams.get('limit') !== '1';
+    });
     await harness.setBoardContext(page, { room: 'b', view: 'external', waitForBoard: false });
-    await sleep(80);
+    await oldBoardRequest;
     const sentResponse = page.waitForResponse((response) => response.url().includes('/boards/EXTERNAL_SENT/items'));
     await page.getByTestId('external-board-sent').click();
     expect((await sentResponse).status()).toBe(200);
@@ -362,7 +356,7 @@ test('P9V-E2E-006 two authenticated clients synchronize through Socket.IO, recon
 });
 
 test('P9V-E2E-007 bulk category mutation reports honest partial success after one item becomes ineligible', async () => {
-    const created = await harness.api('A1', harness.boardPath('a', 'OPEN') + '/categories', {
+    const created = await harness.api('A_MANAGER', harness.boardPath('a', 'OPEN') + '/categories', {
         method: 'POST',
         body: { name: 'P9V Bulk Category', description: null, color: '#8B5CF6' }
     });
@@ -408,7 +402,7 @@ test('P9V-E2E-007 bulk category mutation reports honest partial success after on
     await page.unroute('**/items/' + failingId + '/state');
 });
 test('RTI-E2E-008 hierarchy selection supplies the canonical Room ObjectId without injecting Room state', async () => {
-    const { page } = await openBarePage();
+    const { page } = await openBarePage({ actor: 'NAVIGATOR' });
     await waitForSessionStatus(page, 'authenticated');
     const environmentOption = page.locator(
         '[data-testid="organization-environment-option"][data-environment-id="' + harness.fixture.environment + '"]'
@@ -445,7 +439,7 @@ test('RTI-E2E-008 hierarchy selection supplies the canonical Room ObjectId witho
 });
 
 test('RTI-E2E-009 a missing Room keeps the user in hierarchy and never starts a Board request', async () => {
-    const { page } = await openBarePage();
+    const { page } = await openBarePage({ actor: 'NAVIGATOR' });
     await waitForSessionStatus(page, 'authenticated');
     await expect(page.locator('[data-testid="organization-environment-option"]').first()).toBeVisible();
     const boardRequests = await page.evaluate(() => performance.getEntriesByType('resource')
@@ -466,7 +460,7 @@ test('RTI-E2E-010 missing SSO is one authentication error, not a Room-selection 
     });
     const authGate = page.getByRole('heading', { name: 'לא ניתן לפתוח את תמר' });
     await expect(authGate).toBeVisible();
-    await expect(page.locator('body')).toContainText('SSO');
+    await expect(page.getByText('לא נמצא הקשר משתמש פעיל. יש לפתוח מחדש את תמר.', { exact: true })).toBeVisible();
     await expect(page.getByTestId('inquiry-runtime-state-auth_error')).toHaveCount(0);
     await expect(page.getByTestId('inquiry-runtime-state-context_error')).toHaveCount(0);
     await expect(page.getByTestId('inquiry-runtime-state-empty')).toHaveCount(0);
@@ -531,7 +525,10 @@ test('RTI-E2E-012 successful global empty and filtered empty states are distinct
     }));
     await setRuntimeView(page);
     await expect(page.getByTestId('inquiry-runtime-state-empty')).toBeVisible();
+    const filteredResult = page.waitForResponse(response => new URL(response.url()).searchParams.get('search') === 'אין התאמה'
+        && new URL(response.url()).pathname === harness.boardPath('a', 'OPEN') + '/items');
     await page.getByPlaceholder('חיפוש לפי מספר פנייה, נושא או תיאור...').fill('אין התאמה');
+    expect((await filteredResult).status()).toBe(200);
     await expect(page.getByTestId('inquiry-runtime-state-filtered_empty')).toBeVisible();
     await expect(page.getByTestId('inquiry-runtime-state-empty')).toHaveCount(0);
     await page.unroute(itemsPattern);
@@ -541,16 +538,28 @@ test('RTI-E2E-013 major routes render without console errors, Mojibake or viewpo
     const consoleErrors = [];
     const pageErrors = [];
     const forbiddenResponses = [];
+    const boardResponses = new Map();
     page.on('response', (response) => {
         if (response.status() === 403) forbiddenResponses.push(`${response.request().method()} ${response.url()}`);
+        const url = new URL(response.url());
+        if (response.request().method() === 'GET' && url.pathname.endsWith('/items') && url.searchParams.get('limit') !== '1') {
+            boardResponses.set(url.pathname, response.status());
+        }
     });
     page.on('console', (message) => {
-        if (message.type() === 'error') consoleErrors.push(message.text());
+        if (message.type() === 'error') consoleErrors.push({ text: message.text(), url: message.location().url });
     });
     page.on('pageerror', (error) => pageErrors.push(error.message));
     await waitForSessionStatus(page, 'authenticated');
+    const faviconLink = page.locator('link[rel="icon"]');
+    await expect(faviconLink).toHaveAttribute('href', '/favicon.png');
+    const favicon = await page.request.get(new URL('/favicon.png', page.url()).href);
+    expect(favicon.status()).toBe(200);
+    expect(favicon.headers()['content-type']).toContain('image/png');
+    expect((await favicon.body()).subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
 
     const auditSurface = async (name) => {
+        await expect(page.getByTestId('learning-welcome')).toBeHidden();
         await page.waitForTimeout(250);
         const result = await page.evaluate(() => ({
             text: document.body.innerText,
@@ -567,13 +576,11 @@ test('RTI-E2E-013 major routes render without console errors, Mojibake or viewpo
         const module = await import('/src/store/session.store.js');
         module.useSessionStore.getState().navigate(currentView);
     }, view);
+    const expectBoardResponse = boardType => expect.poll(() =>
+        boardResponses.get(harness.boardPath('a', boardType) + '/items'), { timeout: 15000 }).toBe(200);
     const navigateBoard = async (view, boardType) => {
-        const responsePromise = page.waitForResponse((response) => (
-            response.request().method() === 'GET'
-            && response.url().includes('/api/rooms/' + harness.fixture.rooms.a.id + '/boards/' + boardType + '/items')
-        ));
-        await navigate(view);
-        expect((await responsePromise).status()).toBe(200);
+        await harness.setBoardContext(page, { room: 'a', view, waitForBoard: false });
+        await expectBoardResponse(boardType);
         await auditSurface(view + ':' + boardType);
     };
 
@@ -584,26 +591,24 @@ test('RTI-E2E-013 major routes render without console errors, Mojibake or viewpo
         await auditSurface(view);
     }
     await navigateBoard('open_complaints', 'OPEN');
-    await page.getByRole('button', { name: /צפה בפנייה/u }).first().click();
-    await expect(page.getByText('מידע קריטי', { exact: true })).toBeVisible();
-    await page.keyboard.press('Escape');
+    await row(page, harness.fixture.tickets.openA).getByTitle('צפה בפנייה').click();
+    const details = page.getByTestId('ticket-details-modal');
+    await expect(details).toBeVisible();
+    await expect(details).toContainText('P9V OPEN Room A');
+    await auditSurface('ticket details');
+    await details.getByTestId('ticket-details-close').click();
     await navigateBoard('history', 'CLOSED');
     await navigateBoard('external', 'EXTERNAL_RECEIVED');
-    const sentResponse = page.waitForResponse((response) => (
-        response.request().method() === 'GET'
-        && response.url().includes('/api/rooms/' + harness.fixture.rooms.a.id + '/boards/EXTERNAL_SENT/items')
-    ));
     await page.getByTestId('external-board-sent').click();
-    expect((await sentResponse).status()).toBe(200);
+    await expectBoardResponse('EXTERNAL_SENT');
+    await expect(row(page, harness.fixture.transfers.ab)).toBeVisible();
     await auditSurface('external:EXTERNAL_SENT');
     await navigate('super_admin');
-    await expect(page.getByText('אין הרשאה למרכז השליטה', { exact: true })).toBeVisible();
+    await expect(page.getByText('מרכז השליטה זמין למנהלים בלבד.', { exact: true })).toBeVisible();
     await auditSurface('super_admin:forbidden');
-    await page.evaluate(async () => {
-        const module = await import('/src/store/session.store.js');
-        module.useSessionStore.setState({ currentView: 'missing_route', showEnvModal: false });
-    });
-    await expect(page.getByText('אין תצוגה זמינה', { exact: true })).toBeVisible();
+    await page.evaluate(() => { location.hash = '/missing-route'; });
+    await expect(page.getByRole('button', { name: 'החלף סביבה', exact: true })).toBeVisible();
+    await expect(page.getByTestId('board-item-row')).toHaveCount(0);
     await auditSurface('fallback');
 
     expect(pageErrors).toEqual([]);

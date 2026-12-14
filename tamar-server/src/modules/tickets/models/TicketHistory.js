@@ -44,6 +44,8 @@ ticketHistorySchema.index({ actorUserId: 1, createdAt: -1 }, { name: 'ticket_his
 ticketHistorySchema.index({ actorUserId: 1, eventType: 1, createdAt: -1 }, { name: 'ticket_history_actor_action_time' });
 ticketHistorySchema.index({ eventType: 1, createdAt: -1 }, { name: 'ticket_history_event' });
 
+ticketHistorySchema.index({ roomId: 1, createdAt: -1 }, {name:'ticket_history_room_time'});
 const TicketHistory = require('../../../infrastructure/database/modelFactory.js').registerModel('TicketHistory', ticketHistorySchema, {"database":"environment","collection":"events","recordKind":"TICKET_HISTORY","route":"ticket"});
+
 
 module.exports = TicketHistory;

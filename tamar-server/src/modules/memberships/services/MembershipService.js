@@ -30,6 +30,25 @@ class MembershipService {
             throw new AppError({ statusCode: 404, code: 'ACTIVE_USER_NOT_FOUND', message: 'Active user was not found' });
         }
 
+        const canonicalScope = await this.resolveAssignableScope(actorUserId, role, scope, options);
+        return this.createAssignment(actorUserId, targetUserId, role, canonicalScope, options);
+    }
+
+    async assignRoomRoleByPersonalNumberInTransaction({ actorUserId, personalNumber, role, scope }, options) {
+        if (![ROLES.ROOM_USER, ROLES.ROOM_MANAGER].includes(role)) {
+            throw new AppError({ statusCode: 422, code: 'VALIDATION_ERROR', message: 'Select a room role' });
+        }
+
+        // Check destination authority before resolving an account outside the actor's visible directory.
+        const canonicalScope = await this.resolveAssignableScope(actorUserId, role, scope, options);
+        const user = await this.userRepository.findByPersonalNumber(personalNumber, options);
+        if (!user?.isActive) {
+            throw new AppError({ statusCode: 404, code: 'ACTIVE_USER_NOT_FOUND', message: 'Active user was not found' });
+        }
+        return this.createAssignment(actorUserId, user._id, role, canonicalScope, options);
+    }
+
+    async resolveAssignableScope(actorUserId, role, scope, options) {
         const canonicalScope = await this.hierarchyIntegrityService.resolveScope({ role, ...scope }, options);
         const authorized = await this.authorizationService.canAssignRole(actorUserId, role, canonicalScope, options);
         if (!authorized) {
@@ -40,6 +59,10 @@ class MembershipService {
             });
         }
 
+        return canonicalScope;
+    }
+
+    async createAssignment(actorUserId, targetUserId, role, canonicalScope, options) {
         const membership = await this.membershipRepository.create({
             userId: targetUserId,
             role,

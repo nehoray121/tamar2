@@ -20,7 +20,7 @@ const mapper = (overrides = {}) => {
 const signed = ({ typ = 'at+jwt', payload = {}, audience = fixture.AUDIENCE } = {}) => new SignJWT(claims(payload))
     .setProtectedHeader({ alg: 'RS256', kid: 'primary-test-key', ...(typ ? { typ } : {}) })
     .setAudience(audience).sign(fixture.getAuthKeys().primary.privateKey);
-const env = overrides => ({ NODE_ENV: 'production', TAMAR_EMAIL_DOMAIN: '@example.test', PORT: '4000', CLIENT_ORIGINS: 'https://frontend.example.test',
+const env = overrides => ({ NODE_ENV: 'test', TAMAR_EMAIL_DOMAIN: '@example.test', PORT: '4000', CLIENT_ORIGINS: 'https://frontend.example.test',
     MONGODB_URI: 'mongodb://unreachable.example.test/?replicaSet=fixture', MONGODB_DATABASE: 'tamar_management',
     LOG_LEVEL: 'error', AUTH_MODE: 'access_token', TAMAR_AUTH_MODE: 'organizational-sso',
     SSO_ISSUER: fixture.ISSUER, SSO_AUDIENCE: fixture.AUDIENCE, SSO_JWKS_URI: 'https://sso.test.example/jwks',
@@ -102,7 +102,7 @@ for (const [label, payload] of [
         await assert.rejects(fixture.createVerifier().verify(await signed({ payload })), { code: 'INVALID_ACCESS_TOKEN' });
     });
 }
-test('production token policy loads only explicit configured type and scopes', () => {
+test('explicit token policy loads only explicit configured type and scopes', () => {
     const auth = load({ SSO_TOKEN_TYPE: 'at+jwt', SSO_SCOPE_CLAIM: 'scp', SSO_REQUIRED_SCOPES: 'tamar.access tamar.user' }).auth;
     assert.equal(auth.tokenType, 'at+jwt'); assert.equal(auth.scopeClaim, 'scp');
     assert.deepEqual(auth.requiredScopes, ['tamar.access', 'tamar.user']);
@@ -120,10 +120,10 @@ for (const [label, overrides] of [
     ['invalid token type', { SSO_TOKEN_TYPE: 'text/html\nJWT' }],
     ['prototype claim path', { SSO_PERSONAL_NUMBER_CLAIM: 'identity.constructor.name' }],
     ['missing mapping', { SSO_PERSONAL_NUMBER_CLAIM: '' }],
-    ['local provider in production', { SSO_PROVIDER_KEY: 'local-development' }],
-    ['loopback issuer in production', { SSO_ISSUER: 'https://localhost/' }],
-    ['loopback keys in production', { SSO_JWKS_URI: 'https://127.0.0.1/jwks' }],
-    ['development fallback in production', { TAMAR_AUTH_MODE: 'local-personal-number' }]
+    ['local provider in production', { NODE_ENV: 'production', SSO_PROVIDER_KEY: 'local-development' }],
+    ['loopback issuer in production', { NODE_ENV: 'production', SSO_ISSUER: 'https://localhost/' }],
+    ['loopback keys in production', { NODE_ENV: 'production', SSO_JWKS_URI: 'https://127.0.0.1/jwks' }],
+    ['development fallback in production', { NODE_ENV: 'production', TAMAR_AUTH_MODE: 'local-personal-number' }]
 ]) {
     test(`SSO configuration fails closed for ${label}`, () => assert.throws(() => load(overrides)));
 }

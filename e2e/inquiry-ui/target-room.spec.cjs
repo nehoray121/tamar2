@@ -1,3 +1,4 @@
+const { pickTime } = require('../time-picker.cjs');
 const path = require('node:path');
 const { readFile, writeFile } = require('node:fs/promises');
 const http = require('node:http');
@@ -350,7 +351,7 @@ test('room definitions, defaults, validation, chat and distinct drafts follow th
     await choose(page, 'תת-סביבה', otherSub.name);
     await confirm(page);
     await expect(page.getByLabel('שעת הגעה')).toHaveValue('09:30');
-    await page.getByLabel('שעת הגעה').fill('10:25');
+    await pickTime(page, 'שעת הגעה', '10:25');
     await returnToSource(page).click();
     await expect(page.getByLabel('הערת מקור')).toHaveValue('source note');
     await expect(returnToSource(page)).toHaveCount(0);

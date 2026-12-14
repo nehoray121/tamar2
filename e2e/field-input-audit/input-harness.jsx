@@ -4,6 +4,7 @@ import SystemFieldsCard from '../../tamar-front/src/features/inquiries/component
 import { DynamicField } from '../../tamar-front/src/features/inquiries/components/RoomFieldsCard.jsx';
 import InquiryFormField from '../../tamar-front/src/features/inquiries/layout/InquiryFormField.jsx';
 import { LocalDevelopmentLogin } from '../../tamar-front/src/features/auth/local/LocalDevelopmentAuthUi.jsx';
+import '../../tamar-front/src/features/auth/local/localDevelopmentAuth.js';
 import { CreateItemFormPanel } from '../../tamar-front/src/pages/HierarchyPage/CreateItemModal.jsx';
 import InquiryCategoryDialog from '../../tamar-front/src/features/tickets/components/InquiryCategoryDialog.jsx';
 import CloseInquiryDialog from '../../tamar-front/src/features/tickets/components/CloseInquiryDialog.jsx';

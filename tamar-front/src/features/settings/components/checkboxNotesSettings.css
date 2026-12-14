@@ -1,0 +1,21 @@
+.tamar-checkbox-notes-settings { container-type: inline-size; }
+.tamar-checkbox-notes-settings-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 12px;  }
+.tamar-checkbox-notes-options, .tamar-checkbox-notes-demo { min-inline-size: 0; }
+.tamar-checkbox-notes-options h4, .tamar-checkbox-notes-demo h4 { margin-block: 8px 4px; font-weight: 700; }
+.tamar-checkbox-notes-settings .tamar-checkbox-note-add > :is(.tfe-input, .tfe-button) { height: 34px; min-height: 34px; }
+.tamar-checkbox-notes-settings .tamar-checkbox-note-add .tfe-input { min-width: 0; flex: 1; }
+.tamar-checkbox-notes-settings .tamar-checkbox-note-add .tfe-button { flex: none; white-space: nowrap; }
+.tamar-checkbox-notes-toggle { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-block-end: 8px; border-radius: 8px; padding: 9px 10px; background: var(--color-surface-muted); cursor: pointer; }
+.tamar-checkbox-notes-toggle-copy { display: grid; gap: 2px; }
+.tamar-checkbox-notes-toggle-copy small { color: var(--color-text-secondary); }
+.tamar-checkbox-notes-toggle .tamar-ui-switch { flex: none; }
+.tamar-checkbox-notes-toggle input:focus-visible + span { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.tamar-checkbox-note-values .tfe-option > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.tamar-checkbox-note-values .tfe-option[data-note-target='true'] { border-color: var(--color-focus); background: var(--color-primary-soft); }
+.tamar-checkbox-notes-demo { padding: 10px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface-muted); }
+.tamar-checkbox-notes-demo h4 { display: flex; justify-content: flex-start; align-items: center; gap: 5px; margin-block: 0 7px; color: var(--color-text-secondary); }
+.tamar-checkbox-notes-demo > p { margin-block-start: 8px; }
+.tamar-checkbox-notes-demo .tamar-checkbox-notes-row { grid-template-columns: minmax(0, 1fr) minmax(0, 51%); }
+.tamar-checkbox-notes-demo .tamar-checkbox-notes-heading { text-align: end; }
+.tamar-checkbox-notes-settings-grid fieldset:disabled { opacity: .65; }
+@container (width < 510px) { .tamar-checkbox-notes-settings-grid { grid-template-columns: minmax(0, 1fr); } }

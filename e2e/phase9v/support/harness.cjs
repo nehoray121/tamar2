@@ -1,9 +1,9 @@
 const { createServer } = require('node:http');
-const { spawn } = require('node:child_process');
-const { once } = require('node:events');
 const net = require('node:net');
 const path = require('node:path');
-const { chromium } = require('@playwright/test');
+const { pathToFileURL } = require('node:url');
+const { chromium, expect } = require('@playwright/test');
+const { dismissLearningOffer } = require('../../support/local-browser-session.cjs');
 
 const PROJECT_ROOT = path.resolve(__dirname, '../../..');
 const FRONTEND_ROOT = path.join(PROJECT_ROOT, 'tamar-front');
@@ -17,6 +17,7 @@ const { clearTestCollections, connectTestDatabase, dropAndDisconnectTestDatabase
 const { createAuthConfig, createTestConfig, getAuthKeys, initializeAuthKeys, signToken } = fromBackend('tests/helpers/authFixture.js');
 const { addMembership, createPhase7aFixture, createUser } = fromBackend('tests/helpers/phase7aFixture.js');
 const { ROLES } = fromBackend('src/shared/auth/policy/constants.js');
+const ticketCustomerFields = fromBackend('tests/helpers/ticketCustomerFields.js');
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -61,6 +62,7 @@ class Phase9VHarness {
         this.jwksRequests = 0;
         this.contexts = new Set();
         this.tokens = {};
+        this.personalNumbers = {};
     }
 
     async start() {
@@ -103,25 +105,30 @@ class Phase9VHarness {
         await listen(this.httpServer, ports[1]);
         await this.seed();
 
-        const viteBin = path.join(FRONTEND_ROOT, 'node_modules/vite/bin/vite.js');
-        this.viteProcess = spawn(process.execPath, [
-            viteBin, '--host', '127.0.0.1', '--port', String(ports[2]), '--strictPort'
-        ], {
-            cwd: FRONTEND_ROOT,
-            env: Object.assign({}, process.env, {
-                NODE_ENV: 'test',
-                VITE_API_PROXY_TARGET: this.backendUrl
-            }),
-            stdio: ['ignore', 'pipe', 'pipe'],
-            windowsHide: true
+        const { createServer: createVite } = await import(pathToFileURL(path.join(FRONTEND_ROOT, 'node_modules/vite/dist/node/index.js')));
+        const { default: react } = await import(pathToFileURL(path.join(FRONTEND_ROOT, 'node_modules/@vitejs/plugin-react/dist/index.js')));
+        const runtimePath = path.join(__dirname, 'bearer-runtime.js');
+        this.vite = await createVite({
+            root: FRONTEND_ROOT, configFile: false, envFile: false, mode: 'development',
+            cacheDir: path.join(process.env.TAMAR_ITZI_TEST_OUTPUT, 'vite-phase9v'),
+            define: {
+                'import.meta.env.VITE_TAMAR_LOGIN_MODE': '"PROD"',
+                'import.meta.env.VITE_API_BASE_URL': JSON.stringify(this.backendUrl)
+            },
+            plugins: [{
+                name: 'phase9v-signed-test-bearer',
+                enforce: 'pre',
+                resolveId(source) {
+                    if (source.endsWith('/auth/runtimeAuthentication.js')) return runtimePath;
+                }
+            }, react()],
+            server: {
+                host: '127.0.0.1', port: ports[2], strictPort: true,
+                fs: { allow: [FRONTEND_ROOT, __dirname] }
+            }
         });
-        const viteErrors = [];
-        this.viteProcess.stderr.on('data', (chunk) => viteErrors.push(String(chunk)));
-        this.viteProcess.once('exit', (code) => {
-            if (code) this.viteExitError = 'Vite exited ' + code + ': ' + viteErrors.join('').slice(-2000);
-        });
+        await this.vite.listen();
         await waitForHttp(this.frontendUrl);
-        if (this.viteExitError) throw new Error(this.viteExitError);
         this.browser = await chromium.launch({ channel: 'msedge', headless: true });
         return this;
     }
@@ -136,9 +143,20 @@ class Phase9VHarness {
         });
         const a2 = await createUser(this.services, 'Phase 9V User A2');
         const c1 = await createUser(this.services, 'Phase 9V User C1');
+        const navigator = await createUser(this.services, 'Phase 9V Navigator');
+        const organization = this.services.organization.managementService;
+        const systemId = data.system._id;
+        const otherEnvironment = await organization.createEnvironment({ systemId, key: 'phase9v-other-env', name: 'Other Environment' });
+        const otherSub = await organization.createSubEnvironment({ systemId, environmentId: otherEnvironment._id, key: 'phase9v-other-sub', name: 'Other Sub Environment' });
+        const peerSub = await organization.createSubEnvironment({ systemId, environmentId: data.environment._id, key: 'phase9v-peer-sub', name: 'Peer Sub Environment' });
+        const roomFor = sub => organization.createRoom({ systemId, environmentId: sub.environmentId, subEnvironmentId: sub._id, key: 'phase9v-extra-room', name: 'Extra Room' });
+        const [otherRoom, peerRoom] = await Promise.all([roomFor(otherSub), roomFor(peerSub)]);
         await Promise.all([
             addMembership(this.services, a2, ROLES.ROOM_USER, graphFor(data.rooms.a)),
-            addMembership(this.services, c1, ROLES.ROOM_USER, graphFor(data.rooms.c))
+            addMembership(this.services, c1, ROLES.ROOM_USER, graphFor(data.rooms.c)),
+            addMembership(this.services, navigator, ROLES.ROOM_USER, graphFor(data.rooms.a)),
+            addMembership(this.services, navigator, ROLES.ROOM_USER, { ...graphFor(peerRoom), subEnvironment: peerSub }),
+            addMembership(this.services, navigator, ROLES.ROOM_USER, { ...graphFor(otherRoom), environment: otherEnvironment, subEnvironment: otherSub })
         ]);
         const actors = {
             A1: data.users.sourceUser,
@@ -148,6 +166,7 @@ class Phase9VHarness {
             B_MANAGER: data.users.destinationManager,
             C1: c1,
             C_MANAGER: data.users.thirdManager,
+            NAVIGATOR: navigator,
             SYSTEM_ADMIN: data.users.systemAdmin
         };
         let identityIndex = 0;
@@ -156,6 +175,7 @@ class Phase9VHarness {
             const user = actors[key];
             const subject = 'phase9v-' + key.toLowerCase();
             const personalNumber = '98' + String(identityIndex).padStart(5, '0');
+            this.personalNumbers[key] = personalNumber;
             const canonicalNumber = this.services.auth.personalNumberService.normalize(personalNumber);
             await User.updateOne({ _id: user._id }, { $set: {
                 externalIdentity: { provider: this.config.auth.providerKey, subject },
@@ -174,7 +194,8 @@ class Phase9VHarness {
             roomId: toId(room),
             subject,
             description: subject + ' authenticated Phase 9-V fixture',
-            priority: 'MEDIUM'
+            priority: 'MEDIUM',
+            fieldValues: ticketCustomerFields()
         });
         const openA = await createTicket(actors.A1, data.rooms.a, 'P9V OPEN Room A');
         const closedA = await createTicket(actors.A1, data.rooms.a, 'P9V CLOSED Room A');
@@ -223,22 +244,21 @@ class Phase9VHarness {
         };
     }
 
-    async newPage(options = {}) {
-        const actor = options.actor || 'A1';
-        const room = options.room || 'a';
-        const view = options.view || 'open_complaints';
-        const token = this.tokens[actor];
-        if (!token) throw new Error('Unknown actor ' + actor);
+    async openBarePage({ actor = 'A1', authenticated = true } = {}) {
+        if (authenticated && !this.tokens[actor]) throw new Error('Unknown actor ' + actor);
         const context = await this.browser.newContext({ viewport: { width: 1600, height: 900 }, locale: 'he-IL' });
         this.contexts.add(context);
-        await context.addInitScript(({ accessToken }) => {
-            Object.defineProperty(globalThis, '__TAMAR_AUTH__', {
-                configurable: true,
-                value: Object.freeze({ getAccessToken: async () => accessToken })
-            });
-        }, { accessToken: token });
+        if (authenticated) await context.addInitScript(identity => {
+            if (location.hostname === '127.0.0.1') window.__TAMAR_TEST_BEARER__ = Object.freeze(identity);
+        }, { token: this.tokens[actor], personalNumber: this.personalNumbers[actor] });
         const page = await context.newPage();
+        await dismissLearningOffer(page);
         await page.goto(this.frontendUrl, { waitUntil: 'domcontentloaded' });
+        return { context, page };
+    }
+
+    async newPage({ actor = 'A1', room = 'a', view = 'open_complaints' } = {}) {
+        const { context, page } = await this.openBarePage({ actor });
         const boardResponse = await this.setBoardContext(page, { room, view });
         return { context, page, boardResponse };
     }
@@ -249,26 +269,41 @@ class Phase9VHarness {
         const waitForBoard = options.waitForBoard !== false;
         const selectedRoom = this.fixture.rooms[room];
         if (!selectedRoom) throw new Error('Unknown room ' + room);
+        await expect.poll(() => page.evaluate(async roomId => {
+            const { useSessionStore } = await import('/src/store/session.store.js');
+            const { authStatus, hierarchyStatus, organizationHierarchy } = useSessionStore.getState();
+            return authStatus === 'authenticated' && hierarchyStatus === 'ready'
+                && organizationHierarchy.rooms.some(item => item.id === roomId);
+        }, selectedRoom.id), { timeout: 15000 }).toBe(true);
         let responsePromise;
-        if (waitForBoard && ['open_complaints', 'history', 'external'].includes(view)) {
+        const boardType = { open_complaints: 'OPEN', history: 'CLOSED', external: 'EXTERNAL_RECEIVED' }[view];
+        if (waitForBoard && boardType) {
             responsePromise = page.waitForResponse((response) => (
                 response.request().method() === 'GET'
-                && response.url().includes('/api/rooms/')
-                && response.url().includes('/boards/')
-                && response.url().includes('/items')
+                && new URL(response.url()).pathname === `/api/rooms/${selectedRoom.id}/boards/${boardType}/items`
+                && new URL(response.url()).searchParams.get('limit') !== '1'
             ), { timeout: 15000 });
         }
-        await page.evaluate(async ({ selectedRoom: nextRoom, currentView, environmentId }) => {
-            const module = await import('/src/store/session.store.js');
-            module.useSessionStore.setState({
-                hasSelectedEnv: true,
-                hasSelectedRoom: true,
-                selectedEnvironment: { id: environmentId, backendId: environmentId, name: 'Phase 9-V Environment' },
-                selectedRoom: nextRoom,
-                currentView,
-                showEnvModal: false
-            });
-        }, { selectedRoom, currentView: view, environmentId: this.fixture.environment });
+        await page.evaluate(async roomId => {
+            const { useSessionStore } = await import('/src/store/session.store.js');
+            const state = useSessionStore.getState();
+            const nextRoom = state.organizationHierarchy.rooms.find(item => item.id === roomId);
+            if (!nextRoom) throw new Error('Canonical room is unavailable for this actor: ' + roomId);
+            if (state.showEnvModal || state.selectedEnvironment?.id !== nextRoom.environmentId) {
+                const environment = state.organizationHierarchy.environments.find(item => item.id === nextRoom.environmentId);
+                await state.confirmEnvironment(environment);
+            }
+            const current = useSessionStore.getState();
+            if (current.selectedRoom?.id !== roomId) await current.selectRoom(nextRoom);
+        }, selectedRoom.id);
+        await expect.poll(() => page.evaluate(async () => {
+            const state = (await import('/src/store/session.store.js')).useSessionStore.getState();
+            return state.roomAccessPending ? null : state.selectedRoom?.id;
+        }), { timeout: 15000 }).toBe(selectedRoom.id);
+        await page.evaluate(async currentView => {
+            const { useSessionStore } = await import('/src/store/session.store.js');
+            await useSessionStore.getState().navigate(currentView);
+        }, view);
         if (!responsePromise) return null;
         const response = await responsePromise;
         if (!response.ok()) throw new Error('Board load failed with ' + response.status() + ': ' + await response.text());
@@ -298,6 +333,11 @@ class Phase9VHarness {
         return '/api/rooms/' + this.fixture.rooms[room].id + '/boards/' + boardType;
     }
 
+    async closePages() {
+        await Promise.all([...this.contexts].map(context => context.close()));
+        this.contexts.clear();
+    }
+
     async close() {
         const errors = [];
         for (const context of this.contexts) {
@@ -305,11 +345,7 @@ class Phase9VHarness {
         }
         this.contexts.clear();
         try { if (this.browser) await this.browser.close(); } catch (error) { errors.push(error); }
-        if (this.viteProcess && this.viteProcess.exitCode === null) {
-            this.viteProcess.kill();
-            try { await Promise.race([once(this.viteProcess, 'exit'), sleep(3000)]); } catch {}
-            if (this.viteProcess.exitCode === null) this.viteProcess.kill('SIGKILL');
-        }
+        try { if (this.vite) await this.vite.close(); } catch (error) { errors.push(error); }
         try { await closeSocket(this.io); } catch (error) { errors.push(error); }
         try { await closeServer(this.httpServer); } catch (error) { errors.push(error); }
         try { await closeServer(this.jwksServer); } catch (error) { errors.push(error); }

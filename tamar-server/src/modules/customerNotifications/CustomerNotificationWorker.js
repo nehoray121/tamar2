@@ -1,11 +1,12 @@
 'use strict';
 const { randomUUID } = require('node:crypto');
+const { performance } = require('node:perf_hooks');
 const { withDatabaseContext, registryRows, modelForEnvironment } = require('../../infrastructure/database/modelFactory.js');
 const { RECORD_KIND } = require('./CustomerNotification.js');
-const { ACTIVE_DELIVERY_MODE, DEFAULTS, notificationRecipient, readEnvironmentMailSettings } = require('./config.js');
+const { ACTIVE_DELIVERY_MODE, deliveryPolicy, notificationRecipient, readEnvironmentMailSettings } = require('./config.js');
 const { renderCustomerEmail } = require('./customerEmailTemplates.js');
 const { normalizeCustomerEmail } = require('./emailAddress.js');
-const sendThroughIntegration = async message => (await import('./integrations/emailIntegration.js')).sendEmail(message);
+const sendThroughIntegration = async (message, delivery) => (await import('./integrations/emailIntegration.js')).sendEmail(message, delivery);
 
 async function loadLegacyCustomerId(job) {
     const Ticket = await modelForEnvironment('Ticket', job.storageEnvironmentId);
@@ -15,18 +16,38 @@ async function loadLegacyCustomerId(job) {
 }
 
 const PENDING = ['QUEUED', 'RETRY'];
-const BLOCKING = [...PENDING, 'IN_FLIGHT', 'UNKNOWN'];
+const BLOCKING = [...PENDING, 'IN_FLIGHT'];
 const rejected = (code, state = 'FAILED') => ({ state, lastErrorCode: code });
+const safeCodes = Object.freeze({
+    RETRY: new Set(['SMTP_CONNECTION_FAILED', 'SMTP_TEMPORARY_REJECTION']),
+    FAILED: new Set(['EMAIL_INTEGRATION_NOT_CONFIGURED', 'SMTP_CONFIGURATION_INVALID', 'SMTP_ADDRESS_INVALID',
+        'SMTP_AUTHENTICATION_FAILED', 'SMTP_PERMANENT_REJECTION', 'SMTP_TLS_CONFIGURATION']),
+    UNKNOWN: new Set(['SMTP_OUTCOME_UNKNOWN'])
+});
 
-async function deliver(sendEmail, message, timeoutMs) {
+async function deliver(sendEmail, message, metadata, timeoutMs) {
+    const abort = new AbortController();
+    const deadline = Symbol('delivery deadline');
     let timer;
     try {
         const response = await Promise.race([
-            Promise.resolve().then(() => sendEmail(message)),
-            new Promise(resolve => { timer = setTimeout(resolve, timeoutMs); })
+            Promise.resolve().then(() => sendEmail(message, { ...metadata, signal: abort.signal })),
+            new Promise(resolve => {
+                timer = setTimeout(() => {
+                    resolve(deadline);
+                    abort.abort();
+                }, timeoutMs);
+            })
         ]);
+        if (response === deadline) return rejected('EMAIL_INTEGRATION_TIMEOUT', 'UNKNOWN');
         if (response === true) return { state: 'ACCEPTED', lastErrorCode: null };
         if (response === false) return rejected('EMAIL_INTEGRATION_REJECTED');
+        const { state, code, responseCode } = response || {};
+        const smtpCode = Number.isInteger(responseCode) && responseCode >= 200 && responseCode < 600 ? responseCode : null;
+        if (state === 'ACCEPTED' && smtpCode >= 200 && smtpCode < 300) {
+            return { state, lastErrorCode: null, lastResponseCode: smtpCode };
+        }
+        if (safeCodes[state]?.has(code)) return { state, lastErrorCode: code, lastResponseCode: smtpCode };
         return rejected('EMAIL_INTEGRATION_UNCONFIRMED', 'UNKNOWN');
     } catch {
         return rejected('EMAIL_INTEGRATION_OUTCOME_UNKNOWN', 'UNKNOWN');
@@ -36,24 +57,28 @@ async function deliver(sendEmail, message, timeoutMs) {
 }
 
 class CustomerNotificationWorker {
-    constructor({ config = DEFAULTS, logger, sendEmail = sendThroughIntegration, loadCustomerId = loadLegacyCustomerId,
+    static deliverReport(message,metadata) {
+        return deliver(sendThroughIntegration,message,metadata,30000);
+    }
+    constructor({ config = deliveryPolicy(), logger, sendEmail = sendThroughIntegration, loadCustomerId = loadLegacyCustomerId,
         loadSettings = readEnvironmentMailSettings, clock = () => new Date() } = {}) {
         Object.assign(this, { config, logger, sendEmail, clock, loadCustomerId, loadSettings });
         this.owner = randomUUID(); this.stopped = true; this.cancelRequested = false; this.inFlight = null; this.timer = null; this.environmentOffset = 0;
     }
     async recover(Model, now) {
         // An interrupted delivery may have reached the provider. Quarantine it.
-        return Model.updateMany({ recordKind: RECORD_KIND, state: 'IN_FLIGHT', leaseUntil: { $lte: now } }, {
+        const expired = await Model.updateMany({ recordKind: RECORD_KIND, state: 'IN_FLIGHT', leaseUntil: { $lte: now } }, {
             $set: { state: 'UNKNOWN', lastErrorCode: 'EMAIL_INTEGRATION_LEASE_EXPIRED', completedAt: now, nextAttemptAt: null, leaseOwner: null, leaseUntil: null }
         });
+        if (expired.modifiedCount) this.logger?.warn('customer_email.lease.expired', { count: expired.modifiedCount, at: now });
+        return expired;
     }
     async claim(Model, candidate) {
         const older = { $or: [{ eventSequence: { $lt: candidate.eventSequence } },
             ...(candidate.eventType === 'CLOSED' ? [{ eventSequence: candidate.eventSequence, eventType: 'OPENED' }] : [])] };
         const previous = await Model.exists({ recordKind: RECORD_KIND, ticketId: candidate.ticketId, state: { $in: BLOCKING }, ...older });
         if (previous) {
-            // Rotate blocked inquiries behind other due work so a quarantined
-            // earlier outcome cannot starve unrelated inquiries in a small batch.
+            // Rotate an inquiry waiting for an earlier active attempt behind other due work.
             await Model.updateOne({ _id: candidate._id, recordKind: RECORD_KIND, state: { $in: PENDING } }, {
                 $set: { nextAttemptAt: new Date(this.clock().getTime() + Math.max(1000, this.config.pollMs * 2)) }
             });
@@ -77,16 +102,33 @@ class CustomerNotificationWorker {
         }
         const job = await this.claim(Model, candidate);
         if (!job) return 0;
+        const audit = { ticketId: String(job.ticketId), notificationId: job._id, requestId: `${job._id}:${job.attemptCount}`,
+            attemptCount: job.attemptCount, startedAt: job.attemptStartedAt };
+        this.logger?.info('customer_email.attempt.started', audit);
+        const started = performance.now();
         const outcome = await this.dispatch(job);
         const completedAt = this.clock();
+        const maxAttempts = job.attemptCount === 1 && job.manualRetryCount === 0
+            ? Math.max(job.maxAttempts, this.config.maxAttempts) : job.maxAttempts;
+        const repeat = outcome.state === 'RETRY' && job.attemptCount < maxAttempts;
+        const state = outcome.state === 'RETRY' && !repeat ? 'FAILED' : outcome.state;
+        const nextAttemptAt = repeat ? new Date(completedAt.getTime() + (this.config.retryBaseMs ?? 5000) * 2 ** (job.attemptCount - 1)) : null;
         // A database acknowledgement failure here leaves IN_FLIGHT. Do not turn a
         // possibly accepted delivery into a retry just because persistence failed.
+        const durationMs = Math.round(performance.now() - started);
         const result = await Model.updateOne({ _id: job._id, recordKind: RECORD_KIND, state: 'IN_FLIGHT', leaseOwner: this.owner }, {
-            $set: { ...outcome, recipient: job.recipient, completedAt,
-                acceptedAt: outcome.state === 'ACCEPTED' ? completedAt : null,
-                nextAttemptAt: null, lastResponseCode: null, leaseOwner: null, leaseUntil: null }
+            $set: { ...outcome, state, maxAttempts, recipient: job.recipient, completedAt: repeat ? null : completedAt,
+                acceptedAt: state === 'ACCEPTED' ? completedAt : null,
+                nextAttemptAt, lastResponseCode: outcome.lastResponseCode ?? null, leaseOwner: null, leaseUntil: null }
+        }).catch(error => {
+            this.logger?.error('customer_email.attempt.persistence_failed', { ...audit, completedAt, durationMs,
+                state: 'UNKNOWN', code: 'CUSTOMER_EMAIL_PERSISTENCE_FAILED' });
+            throw error;
         });
-        this.logger?.info('customer_email.attempt.completed', { notificationId: job._id, state: result.modifiedCount ? outcome.state : 'UNKNOWN', attemptCount: job.attemptCount });
+        const auditAttempt = result.modifiedCount && state === 'ACCEPTED' ? this.logger?.info : this.logger?.warn || this.logger?.info;
+        auditAttempt?.call(this.logger, 'customer_email.attempt.completed', { ...audit, completedAt, durationMs,
+            state: result.modifiedCount ? state : 'UNKNOWN', code: result.modifiedCount ? outcome.lastErrorCode : 'EMAIL_INTEGRATION_LEASE_EXPIRED',
+            responseCode: outcome.lastResponseCode ?? null, nextAttemptAt });
         return 1;
     }
     async dispatch(job) {
@@ -117,7 +159,7 @@ class CustomerNotificationWorker {
         return deliver(this.sendEmail, {
             from, to, subject: content.subject, html: content.html,
             cc: [], bcc: [], replyTo: normalizeCustomerEmail(job.replyTo) || null, attachments: []
-        }, this.config.deliveryTimeoutMs);
+        }, { messageId: job.messageId, eventAt: job.eventAt, text: content.text }, this.config.deliveryTimeoutMs);
     }
     async cycle() {
         return withDatabaseContext({ systemTask: 'CUSTOMER_EMAIL_WORKER' }, async () => {

@@ -25,7 +25,10 @@ test('read-only storage preflight recognizes deployed v1 and current v2 without 
         };
     } };
     assert.equal((await inspectCustomerEmailStorage({ client })).ready, true);
-    actual.$jsonSchema.oneOf.find(row => row.properties.recordKind.enum.includes('CUSTOMER_EMAIL')).properties.templateVersion.enum = [1];
+    const stored = actual.$jsonSchema.oneOf.find(row => row.properties.recordKind.enum.includes('CUSTOMER_EMAIL')).properties;
+    stored.eventType.enum = ['OPENED', 'CLOSED'];
+    assert.equal((await inspectCustomerEmailStorage({ client })).ready, false);
+    stored.templateVersion.enum = [1];
     assert.equal((await inspectCustomerEmailStorage({ client })).ready, false);
     await assert.rejects(upgradeCustomerEmailStorage({ client }), /CUSTOMER_EMAIL_UPGRADE_APPROVAL_REQUIRED/);
     actual.$jsonSchema.oneOf[1].additionalProperties = true;

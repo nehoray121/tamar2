@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { validatePayload } = require('../src/modules/itzi/validation.js');
 const { credentialExpiry, assertCredentialNotExpired } = require('../src/modules/itzi/credentialExpiry.js');
 const { mappingState, TEMPLATE } = require('../src/modules/itzi/managedFields.js');
-const example = require('../../docs/itzi-example-request.json');
+const example = require('../docs/itzi-example-request.json');
 const sample = () => structuredClone(example);
 
 test('P0 subject rejects controls and all line separators without repairing input', () => {
@@ -67,10 +67,14 @@ test('P0 explicit mappings use existing optional fields, never mandatory fields 
     assert.equal(mappingState(settings, { ...bindings, 'itzi.device.os': 'ordinary-0' }).ready, false);
 });
 test('P0 OpenAPI is reproducible and keeps existing extension DTOs and internal errors', () => {
-    const expected = require('../scripts/write-itzi-openapi.js'), actual = require('../../docs/itzi-openapi.json');
+    const expected = require('../scripts/write-itzi-openapi.js'), actual = require('../docs/itzi-openapi.json');
     assert.deepEqual(actual, expected);
     assert.ok(actual.components.schemas.IntakePayload.required.includes('reportedAt'));
-    assert.equal(actual.components.schemas.IntakePayload.properties.requester.properties.phone.maxLength, 10);
+    const phone = actual.components.schemas.IntakePayload.properties.requester.properties.phone;
+    assert.equal(phone.anyOf[0].maxLength, 10);
+    const grouped = new RegExp(phone.anyOf[1].pattern);
+    assert.ok(grouped.test('050-123-4567') && grouped.test('03-123-4567'));
+    assert.ok(!grouped.test('01234567890') && !grouped.test('050-123-45678'));
     for (const key of ['source', 'submittedByName', 'reviewer']) assert.ok(actual.components.schemas.Intake.properties[key]);
     for (const key of ['status', 'reviewedAt', 'reviewer']) assert.ok(actual.components.schemas.RequestContext.properties[key]);
     assert.ok(actual.components.schemas.ActionReviewer);

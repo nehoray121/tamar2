@@ -24,7 +24,10 @@ async function inspectCustomerEmailStorage({ client }) {
     const expectedValidator = topology.validatorFor('environment', 'runtime');
     // Recognize the already-installed v1 contract in read-only preflight. This
     // does not run an upgrade or rewrite existing jobs; explicit approval remains required.
-    const version1Validator = structuredClone(expectedValidator);
+    const beforeUpdates = structuredClone(expectedValidator);
+    beforeUpdates.$jsonSchema.oneOf.find(row => row.properties.recordKind.enum.includes('CUSTOMER_EMAIL'))
+        .properties.eventType.enum = ['OPENED', 'CLOSED'];
+    const version1Validator = structuredClone(beforeUpdates);
     version1Validator.$jsonSchema.oneOf.find(row => row.properties.recordKind.enum.includes('CUSTOMER_EMAIL'))
         .properties.templateVersion.enum = [1];
     const expectedIndexes = topology.getIndexContracts('environment').runtime;
@@ -38,7 +41,7 @@ async function inspectCustomerEmailStorage({ client }) {
         if (target.scope === 'environment') {
             const metadata = collections.find(row => row.name === 'runtime').options || {};
             const validator = metadata.validator || {};
-            if (![expectedValidator, version1Validator, legacyValidator].some(allowed => canonical(validator) === canonical(allowed)) ||
+            if (![expectedValidator, beforeUpdates, version1Validator, legacyValidator].some(allowed => canonical(validator) === canonical(allowed)) ||
                 metadata.validationLevel !== 'strict' || metadata.validationAction !== 'error') throw new Error('CUSTOMER_EMAIL_UNEXPECTED_VALIDATOR');
             const invalid = await db.collection('runtime').countDocuments({ $nor: [expectedValidator] });
             if (invalid) throw new Error('CUSTOMER_EMAIL_STORAGE_REQUIRES_REPAIR');

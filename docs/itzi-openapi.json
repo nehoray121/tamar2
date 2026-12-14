@@ -2,19 +2,25 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Tamar IT-Zi HTTP v2 and internal review API",
-    "version": "2.2.0",
-    "description": "ITZ Support v2: Windows Negotiate through the configured IIS bridge only. ITZ supplies requester data; no matching Tamar account is required. HTTP v2/schemaVersion 2, PENDING approval, explicit OU authorization and persistent connection idempotency are retained. Organizational IIS acceptance remains required. Support contract v2.2 adds connection-owned catalog/read/close only when ITZI_SUPPORT_V22_ENABLED=true. Disabled by default, pending organizational contract/IIS rollout. v2.1 intake/receipt semantics are unchanged; no automatic scope grants."
+    "version": "2.3.2",
+    "description": "Tamar IT-Zi Windows integration candidate for the consolidated contract dated 2026-11-26. The wire prefix and intake schema remain v2. Feature flags and scopes are opt-in. Organizational IIS, SharePoint and client acceptance are pending."
   },
   "servers": [
     {
-      "url": "/"
+      "url": "https://{host}",
+      "description": "Replace the placeholder with the approved organizational IIS host. Use a separate test address.",
+      "variables": {
+        "host": {
+          "default": "tamar.example.invalid"
+        }
+      }
     }
   ],
   "paths": {
     "/api/integrations/itzi/v2/intake-requests": {
       "post": {
         "summary": "Store a pending intake request",
-        "description": "ITZ supplies requester.claimedPersonalNumber/displayName/phone without local user lookup or AD requester mapping. IIS connection identity never replaces body requester data. Connection scope, OU authorization and unchanged-body replay remain enforced. IIS signs each transport attempt; ITZ retains the same frozen body and Idempotency-Key.",
+        "description": "Windows-authenticated intake with exact OU routing. The requester object is reported data. For the verified owner an exact retry returns 200 with the same intake ID and the current receipt state. A historical receipt without verified Windows ownership returns the same 404 as an inaccessible receipt, even on an exact retry. It remains available to authorized Tamar reviewers.",
         "operationId": "external_post__api_integrations_itzi_v2_intake_requests",
         "security": [
           {
@@ -117,7 +123,13 @@
                   }
                 }
               }
-            }
+            },
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND",
+              "ITZI_OU_NOT_FOUND"
+            ]
           },
           "409": {
             "description": "Idempotency, version, or final-state conflict",
@@ -201,7 +213,10 @@
                   "$ref": "#/components/schemas/ExternalError"
                 }
               }
-            }
+            },
+            "x-error-codes": [
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ]
           }
         },
         "requestBody": {
@@ -209,7 +224,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/IntakePayload"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/IntakePayload"
+                  },
+                  {
+                    "$ref": "#/components/schemas/WindowsPersonalNumberIntake"
+                  }
+                ],
+                "description": "Use IntakePayload for SID authentication. The identity mode is determined by the server."
               }
             }
           }
@@ -219,7 +242,7 @@
     "/api/integrations/itzi/v2/intake-requests/{intakeRequestId}": {
       "get": {
         "summary": "Read a receipt in the authorized integration context",
-        "description": "ITZ supplies requester.claimedPersonalNumber/displayName/phone without local user lookup or AD requester mapping. IIS connection identity never replaces body requester data. Connection scope, OU authorization and unchanged-body replay remain enforced. IIS signs each transport attempt; ITZ retains the same frozen body and Idempotency-Key.",
+        "description": "Read the current receipt only for the verified submitting account. Historical receipts with no verified Windows owner cannot be retrieved by GET.",
         "operationId": "external_get__api_integrations_itzi_v2_intake_requests_intakeRequestId_",
         "security": [
           {
@@ -295,7 +318,13 @@
                   "$ref": "#/components/schemas/ExternalError"
                 }
               }
-            }
+            },
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND",
+              "ITZI_OU_NOT_FOUND"
+            ]
           },
           "409": {
             "description": "Idempotency, version, or final-state conflict",
@@ -363,7 +392,10 @@
                   "$ref": "#/components/schemas/ExternalError"
                 }
               }
-            }
+            },
+            "x-error-codes": [
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ]
           }
         }
       }
@@ -371,7 +403,7 @@
     "/api/integrations/itzi/v2/intake-requests/by-external/{externalRequestId}": {
       "get": {
         "summary": "Recover a lost receipt without replacing the original UUID",
-        "description": "ITZ supplies requester.claimedPersonalNumber/displayName/phone without local user lookup or AD requester mapping. IIS connection identity never replaces body requester data. Connection scope, OU authorization and unchanged-body replay remain enforced. IIS signs each transport attempt; ITZ retains the same frozen body and Idempotency-Key.",
+        "description": "Read the current receipt only for the verified submitting account. Historical receipts with no verified Windows owner cannot be retrieved by GET.",
         "operationId": "external_get__api_integrations_itzi_v2_intake_requests_by_external_externalRequestId_",
         "security": [
           {
@@ -446,7 +478,13 @@
                   "$ref": "#/components/schemas/ExternalError"
                 }
               }
-            }
+            },
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND",
+              "ITZI_OU_NOT_FOUND"
+            ]
           },
           "409": {
             "description": "Idempotency, version, or final-state conflict",
@@ -514,7 +552,10 @@
                   "$ref": "#/components/schemas/ExternalError"
                 }
               }
-            }
+            },
+            "x-error-codes": [
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ]
           }
         }
       }
@@ -3873,7 +3914,7 @@
                         "inquiries:close"
                       ]
                     },
-                    "description": "Explicit persistent connection permissions. v2.2: catalog:read, inquiries:read, inquiries:close (requires inquiries:read). Existing permissions are never automatically expanded; retired self/professional scopes do not activate external routes."
+                    "description": "Explicit Windows integration scopes. Feature flags, current client grants and current account authorization are checked independently."
                   }
                 }
               }
@@ -6643,57 +6684,40 @@
     },
     "/api/integrations/itzi/v2/catalog": {
       "get": {
-        "summary": "Support v2.2 catalog:read",
+        "summary": "Read the authorized Director catalog",
+        "description": "The existing Support v2.2 catalog is selected whenever ITZI_SUPPORT_V22_ENABLED is on. The conflicting Operations extension stays unavailable. In a Director-only profile, ITZI_WINDOWS_OPERATIONS selects the Director catalog and an explicit Director grant is required.",
         "security": [
           {
             "WindowsConnection": []
           }
         ],
         "x-required-scope": "catalog:read",
-        "x-feature-flag": "ITZI_SUPPORT_V22_ENABLED",
-        "description": "Disabled by default. Windows connection proof and explicit catalog:read are required. Only this client’s ITZI-origin inquiries and authorized origin/current OUs are visible. No clientId or requester field grants permission. Close requires inquiries:read, current version, operational room, OPEN state and no pending transfer; identical saved close version/body retries are safe, old retry after reopen/another edit returns 409. Existing closure/SLA/outbox rules apply.",
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "default": 1
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 25
-            }
-          },
-          {
-            "name": "ou",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "pattern": "^[0-9]{1,10}$"
-            }
-          }
-        ],
+        "x-feature-flag": "ITZI_WINDOWS_OPERATIONS",
+        "parameters": [],
         "responses": {
           "200": {
             "description": "Authorized result",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SupportCatalog"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DirectorCatalog"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SupportCatalog"
+                    }
+                  ]
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid headers, query or JSON",
+            "description": "INVALID_IDEMPOTENCY_KEY, ITZI_JSON_REQUIRED",
+            "x-error-codes": [
+              "INVALID_IDEMPOTENCY_KEY",
+              "ITZI_JSON_REQUIRED"
+            ],
             "content": {
               "application/json": {
                 "schema": {
@@ -6703,7 +6727,12 @@
             }
           },
           "401": {
-            "description": "IIS Windows authentication or its request proof is missing/invalid. Direct credentials are rejected.",
+            "description": "ITZI_WINDOWS_REQUIRED, ITZI_WINDOWS_PROOF_INVALID, ITZI_WINDOWS_PROOF_REPLAY",
+            "x-error-codes": [
+              "ITZI_WINDOWS_REQUIRED",
+              "ITZI_WINDOWS_PROOF_INVALID",
+              "ITZI_WINDOWS_PROOF_REPLAY"
+            ],
             "content": {
               "application/json": {
                 "schema": {
@@ -6714,14 +6743,23 @@
             "headers": {
               "WWW-Authenticate": {
                 "schema": {
-                  "type": "string",
-                  "const": "Negotiate"
-                }
+                  "type": "string"
+                },
+                "example": "Negotiate, NTLM"
               }
             }
           },
           "403": {
-            "description": "Scope or operation forbidden",
+            "description": "NOT_ROOM_MEMBER, NOT_ROOM_MANAGER, NOT_ASSIGNEE, ITZI_SCOPE_FORBIDDEN, ITZI_PERSONAL_NUMBER_MISMATCH, ITZI_CATALOG_FORBIDDEN, ITZI_WINDOWS_ACCOUNT_NOT_MAPPED",
+            "x-error-codes": [
+              "NOT_ROOM_MEMBER",
+              "NOT_ROOM_MANAGER",
+              "NOT_ASSIGNEE",
+              "ITZI_SCOPE_FORBIDDEN",
+              "ITZI_PERSONAL_NUMBER_MISMATCH",
+              "ITZI_CATALOG_FORBIDDEN",
+              "ITZI_WINDOWS_ACCOUNT_NOT_MAPPED"
+            ],
             "content": {
               "application/json": {
                 "schema": {
@@ -6731,7 +6769,12 @@
             }
           },
           "404": {
-            "description": "Resource missing or inaccessible",
+            "description": "NOT_IMPLEMENTED, ITZI_INTAKE_NOT_FOUND, ITZI_INQUIRY_NOT_FOUND",
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND"
+            ],
             "content": {
               "application/json": {
                 "schema": {
@@ -6741,7 +6784,16 @@
             }
           },
           "409": {
-            "description": "Idempotency, version, or final-state conflict",
+            "description": "ALREADY_ASSIGNED, INQUIRY_CLOSED, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, REPORT_VERSION_CONFLICT, MULTIPLE_ASSIGNEES, TICKET_CLOSE_BLOCKED",
+            "x-error-codes": [
+              "ALREADY_ASSIGNED",
+              "INQUIRY_CLOSED",
+              "VERSION_CONFLICT",
+              "IDEMPOTENCY_CONFLICT",
+              "REPORT_VERSION_CONFLICT",
+              "MULTIPLE_ASSIGNEES",
+              "TICKET_CLOSE_BLOCKED"
+            ],
             "content": {
               "application/json": {
                 "schema": {
@@ -6751,7 +6803,24 @@
             }
           },
           "413": {
-            "description": "Body too large",
+            "description": "PAYLOAD_TOO_LARGE, REPORT_TOO_LARGE",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE",
+              "REPORT_TOO_LARGE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "INVALID_REPORT_CONTENT_TYPE",
+            "x-error-codes": [
+              "INVALID_REPORT_CONTENT_TYPE"
+            ],
             "content": {
               "application/json": {
                 "schema": {
@@ -6761,7 +6830,14 @@
             }
           },
           "422": {
-            "description": "Invalid Field set 2 values",
+            "description": "UNKNOWN_ITZI_FIELD, VALIDATION_ERROR, INVALID_STATUS_TRANSITION, INVALID_REPORT_HTML, INVALID_REPORT_UTF8",
+            "x-error-codes": [
+              "UNKNOWN_ITZI_FIELD",
+              "VALIDATION_ERROR",
+              "INVALID_STATUS_TRANSITION",
+              "INVALID_REPORT_HTML",
+              "INVALID_REPORT_UTF8"
+            ],
             "content": {
               "application/json": {
                 "schema": {
@@ -6771,7 +6847,10 @@
             }
           },
           "429": {
-            "description": "Rate limited; Retry-After: 60",
+            "description": "ITZI_RATE_LIMITED",
+            "x-error-codes": [
+              "ITZI_RATE_LIMITED"
+            ],
             "content": {
               "application/json": {
                 "schema": {
@@ -6782,14 +6861,17 @@
             "headers": {
               "Retry-After": {
                 "schema": {
-                  "type": "integer",
-                  "const": 60
-                }
+                  "type": "string"
+                },
+                "example": "60"
               }
             }
           },
           "500": {
-            "description": "Internal service failure; never an empty success",
+            "description": "INTERNAL_ERROR",
+            "x-error-codes": [
+              "INTERNAL_ERROR"
+            ],
             "content": {
               "application/json": {
                 "schema": {
@@ -6799,7 +6881,13 @@
             }
           },
           "503": {
-            "description": "Integration disabled, identity trust not configured, or service unavailable",
+            "description": "ITZI_DISABLED, ITZI_DIRECTORY_UNAVAILABLE, ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+            "x-error-codes": [
+              "ITZI_DISABLED",
+              "ITZI_DIRECTORY_UNAVAILABLE",
+              "ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ],
             "content": {
               "application/json": {
                 "schema": {
@@ -6808,6 +6896,39 @@
               }
             }
           }
+        },
+        "x-legacy-mode": {
+          "flag": "ITZI_SUPPORT_V22_ENABLED",
+          "parameters": [
+            {
+              "name": "page",
+              "in": "query",
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 1
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "default": 25
+              }
+            },
+            {
+              "name": "ou",
+              "in": "query",
+              "schema": {
+                "type": "string",
+                "pattern": "^[0-9]{1,10}$"
+              }
+            }
+          ],
+          "takesPrecedence": true
         }
       }
     },
@@ -6821,7 +6942,7 @@
         ],
         "x-required-scope": "inquiries:read",
         "x-feature-flag": "ITZI_SUPPORT_V22_ENABLED",
-        "description": "Disabled by default. Windows connection proof and explicit inquiries:read are required. Only this client’s ITZI-origin inquiries and authorized origin/current OUs are visible. No clientId or requester field grants permission. Close requires inquiries:read, current version, operational room, OPEN state and no pending transfer; identical saved close version/body retries are safe, old retry after reopen/another edit returns 409. Existing closure/SLA/outbox rules apply.",
+        "description": "Disabled by default. Windows connection proof and explicit inquiries:read are required. Only this client’s ITZI-origin inquiries and authorized origin/current OUs are visible. No clientId or requester field grants permission. Close requires inquiries:read, current version, operational room, OPEN state and no pending transfer; identical saved close version/body retries are safe, old retry after reopen/another edit returns 409. Existing closure/SLA/outbox rules apply. Historical intake without a verified Windows owner is excluded. The current connection still authorizes the existing v2.2 contract.",
         "parameters": [
           {
             "name": "page",
@@ -6942,7 +7063,13 @@
                   "$ref": "#/components/schemas/ExternalError"
                 }
               }
-            }
+            },
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND",
+              "ITZI_OU_NOT_FOUND"
+            ]
           },
           "409": {
             "description": "Idempotency, version, or final-state conflict",
@@ -7010,7 +7137,10 @@
                   "$ref": "#/components/schemas/ExternalError"
                 }
               }
-            }
+            },
+            "x-error-codes": [
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ]
           }
         }
       }
@@ -7025,7 +7155,7 @@
         ],
         "x-required-scope": "inquiries:read",
         "x-feature-flag": "ITZI_SUPPORT_V22_ENABLED",
-        "description": "Disabled by default. Windows connection proof and explicit inquiries:read are required. Only this client’s ITZI-origin inquiries and authorized origin/current OUs are visible. No clientId or requester field grants permission. Close requires inquiries:read, current version, operational room, OPEN state and no pending transfer; identical saved close version/body retries are safe, old retry after reopen/another edit returns 409. Existing closure/SLA/outbox rules apply.",
+        "description": "Disabled by default. Windows connection proof and explicit inquiries:read are required. Only this client’s ITZI-origin inquiries and authorized origin/current OUs are visible. No clientId or requester field grants permission. Close requires inquiries:read, current version, operational room, OPEN state and no pending transfer; identical saved close version/body retries are safe, old retry after reopen/another edit returns 409. Existing closure/SLA/outbox rules apply. Historical intake without a verified Windows owner is excluded. The current connection still authorizes the existing v2.2 contract.",
         "parameters": [
           {
             "name": "inquiryId",
@@ -7094,7 +7224,13 @@
                   "$ref": "#/components/schemas/ExternalError"
                 }
               }
-            }
+            },
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND",
+              "ITZI_OU_NOT_FOUND"
+            ]
           },
           "409": {
             "description": "Idempotency, version, or final-state conflict",
@@ -7162,7 +7298,10 @@
                   "$ref": "#/components/schemas/ExternalError"
                 }
               }
-            }
+            },
+            "x-error-codes": [
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ]
           }
         }
       }
@@ -7177,7 +7316,7 @@
         ],
         "x-required-scope": "inquiries:close",
         "x-feature-flag": "ITZI_SUPPORT_V22_ENABLED",
-        "description": "Disabled by default. Windows connection proof and explicit inquiries:close are required. Only this client’s ITZI-origin inquiries and authorized origin/current OUs are visible. No clientId or requester field grants permission. Close requires inquiries:read, current version, operational room, OPEN state and no pending transfer; identical saved close version/body retries are safe, old retry after reopen/another edit returns 409. Existing closure/SLA/outbox rules apply.",
+        "description": "Disabled by default. Windows connection proof and explicit inquiries:close are required. Only this client’s ITZI-origin inquiries and authorized origin/current OUs are visible. No clientId or requester field grants permission. Close requires inquiries:read, current version, operational room, OPEN state and no pending transfer; identical saved close version/body retries are safe, old retry after reopen/another edit returns 409. Existing closure/SLA/outbox rules apply. Historical intake without a verified Windows owner is excluded. The current connection still authorizes the existing v2.2 contract.",
         "parameters": [
           {
             "name": "inquiryId",
@@ -7256,7 +7395,13 @@
                   "$ref": "#/components/schemas/ExternalError"
                 }
               }
-            }
+            },
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND",
+              "ITZI_OU_NOT_FOUND"
+            ]
           },
           "409": {
             "description": "Idempotency, version, or final-state conflict",
@@ -7324,6 +7469,2420 @@
                   "$ref": "#/components/schemas/ExternalError"
                 }
               }
+            },
+            "x-error-codes": [
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ]
+          }
+        }
+      }
+    },
+    "/api/integrations/itzi/v2/technicians/{personalNumber}/rooms": {
+      "get": {
+        "summary": "Read the rooms of the authenticated technician",
+        "description": "The selector must match the approved AD personal number of the current Windows SID. Active direct room memberships only. This extension is unavailable while ITZI_SUPPORT_V22_ENABLED is on. With no page or limit, the first page contains up to 100 rows. For User-Agent IT-Zi Operations the server combines up to ten pages with an 8 MiB aggregation threshold. Follow nextPage when present. Explicit page without limit defaults to 25.",
+        "security": [
+          {
+            "WindowsConnection": []
+          }
+        ],
+        "x-required-scope": "professional:inquiries",
+        "x-feature-flag": "ITZI_WINDOWS_OPERATIONS",
+        "parameters": [
+          {
+            "name": "personalNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9]{1,32}$",
+              "example": "A0012345"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TechnicianRoom"
+                      }
+                    },
+                    "nextPage": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextPage"
+                  ]
+                },
+                "example": {
+                  "items": [],
+                  "nextPage": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_IDEMPOTENCY_KEY, ITZI_JSON_REQUIRED",
+            "x-error-codes": [
+              "INVALID_IDEMPOTENCY_KEY",
+              "ITZI_JSON_REQUIRED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ITZI_WINDOWS_REQUIRED, ITZI_WINDOWS_PROOF_INVALID, ITZI_WINDOWS_PROOF_REPLAY",
+            "x-error-codes": [
+              "ITZI_WINDOWS_REQUIRED",
+              "ITZI_WINDOWS_PROOF_INVALID",
+              "ITZI_WINDOWS_PROOF_REPLAY"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Negotiate, NTLM"
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ROOM_MEMBER, NOT_ROOM_MANAGER, NOT_ASSIGNEE, ITZI_SCOPE_FORBIDDEN, ITZI_PERSONAL_NUMBER_MISMATCH, ITZI_CATALOG_FORBIDDEN, ITZI_WINDOWS_ACCOUNT_NOT_MAPPED",
+            "x-error-codes": [
+              "NOT_ROOM_MEMBER",
+              "NOT_ROOM_MANAGER",
+              "NOT_ASSIGNEE",
+              "ITZI_SCOPE_FORBIDDEN",
+              "ITZI_PERSONAL_NUMBER_MISMATCH",
+              "ITZI_CATALOG_FORBIDDEN",
+              "ITZI_WINDOWS_ACCOUNT_NOT_MAPPED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_IMPLEMENTED, ITZI_INTAKE_NOT_FOUND, ITZI_INQUIRY_NOT_FOUND",
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALREADY_ASSIGNED, INQUIRY_CLOSED, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, REPORT_VERSION_CONFLICT, MULTIPLE_ASSIGNEES, TICKET_CLOSE_BLOCKED",
+            "x-error-codes": [
+              "ALREADY_ASSIGNED",
+              "INQUIRY_CLOSED",
+              "VERSION_CONFLICT",
+              "IDEMPOTENCY_CONFLICT",
+              "REPORT_VERSION_CONFLICT",
+              "MULTIPLE_ASSIGNEES",
+              "TICKET_CLOSE_BLOCKED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE, REPORT_TOO_LARGE",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE",
+              "REPORT_TOO_LARGE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "INVALID_REPORT_CONTENT_TYPE",
+            "x-error-codes": [
+              "INVALID_REPORT_CONTENT_TYPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "UNKNOWN_ITZI_FIELD, VALIDATION_ERROR, INVALID_STATUS_TRANSITION, INVALID_REPORT_HTML, INVALID_REPORT_UTF8",
+            "x-error-codes": [
+              "UNKNOWN_ITZI_FIELD",
+              "VALIDATION_ERROR",
+              "INVALID_STATUS_TRANSITION",
+              "INVALID_REPORT_HTML",
+              "INVALID_REPORT_UTF8"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ITZI_RATE_LIMITED",
+            "x-error-codes": [
+              "ITZI_RATE_LIMITED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "60"
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "x-error-codes": [
+              "INTERNAL_ERROR"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ITZI_DISABLED, ITZI_DIRECTORY_UNAVAILABLE, ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+            "x-error-codes": [
+              "ITZI_DISABLED",
+              "ITZI_DIRECTORY_UNAVAILABLE",
+              "ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/itzi/v2/rooms/{roomId}/members": {
+      "get": {
+        "summary": "Read assignable room members",
+        "description": "Current direct room manager required. An empty personalNumber means no matching account mapping. Dispatch codes are disabled and assigneeCode is always empty. This extension is unavailable while ITZI_SUPPORT_V22_ENABLED is on. With no page or limit, the first page contains up to 100 rows. For User-Agent IT-Zi Operations the server combines up to ten pages with an 8 MiB aggregation threshold. Follow nextPage when present. Explicit page without limit defaults to 25.",
+        "security": [
+          {
+            "WindowsConnection": []
+          }
+        ],
+        "x-required-scope": "professional:inquiries",
+        "x-feature-flag": "ITZI_WINDOWS_OPERATIONS",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TechnicianMember"
+                      }
+                    },
+                    "nextPage": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextPage"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_IDEMPOTENCY_KEY, ITZI_JSON_REQUIRED",
+            "x-error-codes": [
+              "INVALID_IDEMPOTENCY_KEY",
+              "ITZI_JSON_REQUIRED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ITZI_WINDOWS_REQUIRED, ITZI_WINDOWS_PROOF_INVALID, ITZI_WINDOWS_PROOF_REPLAY",
+            "x-error-codes": [
+              "ITZI_WINDOWS_REQUIRED",
+              "ITZI_WINDOWS_PROOF_INVALID",
+              "ITZI_WINDOWS_PROOF_REPLAY"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Negotiate, NTLM"
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ROOM_MEMBER, NOT_ROOM_MANAGER, NOT_ASSIGNEE, ITZI_SCOPE_FORBIDDEN, ITZI_PERSONAL_NUMBER_MISMATCH, ITZI_CATALOG_FORBIDDEN, ITZI_WINDOWS_ACCOUNT_NOT_MAPPED",
+            "x-error-codes": [
+              "NOT_ROOM_MEMBER",
+              "NOT_ROOM_MANAGER",
+              "NOT_ASSIGNEE",
+              "ITZI_SCOPE_FORBIDDEN",
+              "ITZI_PERSONAL_NUMBER_MISMATCH",
+              "ITZI_CATALOG_FORBIDDEN",
+              "ITZI_WINDOWS_ACCOUNT_NOT_MAPPED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_IMPLEMENTED, ITZI_INTAKE_NOT_FOUND, ITZI_INQUIRY_NOT_FOUND",
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALREADY_ASSIGNED, INQUIRY_CLOSED, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, REPORT_VERSION_CONFLICT, MULTIPLE_ASSIGNEES, TICKET_CLOSE_BLOCKED",
+            "x-error-codes": [
+              "ALREADY_ASSIGNED",
+              "INQUIRY_CLOSED",
+              "VERSION_CONFLICT",
+              "IDEMPOTENCY_CONFLICT",
+              "REPORT_VERSION_CONFLICT",
+              "MULTIPLE_ASSIGNEES",
+              "TICKET_CLOSE_BLOCKED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE, REPORT_TOO_LARGE",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE",
+              "REPORT_TOO_LARGE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "INVALID_REPORT_CONTENT_TYPE",
+            "x-error-codes": [
+              "INVALID_REPORT_CONTENT_TYPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "UNKNOWN_ITZI_FIELD, VALIDATION_ERROR, INVALID_STATUS_TRANSITION, INVALID_REPORT_HTML, INVALID_REPORT_UTF8",
+            "x-error-codes": [
+              "UNKNOWN_ITZI_FIELD",
+              "VALIDATION_ERROR",
+              "INVALID_STATUS_TRANSITION",
+              "INVALID_REPORT_HTML",
+              "INVALID_REPORT_UTF8"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ITZI_RATE_LIMITED",
+            "x-error-codes": [
+              "ITZI_RATE_LIMITED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "60"
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "x-error-codes": [
+              "INTERNAL_ERROR"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ITZI_DISABLED, ITZI_DIRECTORY_UNAVAILABLE, ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+            "x-error-codes": [
+              "ITZI_DISABLED",
+              "ITZI_DIRECTORY_UNAVAILABLE",
+              "ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/itzi/v2/rooms/{roomId}/inquiries": {
+      "get": {
+        "summary": "Read open inquiries in a room",
+        "description": "Current direct room member only. The existing SLA due date is read without recalculation. assignees includes all current assignees. This extension is unavailable while ITZI_SUPPORT_V22_ENABLED is on. With no page or limit, the first page contains up to 100 rows. For User-Agent IT-Zi Operations the server combines up to ten pages with an 8 MiB aggregation threshold. Follow nextPage when present. Explicit page without limit defaults to 25.",
+        "security": [
+          {
+            "WindowsConnection": []
+          }
+        ],
+        "x-required-scope": "professional:inquiries",
+        "x-feature-flag": "ITZI_WINDOWS_OPERATIONS",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "const": "open"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RoomInquiry"
+                      }
+                    },
+                    "nextPage": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextPage"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_IDEMPOTENCY_KEY, ITZI_JSON_REQUIRED",
+            "x-error-codes": [
+              "INVALID_IDEMPOTENCY_KEY",
+              "ITZI_JSON_REQUIRED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ITZI_WINDOWS_REQUIRED, ITZI_WINDOWS_PROOF_INVALID, ITZI_WINDOWS_PROOF_REPLAY",
+            "x-error-codes": [
+              "ITZI_WINDOWS_REQUIRED",
+              "ITZI_WINDOWS_PROOF_INVALID",
+              "ITZI_WINDOWS_PROOF_REPLAY"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Negotiate, NTLM"
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ROOM_MEMBER, NOT_ROOM_MANAGER, NOT_ASSIGNEE, ITZI_SCOPE_FORBIDDEN, ITZI_PERSONAL_NUMBER_MISMATCH, ITZI_CATALOG_FORBIDDEN, ITZI_WINDOWS_ACCOUNT_NOT_MAPPED",
+            "x-error-codes": [
+              "NOT_ROOM_MEMBER",
+              "NOT_ROOM_MANAGER",
+              "NOT_ASSIGNEE",
+              "ITZI_SCOPE_FORBIDDEN",
+              "ITZI_PERSONAL_NUMBER_MISMATCH",
+              "ITZI_CATALOG_FORBIDDEN",
+              "ITZI_WINDOWS_ACCOUNT_NOT_MAPPED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_IMPLEMENTED, ITZI_INTAKE_NOT_FOUND, ITZI_INQUIRY_NOT_FOUND",
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALREADY_ASSIGNED, INQUIRY_CLOSED, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, REPORT_VERSION_CONFLICT, MULTIPLE_ASSIGNEES, TICKET_CLOSE_BLOCKED",
+            "x-error-codes": [
+              "ALREADY_ASSIGNED",
+              "INQUIRY_CLOSED",
+              "VERSION_CONFLICT",
+              "IDEMPOTENCY_CONFLICT",
+              "REPORT_VERSION_CONFLICT",
+              "MULTIPLE_ASSIGNEES",
+              "TICKET_CLOSE_BLOCKED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE, REPORT_TOO_LARGE",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE",
+              "REPORT_TOO_LARGE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "INVALID_REPORT_CONTENT_TYPE",
+            "x-error-codes": [
+              "INVALID_REPORT_CONTENT_TYPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "UNKNOWN_ITZI_FIELD, VALIDATION_ERROR, INVALID_STATUS_TRANSITION, INVALID_REPORT_HTML, INVALID_REPORT_UTF8",
+            "x-error-codes": [
+              "UNKNOWN_ITZI_FIELD",
+              "VALIDATION_ERROR",
+              "INVALID_STATUS_TRANSITION",
+              "INVALID_REPORT_HTML",
+              "INVALID_REPORT_UTF8"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ITZI_RATE_LIMITED",
+            "x-error-codes": [
+              "ITZI_RATE_LIMITED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "60"
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "x-error-codes": [
+              "INTERNAL_ERROR"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ITZI_DISABLED, ITZI_DIRECTORY_UNAVAILABLE, ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+            "x-error-codes": [
+              "ITZI_DISABLED",
+              "ITZI_DIRECTORY_UNAVAILABLE",
+              "ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/itzi/v2/inquiries/{inquiryId}/claim": {
+      "post": {
+        "summary": "Claim an unassigned inquiry",
+        "description": "Requires current room membership. The assignee number must match the verified caller. A competing claim fails with ALREADY_ASSIGNED. Without an Idempotency-Key, a repeat claim by the same current assignee returns the current state without another write. This extension is unavailable while ITZI_SUPPORT_V22_ENABLED is on. A replay with the same key and content by a caller whose authorization still holds returns the stored command response.",
+        "security": [
+          {
+            "WindowsConnection": []
+          }
+        ],
+        "x-required-scope": "professional:inquiries:close",
+        "x-feature-flag": "ITZI_WINDOWS_OPERATIONS",
+        "parameters": [
+          {
+            "name": "inquiryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandInquiry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_IDEMPOTENCY_KEY, ITZI_JSON_REQUIRED",
+            "x-error-codes": [
+              "INVALID_IDEMPOTENCY_KEY",
+              "ITZI_JSON_REQUIRED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ITZI_WINDOWS_REQUIRED, ITZI_WINDOWS_PROOF_INVALID, ITZI_WINDOWS_PROOF_REPLAY",
+            "x-error-codes": [
+              "ITZI_WINDOWS_REQUIRED",
+              "ITZI_WINDOWS_PROOF_INVALID",
+              "ITZI_WINDOWS_PROOF_REPLAY"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Negotiate, NTLM"
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ROOM_MEMBER, NOT_ROOM_MANAGER, NOT_ASSIGNEE, ITZI_SCOPE_FORBIDDEN, ITZI_PERSONAL_NUMBER_MISMATCH, ITZI_CATALOG_FORBIDDEN, ITZI_WINDOWS_ACCOUNT_NOT_MAPPED",
+            "x-error-codes": [
+              "NOT_ROOM_MEMBER",
+              "NOT_ROOM_MANAGER",
+              "NOT_ASSIGNEE",
+              "ITZI_SCOPE_FORBIDDEN",
+              "ITZI_PERSONAL_NUMBER_MISMATCH",
+              "ITZI_CATALOG_FORBIDDEN",
+              "ITZI_WINDOWS_ACCOUNT_NOT_MAPPED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_IMPLEMENTED, ITZI_INTAKE_NOT_FOUND, ITZI_INQUIRY_NOT_FOUND",
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALREADY_ASSIGNED, INQUIRY_CLOSED, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, REPORT_VERSION_CONFLICT, MULTIPLE_ASSIGNEES, TICKET_CLOSE_BLOCKED",
+            "x-error-codes": [
+              "ALREADY_ASSIGNED",
+              "INQUIRY_CLOSED",
+              "VERSION_CONFLICT",
+              "IDEMPOTENCY_CONFLICT",
+              "REPORT_VERSION_CONFLICT",
+              "MULTIPLE_ASSIGNEES",
+              "TICKET_CLOSE_BLOCKED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE, REPORT_TOO_LARGE",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE",
+              "REPORT_TOO_LARGE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "INVALID_REPORT_CONTENT_TYPE",
+            "x-error-codes": [
+              "INVALID_REPORT_CONTENT_TYPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "UNKNOWN_ITZI_FIELD, VALIDATION_ERROR, INVALID_STATUS_TRANSITION, INVALID_REPORT_HTML, INVALID_REPORT_UTF8",
+            "x-error-codes": [
+              "UNKNOWN_ITZI_FIELD",
+              "VALIDATION_ERROR",
+              "INVALID_STATUS_TRANSITION",
+              "INVALID_REPORT_HTML",
+              "INVALID_REPORT_UTF8"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ITZI_RATE_LIMITED",
+            "x-error-codes": [
+              "ITZI_RATE_LIMITED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "60"
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "x-error-codes": [
+              "INTERNAL_ERROR"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ITZI_DISABLED, ITZI_DIRECTORY_UNAVAILABLE, ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+            "x-error-codes": [
+              "ITZI_DISABLED",
+              "ITZI_DIRECTORY_UNAVAILABLE",
+              "ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "assigneePersonalNumber": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9]{1,32}$",
+                    "example": "A0012345"
+                  }
+                },
+                "required": [
+                  "assigneePersonalNumber"
+                ]
+              },
+              "example": {
+                "assigneePersonalNumber": "0012345"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/itzi/v2/inquiries/{inquiryId}/assign": {
+      "post": {
+        "summary": "Assign a room inquiry",
+        "description": "Requires direct room manager, matching actor number, and eligible target. Without expectedVersion the command can set an initial assignee or leave the same assignee in place. Replacing an assignee requires the expected version. Use Tamar for multiple-assignee sets. This extension is unavailable while ITZI_SUPPORT_V22_ENABLED is on. A replay with the same key and content by a caller whose authorization still holds returns the stored command response.",
+        "security": [
+          {
+            "WindowsConnection": []
+          }
+        ],
+        "x-required-scope": "professional:inquiries:close",
+        "x-feature-flag": "ITZI_WINDOWS_OPERATIONS",
+        "parameters": [
+          {
+            "name": "inquiryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandInquiry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_IDEMPOTENCY_KEY, ITZI_JSON_REQUIRED",
+            "x-error-codes": [
+              "INVALID_IDEMPOTENCY_KEY",
+              "ITZI_JSON_REQUIRED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ITZI_WINDOWS_REQUIRED, ITZI_WINDOWS_PROOF_INVALID, ITZI_WINDOWS_PROOF_REPLAY",
+            "x-error-codes": [
+              "ITZI_WINDOWS_REQUIRED",
+              "ITZI_WINDOWS_PROOF_INVALID",
+              "ITZI_WINDOWS_PROOF_REPLAY"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Negotiate, NTLM"
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ROOM_MEMBER, NOT_ROOM_MANAGER, NOT_ASSIGNEE, ITZI_SCOPE_FORBIDDEN, ITZI_PERSONAL_NUMBER_MISMATCH, ITZI_CATALOG_FORBIDDEN, ITZI_WINDOWS_ACCOUNT_NOT_MAPPED",
+            "x-error-codes": [
+              "NOT_ROOM_MEMBER",
+              "NOT_ROOM_MANAGER",
+              "NOT_ASSIGNEE",
+              "ITZI_SCOPE_FORBIDDEN",
+              "ITZI_PERSONAL_NUMBER_MISMATCH",
+              "ITZI_CATALOG_FORBIDDEN",
+              "ITZI_WINDOWS_ACCOUNT_NOT_MAPPED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_IMPLEMENTED, ITZI_INTAKE_NOT_FOUND, ITZI_INQUIRY_NOT_FOUND",
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALREADY_ASSIGNED, INQUIRY_CLOSED, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, REPORT_VERSION_CONFLICT, MULTIPLE_ASSIGNEES, TICKET_CLOSE_BLOCKED",
+            "x-error-codes": [
+              "ALREADY_ASSIGNED",
+              "INQUIRY_CLOSED",
+              "VERSION_CONFLICT",
+              "IDEMPOTENCY_CONFLICT",
+              "REPORT_VERSION_CONFLICT",
+              "MULTIPLE_ASSIGNEES",
+              "TICKET_CLOSE_BLOCKED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE, REPORT_TOO_LARGE",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE",
+              "REPORT_TOO_LARGE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "INVALID_REPORT_CONTENT_TYPE",
+            "x-error-codes": [
+              "INVALID_REPORT_CONTENT_TYPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "UNKNOWN_ITZI_FIELD, VALIDATION_ERROR, INVALID_STATUS_TRANSITION, INVALID_REPORT_HTML, INVALID_REPORT_UTF8",
+            "x-error-codes": [
+              "UNKNOWN_ITZI_FIELD",
+              "VALIDATION_ERROR",
+              "INVALID_STATUS_TRANSITION",
+              "INVALID_REPORT_HTML",
+              "INVALID_REPORT_UTF8"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ITZI_RATE_LIMITED",
+            "x-error-codes": [
+              "ITZI_RATE_LIMITED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "60"
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "x-error-codes": [
+              "INTERNAL_ERROR"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ITZI_DISABLED, ITZI_DIRECTORY_UNAVAILABLE, ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+            "x-error-codes": [
+              "ITZI_DISABLED",
+              "ITZI_DIRECTORY_UNAVAILABLE",
+              "ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "assigneePersonalNumber": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9]{1,32}$",
+                    "example": "A0012345"
+                  },
+                  "assignedByPersonalNumber": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9]{1,32}$",
+                    "example": "A0012345"
+                  }
+                },
+                "required": [
+                  "assigneePersonalNumber",
+                  "assignedByPersonalNumber"
+                ]
+              },
+              "example": {
+                "assigneePersonalNumber": "0012345",
+                "assignedByPersonalNumber": "0098129"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/itzi/v2/inquiries/{inquiryId}/work-updates": {
+      "post": {
+        "summary": "Record treatment or close an assigned inquiry",
+        "description": "The current assignee is required. updateId equals Idempotency-Key. Without expectedVersion, the server uses the first version read for this command. resolved and closed require substantive treatment beyond the blank template. Closing stores the summary and fills an empty eligible treatment field or replaces the same operator’s own progress at the exact current version. Other treatment is preserved. Open updates require a visible active text field or an unconfigured field. Inline reports require ITZI_WINDOWS_REPORTS and cannot replace an existing report. This extension is unavailable while ITZI_SUPPORT_V22_ENABLED is on. A replay with the same key and content by a caller whose authorization still holds returns the stored command response.",
+        "security": [
+          {
+            "WindowsConnection": []
+          }
+        ],
+        "x-required-scope": "professional:inquiries:close",
+        "x-feature-flag": "ITZI_WINDOWS_OPERATIONS",
+        "parameters": [
+          {
+            "name": "inquiryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandInquiry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_IDEMPOTENCY_KEY, ITZI_JSON_REQUIRED",
+            "x-error-codes": [
+              "INVALID_IDEMPOTENCY_KEY",
+              "ITZI_JSON_REQUIRED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ITZI_WINDOWS_REQUIRED, ITZI_WINDOWS_PROOF_INVALID, ITZI_WINDOWS_PROOF_REPLAY",
+            "x-error-codes": [
+              "ITZI_WINDOWS_REQUIRED",
+              "ITZI_WINDOWS_PROOF_INVALID",
+              "ITZI_WINDOWS_PROOF_REPLAY"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Negotiate, NTLM"
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ROOM_MEMBER, NOT_ROOM_MANAGER, NOT_ASSIGNEE, ITZI_SCOPE_FORBIDDEN, ITZI_PERSONAL_NUMBER_MISMATCH, ITZI_CATALOG_FORBIDDEN, ITZI_WINDOWS_ACCOUNT_NOT_MAPPED",
+            "x-error-codes": [
+              "NOT_ROOM_MEMBER",
+              "NOT_ROOM_MANAGER",
+              "NOT_ASSIGNEE",
+              "ITZI_SCOPE_FORBIDDEN",
+              "ITZI_PERSONAL_NUMBER_MISMATCH",
+              "ITZI_CATALOG_FORBIDDEN",
+              "ITZI_WINDOWS_ACCOUNT_NOT_MAPPED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_IMPLEMENTED, ITZI_INTAKE_NOT_FOUND, ITZI_INQUIRY_NOT_FOUND",
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALREADY_ASSIGNED, INQUIRY_CLOSED, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, REPORT_VERSION_CONFLICT, MULTIPLE_ASSIGNEES, TICKET_CLOSE_BLOCKED",
+            "x-error-codes": [
+              "ALREADY_ASSIGNED",
+              "INQUIRY_CLOSED",
+              "VERSION_CONFLICT",
+              "IDEMPOTENCY_CONFLICT",
+              "REPORT_VERSION_CONFLICT",
+              "MULTIPLE_ASSIGNEES",
+              "TICKET_CLOSE_BLOCKED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE, REPORT_TOO_LARGE",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE",
+              "REPORT_TOO_LARGE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "INVALID_REPORT_CONTENT_TYPE",
+            "x-error-codes": [
+              "INVALID_REPORT_CONTENT_TYPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "UNKNOWN_ITZI_FIELD, VALIDATION_ERROR, INVALID_STATUS_TRANSITION, INVALID_REPORT_HTML, INVALID_REPORT_UTF8",
+            "x-error-codes": [
+              "UNKNOWN_ITZI_FIELD",
+              "VALIDATION_ERROR",
+              "INVALID_STATUS_TRANSITION",
+              "INVALID_REPORT_HTML",
+              "INVALID_REPORT_UTF8"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ITZI_RATE_LIMITED",
+            "x-error-codes": [
+              "ITZI_RATE_LIMITED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "60"
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "x-error-codes": [
+              "INTERNAL_ERROR"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ITZI_DISABLED, ITZI_DIRECTORY_UNAVAILABLE, ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+            "x-error-codes": [
+              "ITZI_DISABLED",
+              "ITZI_DIRECTORY_UNAVAILABLE",
+              "ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "updateId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                  },
+                  "status": {
+                    "enum": [
+                      "in_progress",
+                      "waiting_customer",
+                      "resolved",
+                      "closed"
+                    ]
+                  },
+                  "treatmentText": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 2000
+                  },
+                  "appVersion": {
+                    "type": "string",
+                    "maxLength": 50
+                  },
+                  "treatmentReportHtml": {
+                    "type": "string",
+                    "description": "Static UTF-8 HTML, up to 2 MiB. No active markup or external resources."
+                  },
+                  "priority": {
+                    "enum": [
+                      "LOW",
+                      "MEDIUM",
+                      "HIGH",
+                      "CRITICAL"
+                    ]
+                  },
+                  "subject": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "updateId",
+                  "status",
+                  "treatmentText"
+                ]
+              },
+              "example": {
+                "updateId": "6e12c612-14ac-44f3-a054-00f8a1f663d4",
+                "status": "resolved",
+                "treatmentText": "פעולה: בדיקת חיבור\nתוצאה: החיבור חזר"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/itzi/v2/me/inquiries": {
+      "get": {
+        "summary": "Read inquiries owned by the authenticated Windows account",
+        "description": "Only current public links for the verified originating Windows submitter. Historical, manual and on-behalf inquiries receive no inferred ownership.",
+        "security": [
+          {
+            "WindowsConnection": []
+          }
+        ],
+        "x-required-scope": "inquiries:self",
+        "x-feature-flag": "ITZI_WINDOWS_REQUESTER",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "OPEN",
+                "CLOSED"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PublicInquiry"
+                      }
+                    },
+                    "nextPage": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextPage"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_IDEMPOTENCY_KEY, ITZI_JSON_REQUIRED",
+            "x-error-codes": [
+              "INVALID_IDEMPOTENCY_KEY",
+              "ITZI_JSON_REQUIRED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ITZI_WINDOWS_REQUIRED, ITZI_WINDOWS_PROOF_INVALID, ITZI_WINDOWS_PROOF_REPLAY",
+            "x-error-codes": [
+              "ITZI_WINDOWS_REQUIRED",
+              "ITZI_WINDOWS_PROOF_INVALID",
+              "ITZI_WINDOWS_PROOF_REPLAY"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Negotiate, NTLM"
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ROOM_MEMBER, NOT_ROOM_MANAGER, NOT_ASSIGNEE, ITZI_SCOPE_FORBIDDEN, ITZI_PERSONAL_NUMBER_MISMATCH, ITZI_CATALOG_FORBIDDEN, ITZI_WINDOWS_ACCOUNT_NOT_MAPPED",
+            "x-error-codes": [
+              "NOT_ROOM_MEMBER",
+              "NOT_ROOM_MANAGER",
+              "NOT_ASSIGNEE",
+              "ITZI_SCOPE_FORBIDDEN",
+              "ITZI_PERSONAL_NUMBER_MISMATCH",
+              "ITZI_CATALOG_FORBIDDEN",
+              "ITZI_WINDOWS_ACCOUNT_NOT_MAPPED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_IMPLEMENTED, ITZI_INTAKE_NOT_FOUND, ITZI_INQUIRY_NOT_FOUND",
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALREADY_ASSIGNED, INQUIRY_CLOSED, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, REPORT_VERSION_CONFLICT, MULTIPLE_ASSIGNEES, TICKET_CLOSE_BLOCKED",
+            "x-error-codes": [
+              "ALREADY_ASSIGNED",
+              "INQUIRY_CLOSED",
+              "VERSION_CONFLICT",
+              "IDEMPOTENCY_CONFLICT",
+              "REPORT_VERSION_CONFLICT",
+              "MULTIPLE_ASSIGNEES",
+              "TICKET_CLOSE_BLOCKED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE, REPORT_TOO_LARGE",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE",
+              "REPORT_TOO_LARGE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "INVALID_REPORT_CONTENT_TYPE",
+            "x-error-codes": [
+              "INVALID_REPORT_CONTENT_TYPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "UNKNOWN_ITZI_FIELD, VALIDATION_ERROR, INVALID_STATUS_TRANSITION, INVALID_REPORT_HTML, INVALID_REPORT_UTF8",
+            "x-error-codes": [
+              "UNKNOWN_ITZI_FIELD",
+              "VALIDATION_ERROR",
+              "INVALID_STATUS_TRANSITION",
+              "INVALID_REPORT_HTML",
+              "INVALID_REPORT_UTF8"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ITZI_RATE_LIMITED",
+            "x-error-codes": [
+              "ITZI_RATE_LIMITED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "60"
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "x-error-codes": [
+              "INTERNAL_ERROR"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ITZI_DISABLED, ITZI_DIRECTORY_UNAVAILABLE, ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+            "x-error-codes": [
+              "ITZI_DISABLED",
+              "ITZI_DIRECTORY_UNAVAILABLE",
+              "ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/itzi/v2/me/inquiries/{inquiryId}/close": {
+      "post": {
+        "summary": "Close the authenticated Windows submitter’s own inquiry",
+        "description": "Requires inquiries:self and inquiries:self:close, verified ownership, operational room and current version. A replay with the same key and content by a caller whose authorization still holds returns the stored command response.",
+        "security": [
+          {
+            "WindowsConnection": []
+          }
+        ],
+        "x-required-scope": "inquiries:self:close",
+        "x-feature-flag": "ITZI_WINDOWS_REQUESTER",
+        "parameters": [
+          {
+            "name": "inquiryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandInquiry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_IDEMPOTENCY_KEY, ITZI_JSON_REQUIRED",
+            "x-error-codes": [
+              "INVALID_IDEMPOTENCY_KEY",
+              "ITZI_JSON_REQUIRED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ITZI_WINDOWS_REQUIRED, ITZI_WINDOWS_PROOF_INVALID, ITZI_WINDOWS_PROOF_REPLAY",
+            "x-error-codes": [
+              "ITZI_WINDOWS_REQUIRED",
+              "ITZI_WINDOWS_PROOF_INVALID",
+              "ITZI_WINDOWS_PROOF_REPLAY"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Negotiate, NTLM"
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ROOM_MEMBER, NOT_ROOM_MANAGER, NOT_ASSIGNEE, ITZI_SCOPE_FORBIDDEN, ITZI_PERSONAL_NUMBER_MISMATCH, ITZI_CATALOG_FORBIDDEN, ITZI_WINDOWS_ACCOUNT_NOT_MAPPED",
+            "x-error-codes": [
+              "NOT_ROOM_MEMBER",
+              "NOT_ROOM_MANAGER",
+              "NOT_ASSIGNEE",
+              "ITZI_SCOPE_FORBIDDEN",
+              "ITZI_PERSONAL_NUMBER_MISMATCH",
+              "ITZI_CATALOG_FORBIDDEN",
+              "ITZI_WINDOWS_ACCOUNT_NOT_MAPPED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_IMPLEMENTED, ITZI_INTAKE_NOT_FOUND, ITZI_INQUIRY_NOT_FOUND",
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALREADY_ASSIGNED, INQUIRY_CLOSED, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, REPORT_VERSION_CONFLICT, MULTIPLE_ASSIGNEES, TICKET_CLOSE_BLOCKED",
+            "x-error-codes": [
+              "ALREADY_ASSIGNED",
+              "INQUIRY_CLOSED",
+              "VERSION_CONFLICT",
+              "IDEMPOTENCY_CONFLICT",
+              "REPORT_VERSION_CONFLICT",
+              "MULTIPLE_ASSIGNEES",
+              "TICKET_CLOSE_BLOCKED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE, REPORT_TOO_LARGE",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE",
+              "REPORT_TOO_LARGE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "INVALID_REPORT_CONTENT_TYPE",
+            "x-error-codes": [
+              "INVALID_REPORT_CONTENT_TYPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "UNKNOWN_ITZI_FIELD, VALIDATION_ERROR, INVALID_STATUS_TRANSITION, INVALID_REPORT_HTML, INVALID_REPORT_UTF8",
+            "x-error-codes": [
+              "UNKNOWN_ITZI_FIELD",
+              "VALIDATION_ERROR",
+              "INVALID_STATUS_TRANSITION",
+              "INVALID_REPORT_HTML",
+              "INVALID_REPORT_UTF8"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ITZI_RATE_LIMITED",
+            "x-error-codes": [
+              "ITZI_RATE_LIMITED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "60"
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "x-error-codes": [
+              "INTERNAL_ERROR"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ITZI_DISABLED, ITZI_DIRECTORY_UNAVAILABLE, ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+            "x-error-codes": [
+              "ITZI_DISABLED",
+              "ITZI_DIRECTORY_UNAVAILABLE",
+              "ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "closureSummary": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "closureSummary"
+                ]
+              },
+              "example": {
+                "expectedVersion": 7,
+                "closureSummary": "התקלה נפתרה"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/itzi/v2/intake-requests/{intakeRequestId}/reports/ISSUE_REPORT": {
+      "post": {
+        "summary": "Attach a static issue report to an owned intake",
+        "description": "The current verified Windows owner is required. Use version zero for the first report. Uses existing report versioning and protected Tamar preview/download. A replay with the same key and content by a caller whose authorization still holds returns the stored command response.",
+        "security": [
+          {
+            "WindowsConnection": []
+          }
+        ],
+        "x-required-scope": "intake:reports",
+        "x-feature-flag": "ITZI_WINDOWS_REPORTS",
+        "parameters": [
+          {
+            "name": "intakeRequestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            }
+          },
+          {
+            "name": "expectedVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "operation": {
+                      "$ref": "#/components/schemas/OperationsReportOperation"
+                    },
+                    "current": {
+                      "$ref": "#/components/schemas/OperationsReportMetadata"
+                    }
+                  },
+                  "required": [
+                    "operation",
+                    "current"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_IDEMPOTENCY_KEY, ITZI_JSON_REQUIRED",
+            "x-error-codes": [
+              "INVALID_IDEMPOTENCY_KEY",
+              "ITZI_JSON_REQUIRED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ITZI_WINDOWS_REQUIRED, ITZI_WINDOWS_PROOF_INVALID, ITZI_WINDOWS_PROOF_REPLAY",
+            "x-error-codes": [
+              "ITZI_WINDOWS_REQUIRED",
+              "ITZI_WINDOWS_PROOF_INVALID",
+              "ITZI_WINDOWS_PROOF_REPLAY"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Negotiate, NTLM"
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ROOM_MEMBER, NOT_ROOM_MANAGER, NOT_ASSIGNEE, ITZI_SCOPE_FORBIDDEN, ITZI_PERSONAL_NUMBER_MISMATCH, ITZI_CATALOG_FORBIDDEN, ITZI_WINDOWS_ACCOUNT_NOT_MAPPED",
+            "x-error-codes": [
+              "NOT_ROOM_MEMBER",
+              "NOT_ROOM_MANAGER",
+              "NOT_ASSIGNEE",
+              "ITZI_SCOPE_FORBIDDEN",
+              "ITZI_PERSONAL_NUMBER_MISMATCH",
+              "ITZI_CATALOG_FORBIDDEN",
+              "ITZI_WINDOWS_ACCOUNT_NOT_MAPPED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_IMPLEMENTED, ITZI_INTAKE_NOT_FOUND, ITZI_INQUIRY_NOT_FOUND",
+            "x-error-codes": [
+              "NOT_IMPLEMENTED",
+              "ITZI_INTAKE_NOT_FOUND",
+              "ITZI_INQUIRY_NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALREADY_ASSIGNED, INQUIRY_CLOSED, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, REPORT_VERSION_CONFLICT, MULTIPLE_ASSIGNEES, TICKET_CLOSE_BLOCKED",
+            "x-error-codes": [
+              "ALREADY_ASSIGNED",
+              "INQUIRY_CLOSED",
+              "VERSION_CONFLICT",
+              "IDEMPOTENCY_CONFLICT",
+              "REPORT_VERSION_CONFLICT",
+              "MULTIPLE_ASSIGNEES",
+              "TICKET_CLOSE_BLOCKED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE, REPORT_TOO_LARGE",
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE",
+              "REPORT_TOO_LARGE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "INVALID_REPORT_CONTENT_TYPE",
+            "x-error-codes": [
+              "INVALID_REPORT_CONTENT_TYPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "UNKNOWN_ITZI_FIELD, VALIDATION_ERROR, INVALID_STATUS_TRANSITION, INVALID_REPORT_HTML, INVALID_REPORT_UTF8",
+            "x-error-codes": [
+              "UNKNOWN_ITZI_FIELD",
+              "VALIDATION_ERROR",
+              "INVALID_STATUS_TRANSITION",
+              "INVALID_REPORT_HTML",
+              "INVALID_REPORT_UTF8"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ITZI_RATE_LIMITED",
+            "x-error-codes": [
+              "ITZI_RATE_LIMITED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "60"
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "x-error-codes": [
+              "INTERNAL_ERROR"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ITZI_DISABLED, ITZI_DIRECTORY_UNAVAILABLE, ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+            "x-error-codes": [
+              "ITZI_DISABLED",
+              "ITZI_DIRECTORY_UNAVAILABLE",
+              "ITZI_WINDOWS_BRIDGE_CONFIGURATION",
+              "ITZI_WINDOWS_REPLAY_STORE_UNAVAILABLE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/html": {
+              "schema": {
+                "type": "string",
+                "description": "Static UTF-8 HTML, up to 2 MiB. No active markup or external resources."
+              },
+              "example": "<!doctype html><html><body><p>תיאור התקלה</p></body></html>"
             }
           }
         }
@@ -7353,7 +9912,7 @@
       "WindowsConnection": {
         "type": "http",
         "scheme": "negotiate",
-        "description": "IIS validates Kerberos and the configured connection group. Node verifies a request-bound IIS signature and applies the persistent connection scopes. ITZ obtains no Tamar token or application key."
+        "description": "IIS Windows Authentication (Negotiate/Kerberos, NTLM fallback), constrained to the IT-Zi prefix. The server verifies the native IIS connection or an approved signed Windows identity proof. Body fields, caller-supplied identity headers and bearer tokens confer no authority."
       }
     },
     "schemas": {
@@ -7442,11 +10001,18 @@
               "phone": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 10,
                 "not": {
                   "pattern": "\\u0000"
                 },
-                "description": "Nonblank string up to 10 UTF-16 code units, matching Tamar approval length rules. No numeric conversion, digits-only extension or truncation. Existing room-specific field rules still apply at approval."
+                "anyOf": [
+                  {
+                    "maxLength": 10
+                  },
+                  {
+                    "pattern": "^(?:0[23489]|0[57][0-9])-[0-9]{3}-[0-9]{4}$"
+                  }
+                ],
+                "description": "Up to ten characters after normalizing recognized Israeli phone groups. The original request is preserved."
               }
             },
             "description": "Reported affected person and that person's phone. Names/personal numbers/AD lookup results are not identity proof."
@@ -7558,8 +10124,14 @@
               },
               {
                 "type": "null"
+              },
+              {
+                "type": "string",
+                "pattern": "^.+-[0-9]{8,}$",
+                "example": "ITZI1-00000001"
               }
-            ]
+            ],
+            "description": "Normally the internal ID or null. Approved receipts for User-Agent IT-Zi also display linkedInquiryNumber here for Support 4.1.23. Use inquiryId from the inquiry list for Operations commands."
           },
           "linkedInquiryNumber": {
             "type": [
@@ -8560,7 +11132,7 @@
                 "inquiries:close"
               ]
             },
-            "description": "Explicit persistent connection permissions. v2.2: catalog:read, inquiries:read, inquiries:close (requires inquiries:read). Existing permissions are never automatically expanded; retired self/professional scopes do not activate external routes."
+            "description": "Explicit Windows integration scopes. Feature flags, current client grants and current account authorization are checked independently."
           }
         }
       },
@@ -8608,7 +11180,7 @@
                 "inquiries:close"
               ]
             },
-            "description": "Explicit persistent connection permissions. v2.2: catalog:read, inquiries:read, inquiries:close (requires inquiries:read). Existing permissions are never automatically expanded; retired self/professional scopes do not activate external routes."
+            "description": "Explicit Windows integration scopes. Feature flags, current client grants and current account authorization are checked independently."
           },
           "environmentIds": {
             "type": "array",
@@ -10095,11 +12667,18 @@
               "phone": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 10,
                 "not": {
                   "pattern": "\\u0000"
                 },
-                "description": "Nonblank string up to 10 UTF-16 code units, matching Tamar approval length rules. No numeric conversion, digits-only extension or truncation. Existing room-specific field rules still apply at approval."
+                "anyOf": [
+                  {
+                    "maxLength": 10
+                  },
+                  {
+                    "pattern": "^(?:0[23489]|0[57][0-9])-[0-9]{3}-[0-9]{4}$"
+                  }
+                ],
+                "description": "Up to ten characters after normalizing recognized Israeli phone groups. The original request is preserved."
               }
             },
             "description": "Reported affected person and that person's phone. Names/personal numbers/AD lookup results are not identity proof."
@@ -10373,6 +12952,428 @@
             "$ref": "#/components/schemas/Pagination"
           }
         }
+      },
+      "WindowsPersonalNumberIntake": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "externalRequestId",
+          "ou",
+          "subject",
+          "description",
+          "priority",
+          "reportedAt"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "integer",
+            "const": 2
+          },
+          "externalRequestId": {
+            "type": "string",
+            "maxLength": 36,
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "ou": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 1,
+            "pattern": "^[0-9]{1,10}$",
+            "not": {
+              "pattern": "[^0-9]"
+            },
+            "description": "Required for NEW requests. Exact string match to the authoritative environment OU; leading zeros are significant. No non-digit character, including terminal newline. Does not grant permission."
+          },
+          "environmentName": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Optional descriptive source text only. Never used for routing or authorization."
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "not": {
+              "pattern": "[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]"
+            },
+            "description": "Nonblank single line, up to 200 UTF-16 code units. Controls and Unicode line/paragraph separators are rejected without repair."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 10000,
+            "minLength": 1
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "HIGH",
+              "MEDIUM",
+              "LOW"
+            ],
+            "description": "Reported priority only. Effective intake and newly approved Ticket priority are LOW."
+          },
+          "reportedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "Required for NEW requests. A real calendar date/time in UTC ending in Z; milliseconds optional (1-3 digits)."
+          },
+          "requester": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [],
+            "properties": {
+              "claimedPersonalNumber": {
+                "type": "string",
+                "pattern": "^\\s*[A-Za-z0-9]{1,32}\\s*$",
+                "description": "Reported data only. This does not identify or authorize the caller."
+              },
+              "displayName": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "phone": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "not": {
+                  "pattern": "\\u0000"
+                }
+              }
+            },
+            "description": "Reported affected person and that person's phone. Names/personal numbers/AD lookup results are not identity proof."
+          },
+          "device": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [],
+            "properties": {
+              "hostname": {
+                "type": "string",
+                "maxLength": 255
+              },
+              "os": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "appVersion": {
+                "type": "string",
+                "maxLength": 50
+              }
+            },
+            "description": "Reported affected-device hostname and operating system. appVersion is the sending IT-Zi client version, not a verified remote installation version. Unknown optional values are omitted; never borrow another machine's OS or diagnostics."
+          },
+          "diagnostics": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "result"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "minLength": 1
+                },
+                "result": {
+                  "type": "string",
+                  "enum": [
+                    "passed",
+                    "failed",
+                    "warning",
+                    "not_run"
+                  ]
+                },
+                "summary": {
+                  "type": "string",
+                  "maxLength": 2000
+                }
+              }
+            }
+          },
+          "submission": {
+            "$ref": "#/components/schemas/IntakeSubmission"
+          }
+        },
+        "description": "Only for the verified Windows personal-number profile. Room approval rules still apply."
+      },
+      "DirectorCatalog": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "environments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "ou": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,10}$"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ou",
+                "name"
+              ]
+            }
+          },
+          "rooms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "roomId": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{24}$"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "ou": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,10}$"
+                }
+              },
+              "required": [
+                "roomId",
+                "name",
+                "ou"
+              ]
+            }
+          }
+        },
+        "required": [
+          "environments",
+          "rooms"
+        ]
+      },
+      "TechnicianRoom": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "member",
+              "manager"
+            ]
+          }
+        },
+        "required": [
+          "roomId",
+          "name",
+          "role"
+        ]
+      },
+      "TechnicianMember": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "personalNumber": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "member",
+              "manager"
+            ]
+          },
+          "assigneeCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "personalNumber",
+          "displayName",
+          "role",
+          "assigneeCode"
+        ]
+      },
+      "RoomInquiry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "inquiryId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "inquiryNumber": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "CLOSED"
+            ]
+          },
+          "priority": {
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "CRITICAL"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "slaDueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "requester": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "personalNumber": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "phone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "personalNumber",
+              "displayName",
+              "phone"
+            ]
+          },
+          "room": {
+            "type": "string"
+          },
+          "assignee": {
+            "type": "string"
+          },
+          "assigneeName": {
+            "type": "string"
+          },
+          "assigneeCode": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "assignees": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "personalNumber": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "assigneeCode": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "personalNumber",
+                "displayName",
+                "assigneeCode"
+              ]
+            }
+          },
+          "externalRequestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "device": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "hostname": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "hostname"
+            ]
+          }
+        },
+        "required": [
+          "inquiryId",
+          "inquiryNumber",
+          "subject",
+          "description",
+          "status",
+          "priority",
+          "createdAt",
+          "slaDueAt",
+          "requester",
+          "room",
+          "assignee",
+          "assigneeName",
+          "assigneeCode",
+          "version",
+          "assignees"
+        ]
+      },
+      "CommandInquiry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "inquiryId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "inquiryNumber": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "CLOSED"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "inquiryId",
+          "inquiryNumber",
+          "status",
+          "version"
+        ]
       }
     }
   }

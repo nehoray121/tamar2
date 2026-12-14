@@ -73,7 +73,7 @@ test('backend requires the multi-database entry point and preserves issuer mode 
     assert.equal(loadEnvironment({ source: backendSource(), loadDotenv: false }).mongodbDatabase, 'tamar_management');
     assert.throws(() => loadEnvironment({ source: backendSource({ MONGODB_DATABASE: 'tamar' }), loadDotenv: false }), /tamar_management/);
     assert.throws(() => loadEnvironment({ source: backendSource({ NODE_ENV: 'test', MONGODB_DATABASE: 'tamar_dev', TAMAR_AUTH_MODE: 'organizational-sso' }), loadDotenv: false }), /tamar_management/);
-    assert.throws(() => loadEnvironment({ source: backendSource({ NODE_ENV: 'production', MONGODB_DATABASE: 'tamar', TAMAR_AUTH_MODE: 'local-personal-number', SSO_ISSUER: 'https://identity.example.invalid/', SSO_JWKS_URI: 'https://identity.example.invalid/jwks' }), loadDotenv: false }), /allowed only/);
+    assert.throws(() => loadEnvironment({ source: backendSource({ NODE_ENV: 'production', MONGODB_DATABASE: 'tamar', TAMAR_AUTH_MODE: 'local-personal-number', SSO_ISSUER: 'https://identity.example.invalid/', SSO_JWKS_URI: 'https://identity.example.invalid/jwks' }), loadDotenv: false }), /requires AUTH_MODE=windows/);
     assert.throws(() => loadEnvironment({ source: backendSource({ SSO_ISSUER: 'https://identity.example.invalid/', SSO_JWKS_URI: 'https://identity.example.invalid/jwks' }), loadDotenv: false }), /loopback/);
 });
 

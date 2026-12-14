@@ -1,3 +1,4 @@
+const { pickTime } = require('../time-picker.cjs');
 const ui=require('../full-system-acceptance/ui.cjs');
 const path=require('node:path');
 const {test,expect,audit,runtime,login,api,shot,inspect,record,enterRoom,navigate,dbRead}=require('./helpers.cjs');
@@ -28,7 +29,7 @@ test('[FORM-02] all six created types submit through real inquiry UI and survive
     await login(page,'990000001');await enterRoom(page);await navigate(page,'פנייה חדשה');
     await page.getByRole('textbox',{name:'מספר אישי של הלקוח',exact:true}).fill('S0000123');await page.getByRole('textbox',{name:'שם הלקוח',exact:true}).fill('בדיקת כל הסוגים');await page.getByRole('textbox',{name:'טלפון ליצירת קשר',exact:true}).fill('0500000000');
     await page.locator('textarea').first().fill(`מסע כל הסוגים ${Date.now()}`);await page.getByRole('textbox',{name:'אופן טיפול בפנייה',exact:true}).fill('טלפוני');
-    await page.getByRole('textbox',{name:'בדיקת time',exact:true}).fill('00:00');await page.getByRole('textbox',{name:'בדיקת text',exact:true}).fill('0');await page.getByRole('textbox',{name:'בדיקת longtext',exact:true}).fill('עברית English\nשורה שנייה');
+    await pickTime(page, 'בדיקת time', '00:00');await page.getByRole('textbox',{name:'בדיקת text',exact:true}).fill('0');await page.getByRole('textbox',{name:'בדיקת longtext',exact:true}).fill('עברית English\nשורה שנייה');
     await page.getByRole('textbox',{name:'בדיקת date',exact:true}).fill('2026-10-01');await ui.chooseOption(page.getByRole('combobox',{name:'בדיקת select',exact:true}), 'אפשרות 2');await page.getByRole('checkbox',{name:'אפשרות 2',exact:true}).check();await page.getByRole('checkbox',{name:'אפשרות 1',exact:true}).check();
     page.on('dialog',d=>d.accept());const pending=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/tickets'&&r.request().method()==='POST');await page.getByRole('button',{name:'פרסם וסגור',exact:true}).click();await page.getByRole('textbox',{name:'סיכום טיפול פנימי',exact:true}).fill('סיכום טיפול לבדיקת כל סוגי השדות');await page.getByRole('combobox',{name:'אופן טיפול לסגירה',exact:true}).selectOption({label:'טופל במקום'});await page.getByRole('button',{name:'אישור',exact:true}).click();const response=await pending;expect(response.status()).toBe(201);const created=(await response.json()).data;
     const expected=Object.fromEntries(fields.map(f=>[f.id,{time:'00:00',date:'2026-10-01',text:'0',longtext:'עברית English\nשורה שנייה',select:'אפשרות 2',checkboxes:['אפשרות 1','אפשרות 2']}[f.type]]));expect(created.fieldValues).toMatchObject(expected);expect(created.fieldValues.customerId).toBe('s0000123');expect(created.status).toBe('CLOSED');

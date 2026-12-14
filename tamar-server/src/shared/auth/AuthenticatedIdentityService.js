@@ -2,6 +2,7 @@ const AppError = require('../errors/AppError.js');
 const { ROLES } = require('./policy/constants.js');
 const { sessionReads } = require('../../infrastructure/database/sessionReads.js');
 const { isPersonalNumberIdentity } = require('./PersonalNumberIdentityService.js');
+const { isSessionIdentity } = require('./PersonalNumberSessionService.js');
 const { isUserIdentifier } = require('./userIdentifier.js');
 
 const conflict = () => new AppError({
@@ -15,13 +16,15 @@ class AuthenticatedIdentityService {
         userRepository,
         accessRequestRepository,
         scopeResolver,
-        personalNumberService
+        personalNumberService,
+        sharePointCompatibility = false
     }) {
         Object.assign(this, {
             userRepository,
             accessRequestRepository,
             scopeResolver,
-            personalNumberService
+            personalNumberService,
+            sharePointCompatibility
         });
     }
 
@@ -57,6 +60,21 @@ class AuthenticatedIdentityService {
     }
 
     async resolveUser(auth, { bindIfUnbound = true, session } = {}) {
+        if (isSessionIdentity(auth)) {
+            await this.userRepository.assertIdentitySessionCurrent(auth, { session });
+            const user = await this.userRepository.findById(auth.subject, { session, includeIdentityProtection: true });
+            if (!user) throw new AppError({ statusCode: 403, code: 'USER_NOT_PROVISIONED', message: 'The authenticated user is not registered in Tamar' });
+            if (!user.isActive) throw new AppError({ statusCode: 403, code: 'USER_DISABLED', message: 'The authenticated user is disabled in Tamar' });
+            if (!isUserIdentifier(user.personalNumber)
+                || this.personalNumberService.sessionAccountKey(user.personalNumber) !== auth.accountKey) throw conflict();
+            return user;
+        }
+        if (auth.authenticationMode === 'windows') {
+            // The IIS proof owns the SID/number association. Existing Tamar external bindings
+            // belong to their respective providers and must survive this lookup.
+            await require('./AccessSessionRevocation.js').assertAccessSessionCurrent(auth, { session });
+            return this.userRepository.findByPersonalNumber(auth.personalNumber, { session, includeIdentityProtection: true });
+        }
         if (isPersonalNumberIdentity(auth)) {
             // Lookup only: never bind an unverified assertion to an external provider,
             // and never reuse token/session revocation as a claim of identity proof.
@@ -193,7 +211,15 @@ class AuthenticatedIdentityService {
 
     async getAuthenticationState(auth) {
         const state = await this.getAccountAccessState(auth);
-        return isPersonalNumberIdentity(auth) ? { ...state, identityAssurance: 'client-asserted' } : state;
+        if (!isPersonalNumberIdentity(auth)) {
+            return isSessionIdentity(auth) || ['windows', 'sharepoint_session'].includes(auth?.authenticationMode)
+                ? { ...state, authenticationMode: auth.authenticationMode } : state;
+        }
+        return {
+            ...state,
+            identityAssurance: 'client-asserted',
+            ...(this.sharePointCompatibility ? { authenticationMode: 'sharepoint_personal_number' } : {})
+        };
     }
 
     async getAccountAccessState(auth) {
@@ -234,6 +260,7 @@ class AuthenticatedIdentityService {
                     status: 'AUTHORIZED',
                     user: {
                         id: String(user._id),
+                        ...(auth.authenticationMode === 'windows' || isSessionIdentity(auth) ? { personalNumber: user.personalNumber } : {}),
                         ...this.safeIdentity({
                             ...auth,
                             displayName: user.displayName,
@@ -281,6 +308,7 @@ class AuthenticatedIdentityService {
             reason: 'NO_ACTIVE_MEMBERSHIPS',
             user: {
                 id: String(user._id),
+                ...(isSessionIdentity(auth) ? { personalNumber: user.personalNumber } : {}),
                 ...this.safeIdentity({
                     ...auth,
                     displayName: user.displayName,
